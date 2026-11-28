@@ -1287,6 +1287,27 @@ function registerTriageRoutes(app, deps) {
     }
   });
 
+  // Has this RFQ already become a project? Asked by Create Project just before it opens the form,
+  // so a second click, a second tab or a second person gets the existing project instead of a
+  // duplicate (Mark, 2026-11-28). Zoho also refuses the duplicate at submit (validation on the
+  // project form); this is the friendly half. Linked_Project is set by the conversion on submit.
+  app.get('/api/triage/opportunity-link/:id', async (req, res) => {
+    const id = String(req.params.id || '');
+    if (!/^\d{6,25}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad id' });
+    try {
+      const r = await axios.get(creatorApiBase() + '/report/' + OPP_REPORT + '/' + id, { headers: zohoHeaders(await getAccessToken()) });
+      throwIfQuota(r);
+      const row = (r.data && r.data.data) || {};
+      const lp = row.Linked_Project;
+      const pid = lp && typeof lp === 'object' ? String(lp.ID || '') : String(lp || '');
+      res.json({ ok: true, status: row.Status || '', project: /^\d{6,25}$/.test(pid) ? { id: pid, label: (lp && lp.zc_display_value) || '' } : null });
+    } catch (err) {
+      // Unknown is not "no project": the page then opens the form as before and Zoho's own check
+      // at submit still stops a duplicate.
+      res.json({ ok: false, error: 'could not check' });
+    }
+  });
+
   // Manual intake — start a quote from material that never came through a mailbox.
   //
   // Every other way into this system begins with an email the poller found or a

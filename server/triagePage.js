@@ -5,7 +5,7 @@
 // Scoped by ?manufacture=<id> in the page URL (same convention as the nesting
 // app's project_id). Ships a BUILD_TAG so we can verify what's loaded.
 // ============================================================================
-const BUILD_TAG = 'triage-ui-2026-11-10-3';
+const BUILD_TAG = 'triage-ui-2026-11-28-1';
 const { SCOPE_ITEMS, FINISH_TYPES, FINISH_BY } = require('./triageScope');
 
 // The narrated walkthrough of this page. Linked rather than embedded: this page
@@ -847,15 +847,31 @@ function renderTriagePage() {
     var msg=ta.closest('.qnote').querySelector('.qsaved');
     postNote(o, (ta.value||'').trim(), function(ok){ if(msg) msg.textContent= ok ? 'Saved.' : 'Could not save the note — try again.'; });
   };
+  // One RFQ, one project (2026-11-28): the tab opens on the click (a later window.open is blocked),
+  // then the RFQ is checked. If it already has a project, the tab goes to that project instead of
+  // a new form. The button also says the form is open, so a second click is not the next step.
   window.createProject=function(btn){
     var o=oppOf(btn);
     if(!o){ notify('Could not find this opportunity to create a project.','bad'); return; }
     var ta=btn.closest('.card').querySelector('.qnote textarea');
     var note=ta ? (ta.value||'').trim() : '';
-    openProjectForm(o);   // first, while it is still the click: an await before window.open gets it blocked
+    var w=window.open('about:blank','_blank');
     if(note!==(o.quote_note||'')) postNote(o, note);
+    fetch('/api/triage/opportunity-link/'+encodeURIComponent(o.id))
+      .then(function(r){return r.json();}).catch(function(){return {};})
+      .then(function(j){
+        if(j && j.ok && j.project){
+          var url=PORTAL_NEW_PROJECT+'?project_id='+encodeURIComponent(j.project.id)+(MFG?'&manufacture='+encodeURIComponent(MFG):'');
+          if(w){ w.location.href=url; } else { window.open(url,'_blank'); }
+          btn.disabled=true; btn.textContent='Project already created';
+          notify('This RFQ already has a project'+(j.project.label?' ('+j.project.label+')':'')+'. It is open in the new tab, so you can keep working on it there. No second project was created.');
+          return;
+        }
+        openProjectForm(o, w);
+        btn.textContent='Project form open: submit it once';
+      });
   };
-  function openProjectForm(o){
+  function openProjectForm(o, w){
     var qp='?description='+encodeURIComponent(o.project||'');
     var dueField=fmtDueForField(o.due_date); if(dueField) qp+='&due='+encodeURIComponent(dueField);
     if(o.id) qp+='&quote_id='+encodeURIComponent(o.id);
@@ -870,7 +886,7 @@ function renderTriagePage() {
     // parameter matches it. The other params here ('description', 'due', 'manufacture') match
     // no field and have to be mapped by the page - this one may need no mapping at all.
     qp+='&Project_Entry_Type='+encodeURIComponent('AI Take-off');
-    window.open(PORTAL_NEW_PROJECT+qp,'_blank');
+    if(w){ w.location.href=PORTAL_NEW_PROJECT+qp; } else { window.open(PORTAL_NEW_PROJECT+qp,'_blank'); }
     // A project form opened in another tab is only half the step. Nothing is
     // created until it is submitted, and the bill of material comes from the
     // take-off after that — the two facts behind a project that sat empty.
