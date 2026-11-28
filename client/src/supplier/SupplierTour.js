@@ -74,7 +74,8 @@ export default function SupplierTour({ step, onStep, onClose, setView }) {
   const [cardH, setCardH] = useState(0);
   const cardRef = useCallback(node => { if (node) setCardH(node.getBoundingClientRect().height); }, []);
 
-  // Go to the step's tab, then wait (up to ~3 s) for its target to be on the page.
+  // Go to the step's tab, then wait (up to ~12 s) for its target to be on the page; the note
+  // shows in the middle meanwhile and moves to the spotlight once the target appears.
   useEffect(() => {
     if (!s) return undefined;
     if (s.view) setView(s.view);
@@ -87,7 +88,7 @@ export default function SupplierTour({ step, onStep, onClose, setView }) {
       if (el) {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         timer = setTimeout(() => { if (alive) setRect(el.getBoundingClientRect()); }, 350);
-      } else if (tries++ < 15) timer = setTimeout(look, 200);
+      } else if (tries++ < 60) timer = setTimeout(look, 200);   // up to ~12 s: Stock loads slowly
     };
     look();
     return () => { alive = false; clearTimeout(timer); };
