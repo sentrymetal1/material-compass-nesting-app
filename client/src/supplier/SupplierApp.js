@@ -7,12 +7,13 @@ import QuoteDetailView from './QuoteDetailView';
 import ManufacturersView, { DecisionButtons } from './ManufacturersView';
 import { useConfirm } from './ConfirmDialog';
 import SetupGuide from './SetupGuide';
+import SupplierTour, { TOUR_DONE_KEY } from './SupplierTour';
 
 // Off-Zoho supplier platform — v1. Embedded in the Zoho portal, which passes the
 // logged-in email as ?email=. All data comes from Railway (/api/supplier/*), which
 // reads/writes Zoho behind the scenes. When auth later moves to Supabase, only the
 // identity source changes; this UI does not.
-const BUILD_TAG = 'supplier-2026-11-28-rep-logins';
+const BUILD_TAG = 'supplier-2026-11-28-tour';
 
 function getEmail() {
   const p = new URLSearchParams(window.location.search);
@@ -81,6 +82,18 @@ export default function SupplierApp() {
       .catch(() => setMe({ role: 'admin' }));
   }, [email]);
   const isRep = !!(me && me.role === 'rep');
+  // Guided tour (admins only): offered once per browser on the first visit, then from the header.
+  const [tour, setTour] = useState(null);   // step index, or null when closed
+  const closeTour = useCallback(() => {
+    setTour(null);
+    try { localStorage.setItem(TOUR_DONE_KEY(email), '1'); } catch (e) { /* private window */ }
+  }, [email]);
+  useEffect(() => {
+    if (!me || me.role === 'rep' || !email) return;
+    let seen = false;
+    try { seen = localStorage.getItem(TOUR_DONE_KEY(email)) === '1'; } catch (e) { seen = true; }
+    if (!seen) setTour(0);
+  }, [me, email]);
   const openDetail = (quoteId) => { if (quoteId) { setDetailQuote(quoteId); setView('quote-detail'); } };
 
   const load = useCallback(async () => {
@@ -213,6 +226,7 @@ export default function SupplierApp() {
           <button className={view === 'profile' ? 'active' : ''} onClick={() => setView('profile')}>Profile</button>
         </nav>
         <div className="sup-who">
+          <button type="button" className="sup-tour-btn" onClick={() => setTour(0)} title="A short walk through setting up and answering quote requests">Take the tour</button>
           {d && d.supplier ? d.supplier.company_name : (email || '—')}
         </div>
       </header>
@@ -365,6 +379,7 @@ export default function SupplierApp() {
 
       <footer className="sup-footer">{BUILD_TAG}</footer>
       {confirmDialog}
+      {tour != null && <SupplierTour step={tour} onStep={setTour} onClose={closeTour} setView={setView} />}
     </div>
   );
 }

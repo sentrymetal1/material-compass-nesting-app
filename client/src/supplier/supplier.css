@@ -551,3 +551,22 @@ tr.q-af-divider td { background: #eef0f4; color: #4b5563; font-size: 11px; font-
 .q-email-lbl { font-weight: 700; color: #1F4E79; }
 .q-email-opt { display: inline-flex; align-items: center; gap: 8px; }
 .q-seg-sm .q-seg-btn { padding: 3px 12px; font-size: 12px; }
+
+/* Guided tour for a supplier admin (SupplierTour.js) */
+.tour-layer { position: fixed; inset: 0; z-index: 2147481000; }
+.tour-dim { position: fixed; inset: 0; background: rgba(20, 30, 40, .55); }
+.tour-spot {
+  position: fixed; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(20, 30, 40, .55), 0 0 0 3px #5F94CE;
+  transition: top .25s, left .25s, width .25s, height .25s;
+}
+.tour-card {
+  position: fixed; background: #fff; border-radius: 12px; padding: 16px 18px 14px;
+  box-shadow: 0 18px 50px rgba(20, 30, 40, .35); font-size: 13.5px; line-height: 1.55; color: #1f2a37;
+}
+.tour-count { font-size: 11px; font-weight: 600; color: #7a8a99; text-transform: uppercase; letter-spacing: .04em; }
+.tour-title { font-size: 16px; font-weight: 700; margin: 2px 0 6px; }
+.tour-body { color: #374151; }
+.tour-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.sup-tour-btn { font: inherit; font-size: 12px; font-weight: 600; color: #2f6db3; background: #fff; border: 1px solid #cdd3da; border-radius: 8px; padding: 4px 10px; cursor: pointer; margin-right: 10px; }
+.sup-tour-btn:hover { background: #f3f7fc; }
