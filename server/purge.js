@@ -273,7 +273,7 @@ function registerPurgeRoutes(app, deps) {
 }
 
 function renderPurgePage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
+  return `<!doctype html><html lang="en"><head><link rel="icon" type="image/png" href="/favicon.png"><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Delete Project · Material Compass</title>
 <style>

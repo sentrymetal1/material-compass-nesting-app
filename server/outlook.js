@@ -61,7 +61,7 @@ function escapeHtml(s) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function htmlPage(title, bodyHtml) {
-  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  return '<!doctype html><html><head><link rel="icon" type="image/png" href="/favicon.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + escapeHtml(title) + '</title>'
     + '<style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;color:#222}'
     + '.card{border:1px solid #e3e3e3;border-radius:12px;padding:28px;box-shadow:0 1px 4px rgba(0,0,0,.06)}'
