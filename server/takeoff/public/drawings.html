@@ -682,7 +682,7 @@ function nameHits(k,name){const e=S.marks[k];if(!e||!e.words||!name)return[];
   // No phrase: the name's most telling word (5+ letters), also inside longer words — "railing" finds
   // GUARDRAIL and HANDRAIL. Only words that aren't everywhere on a sheet ("stair" is, so it is a last resort).
   const stems=want.filter(w=>w.length>=5).map(w=>w.replace(/(ing|ings|s)$/,"")).filter(w=>w.length>=4);
-  for(const st of stems.slice().reverse()){const hits=W.filter(w=>nw(w).indexOf(st)>-1);if(hits.length&&hits.length<=12)return hits.map(w=>[w[0],w[1],w[2],w[3],w[4]])}
+  for(const [ix,st] of stems.slice().reverse().entries()){const hits=W.filter(w=>nw(w).indexOf(st)>-1);if(hits.length&&hits.length<=(ix===0?30:12))return hits.map(w=>[w[0],w[1],w[2],w[3],w[4]])}
   return out}
 function selHits(k){if(!S.selSize&&!S.selName&&!S.selPipe)return{hits:[],by:""};
   const s=S.selSize?sizeHits(k,S.selSize):S.selPipe?pipeHits(k,S.selPipe):[];if(s.length)return{hits:s,by:"size"};
