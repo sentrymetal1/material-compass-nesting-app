@@ -1718,7 +1718,7 @@ const GRADE_TOOL = {
             quote_says: { type: "string" }, takeoff_says: { type: "string" },
           }, required: ["kind", "quote_says", "takeoff_says"] } },
         }, required: ["quote_line", "status"] } },
-      extras: { type: "array", description: "Take-off components or significant scope the quote does NOT price at all (and does not mention as excluded).",
+      extras: { type: "array", description: "The reverse direction: components that ARE IN THE TAKE-OFF (name them exactly as in its COMPONENT lines) but appear NOWHERE in the quote, priced or excluded. Never list a quote line here; a quote line the take-off lacks is status missed in lines. Empty if none.",
         items: { type: "object", properties: { what: { type: "string" }, takeoff_component: { type: "string" }, note: { type: "string" } }, required: ["what"] } },
       lessons: { type: "array", description: "GENERAL rules this shop's quote teaches, for FUTURE jobs of this kind. Each must read as a standing rule, not a fact about this job (no job names, no prices, no quantities). E.g. 'Grating under a stair spec belongs in the stair component, not its own component.' Only lessons a difference above supports.",
         items: { type: "object", properties: {
@@ -1739,7 +1739,8 @@ const GRADE_SYSTEM =
   "the take-off covers under a different grouping is 'matched' with a 'grouping' difference; a buyout the take-off " +
   "fabricates is a 'make_vs_buy' difference; an item the quote excludes that the take-off prices is 'excluded_quote_only'. " +
   "Never invent take-off content: only what the take-off summary shows. Lessons must be general standing rules for future " +
-  "jobs of the same kind, each backed by a difference you listed. Return via submit_grade.";
+  "jobs of the same kind, each backed by a difference you listed; keep them about how to split, buy, finish, certify or exclude work, " +
+  "never about this job's sizes, counts or prices. Return via submit_grade.";
 
 async function gradeAgainstQuote(opts) {
   opts = opts || {};
@@ -1768,7 +1769,12 @@ async function gradeAgainstQuote(opts) {
   lines.forEach(function (l) { if (l && score[l.status] != null) score[l.status]++; });
   return {
     lines: lines,
-    extras: Array.isArray(unwrap(r.extras, [])) ? unwrap(r.extras, []) : [],
+    // An "extra" must be a component the take-off really has. The model sometimes lists quote lines
+    // the take-off lacks here, which are misses, not extras (first live test, 2026-11-29).
+    extras: (Array.isArray(unwrap(r.extras, [])) ? unwrap(r.extras, []) : []).filter(function (x) {
+      const c = String((x && x.takeoff_component) || "").trim().toLowerCase();
+      return c && String(opts.takeoff).toLowerCase().indexOf("component: " + c) > -1;
+    }),
     lessons: (Array.isArray(unwrap(r.lessons, [])) ? unwrap(r.lessons, []) : []).filter(function (x) { return x && x.rule; })
       .map(function (x) { return { rule: String(x.rule).slice(0, 240), kind: x.kind || "other", evidence: String(x.evidence || "") }; }),
     overall: String(r.overall || ""), score: score,
