@@ -36,7 +36,7 @@
   .form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px;margin-top:10px;} .form label{display:block;font-size:11.5px;color:var(--mut);margin-bottom:3px;}
   .s2{grid-column:span 2;} .s4{grid-column:1 / -1;} .hidden{display:none !important;}
   input,select,textarea{font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cdd3da;border-radius:6px;width:100%;background:#fff;}
-  textarea{min-height:70px;resize:vertical;} input:focus,select:focus,textarea:focus{border-color:var(--blue);outline:none;}
+  textarea{min-height:70px;resize:vertical;} textarea.grow{overflow:hidden;line-height:1.4;} input:focus,select:focus,textarea:focus{border-color:var(--blue);outline:none;}
   .sub{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-top:14px;}
   .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px -18px 0;padding:0 18px;}
   .tabs button{font:inherit;font-size:13px;font-weight:600;color:var(--mut);background:none;border:0;border-bottom:3px solid transparent;padding:9px 12px;cursor:pointer;}
@@ -146,7 +146,7 @@
             <div><label>Ext</label><input id="rExt"></div>
             <div><label>Mobile</label><input id="rMob"></div>
             <div><label>Location</label><select id="rLoc"></select></div>
-            <div class="s4"><label>Notes (title, best time to call…)</label><input id="rNotes"></div>
+            <div class="s4"><label>Notes (title, best time to call…)</label><textarea id="rNotes" class="grow" rows="3"></textarea></div>
           </div>
           <div class="acts"><button class="btn" id="rSave">Save contact</button><button class="btn ghost" id="rCancel">Cancel</button></div>
         </div>
@@ -292,11 +292,14 @@ $("lSave").addEventListener("click", async () => {
 
 // contacts
 function renderReps() {
-  $("repRows").innerHTML = ONE.contacts.length ? ONE.contacts.map((r) => "<tr><td><b>" + esc(r.name) + "</b>" + (r.notes ? '<div class="small">' + esc(r.notes) + "</div>" : "") +
+  $("repRows").innerHTML = ONE.contacts.length ? ONE.contacts.map((r) => "<tr><td><b>" + esc(r.name) + "</b>" + (r.notes ? '<div class="small" style="white-space:pre-line">' + esc(r.notes) + "</div>" : "") +
     '</td><td><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + "</a></td><td>" + esc(r.phone) + (r.ext ? " x" + esc(r.ext) : "") + "</td><td>" + esc(r.mobile) +
     "</td><td>" + esc(r.location) + '</td><td><button class="lnk" data-r="' + r.id + '">Edit</button></td></tr>').join("")
     : '<tr><td colspan="6" class="small">No contacts yet.</td></tr>';
 }
+// Contact notes grow with what is pasted in (signature blocks run several lines); still drag-resizable.
+function growNotes() { const t = $("rNotes"); t.style.height = "auto"; t.style.height = Math.max(70, t.scrollHeight + 2) + "px"; }
+document.addEventListener("input", (e) => { if (e.target && e.target.id === "rNotes") growNotes(); });
 function closeRepForm() { $("repForm").classList.add("hidden"); $("repAdd").classList.remove("hidden"); EDIT_REP = ""; }
 async function openRepForm(r) {
   if (!ONE.locations.length) { await mcAlert("Add a location for this client first, then add the contact."); showTab("locs"); return; }
@@ -306,7 +309,7 @@ async function openRepForm(r) {
   $("rLoc").innerHTML = ONE.locations.map((l) => '<option value="' + l.id + '">' + esc(l.name) + "</option>").join("");
   if (r && r.location_id) $("rLoc").value = r.location_id;
   $("rSave").textContent = r ? "Save contact" : "Add contact";
-  $("repForm").classList.remove("hidden"); $("repAdd").classList.add("hidden"); $("rFn").focus();
+  $("repForm").classList.remove("hidden"); $("repAdd").classList.add("hidden"); growNotes(); $("rFn").focus();
 }
 $("repAdd").addEventListener("click", () => openRepForm(null));
 $("rCancel").addEventListener("click", closeRepForm);
