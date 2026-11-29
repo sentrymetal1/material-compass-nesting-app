@@ -71,6 +71,9 @@ app.use((req, res, next) => {
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     ['project_id', 'projectId', 'project'].forEach((k) => { if (/^\d{12,25}$/.test(String(b[k] || ''))) ids.add(String(b[k])); });
     ids.forEach((id) => _scopeCache.delete(id));
+    // A rename / delete / re-file names only the record, not always its project: drop every cached
+    // project scope rather than show a stale list (the cache is 60 s and cheap to refill).
+    if (String(req.path).indexOf('/api/takeoff/project-scope/') === 0) _scopeCache.clear();
   }
   next();
 });

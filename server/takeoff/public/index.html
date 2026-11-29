@@ -1756,7 +1756,11 @@
         body = Object.assign({}, body, { type_of_project: selectedType });
       }
       const r = await fetch(RAILWAY_URL + "/api/takeoff/project-scope/" + path, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        // project_id on EVERY call, rename and delete included: it is how the server knows which
+        // project's cached component list to drop. Without it a rename or delete reached the project but
+        // the page re-read the old list for up to a minute (Mark 2026-11-29: "rename ... would not take").
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ project_id: params.project_id }, body)),
       });
       let d = {};
       try { d = await r.json(); } catch (e) {}
