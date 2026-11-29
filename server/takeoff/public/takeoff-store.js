@@ -200,12 +200,17 @@
       const nr = { form_type: String(x.form_type || "").trim(), material_type: String(x.material_type || "").trim() || base.material_type,
         specification: base.specification, size: String(x.size).trim(), length_ft: Math.round(L * 10000) / 10000,
         width_ft: Number(x.width_ft) > 0 ? Math.round(Number(x.width_ft) * 10000) / 10000 : undefined,
-        member_mark: String(x.member_mark || "").trim(), galvanized: base.galvanized, disposition: "fabricate",
-        component: base.component, units: base.units || 1, sheet_qty: base.sheet_qty, source_sheet: String(m.sheet),
-        quantity: q, confidence: null, added_from: "drawings view (by hand)",
+        member_mark: String(x.member_mark || "").trim(), galvanized: base.galvanized,
+        disposition: /^(fabricate|buyout|by-others)$/.test(String(x.disposition || "")) ? x.disposition : "fabricate",
+        // A line from "ask AI about this area" names its own component; units follow that component.
+        component: String(x.component || "").trim() || base.component,
+        units: (function () { const c = String(x.component || "").trim().toLowerCase(); if (!c) return base.units || 1;
+          const o = rows.find((y) => y && !y.deleted && String(y.component || "").trim().toLowerCase() === c); return (o && o.units) || 1; })(),
+        sheet_qty: base.sheet_qty, source_sheet: String(m.sheet),
+        quantity: q, confidence: null, added_from: String(x.added_from || "drawings view (by hand)"),
         // Where it was boxed on the drawing: {pk: "<file>:<page>", x, y, w, h} as page fractions.
         box: x.box && typeof x.box === "object" && x.box.pk ? { pk: String(x.box.pk), x: +x.box.x || 0, y: +x.box.y || 0, w: +x.box.w || 0, h: +x.box.h || 0 } : undefined,
-        note: "Added by hand in the Drawings view: the take-off had no line for it." };
+        note: String(x.note || "").trim() || "Added by hand in the Drawings view: the take-off had no line for it." };
       nr.qty_per_unit = nr.quantity; nr.quantity_total = nr.quantity * units(nr);
       const at = same.length ? rows.lastIndexOf(same[same.length - 1]) + 1 : rows.length;
       rows.splice(at, 0, nr);

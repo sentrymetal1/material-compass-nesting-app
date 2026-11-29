@@ -206,6 +206,14 @@ button:disabled{opacity:.5;cursor:default}
 .ptabs button{flex:1;border:0;background:transparent;min-height:32px;font-size:13.5px;font-weight:600;color:var(--mute);border-radius:7px}
 .ptabs button.on{background:#fff;color:#1d4670;box-shadow:0 1px 3px #0002}
 .cf{padding:12px 14px}
+.rgn{margin:10px 0;padding:9px 10px;border:1px solid #b9cfe8;border-radius:10px;background:#f3f8fe;font-size:12.5px}
+.rgh{font-weight:700;font-size:13px;margin-bottom:4px;display:flex;align-items:center;gap:8px}.rgsub{color:var(--mute);font-size:11px;margin-top:4px}
+.rgq input{width:100%;box-sizing:border-box;margin:2px 0 6px;padding:5px 7px;border:1px solid #c9d3dc;border-radius:6px;font-size:12px}
+.rgp{font-size:11px;padding:1px 8px;border-radius:10px;font-weight:700}.rgp.ok{background:#e6f4ea;color:#1a6b34}.rgp.part{background:#fff3d6;color:#8a5a00}.rgp.no{background:#f1f3f5;color:#5b6573}
+.rgw{margin:2px 0 4px}.rgr{color:#475569;margin:2px 0}.rgt{font-weight:700;margin:8px 0 3px;font-size:12px}
+.rgi{padding:5px 0;border-top:1px solid #dbe6f3}.rgi.dup{opacity:.7}.rgk{font-size:10.5px;color:#6b7280;background:#eef2f6;border-radius:8px;padding:0 6px}
+.rgf{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}.rgf input,.rgf select{font-size:11.5px;padding:2px 4px;border:1px solid #c9d3dc;border-radius:5px;min-width:0}.rgf input[data-rf=size]{width:110px}
+.rgn2{font-size:11px;color:#6b7280;margin-top:2px}.rgb{margin-top:8px}
 .cfhow{margin:6px 0 2px;font-size:12.5px;color:#334155;line-height:1.4}
 .legd{margin:10px 0 0;padding:6px 9px;border-radius:8px;font-size:12px;background:var(--ylwbg);border:1px solid #f0cf94;color:#6b3d00}.legd.poor{background:var(--redbg);border-color:#efb4b4;color:#7a1a1a}
 .legd summary{cursor:pointer;font-weight:700}.legd summary span{font-weight:400;text-decoration:underline;margin-left:4px}
@@ -495,7 +503,7 @@ function renderConfirm(){
     const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
     h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
-  h+=newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
+  h+=regionHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Material confirmed${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to confirm ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Confirm when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Confirm again":"Material confirmed"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
@@ -1214,6 +1222,7 @@ function boxDone(pane,a,b){
     box:{pk:pane.pageKey,x:+x0.toFixed(5),y:+y0.toFixed(5),w:+(x1-x0).toFixed(5),h:+(y1-y0).toFixed(5)},boxText:ws?text:null};
   const L=catLists();if(S.addLine.form&&!L[S.addLine.form])S.addLine.form="";
   if(S.addLine.form&&!(L[S.addLine.form]||{})[S.addLine.mat])S.addLine.mat=Object.keys(L[S.addLine.form]||{}).sort()[0]||"";
+  S.region={gi:pane.cur,pane:pane.idx,box:{x0,y0,x1,y1},res:null,busy:false,err:""};
   S.also=null;setTool("pan");
   if(S.panelOff){S.panelOff=false;layout()}
   setTab("confirm");pane.drawMeas();
@@ -1231,6 +1240,73 @@ function alsoHtml(){const a=S.also;if(!a)return"";
   return`<div class="also"><b>The ${esc(a.by)} is also printed on ${a.list.length} other drawing${a.list.length===1?"":"s"}</b> with no line for it. Printed counts include views and callouts, so check the quantity on each.`+
     a.list.slice(0,12).map(x=>`<div class="ar"><span>${esc(x.number)} · printed ${x.n}×</span><button data-al="go" data-gi="${x.gi}">Open &amp; add</button></div>`).join("")+
     (a.list.length>12?`<div class="ar"><span>…and ${a.list.length-12} more</span></div>`:"")+`<div class="ar"><span></span><button data-al="close">Done</button></div></div>`}
+/* ---- ASK AI ABOUT THIS AREA (Mark 2026-11-29: "apply a square around any part of the drawing and the AI
+   will tell the user if this is in the scope and what is included ... the user can edit or confirm").
+   The box drawn with the box tool is rendered at high resolution — small callouts a whole-sheet read
+   can't make out are legible — and sent with the job's components and this sheet's lines. The answer
+   is shown here: what it is, in scope or not and why, and its material as lines to tick, edit and add. */
+const REG_SCOPE={in_scope:["In scope","ok"],partly:["Partly in scope","part"],not_in_scope:["Not our scope","no"],unclear:["Not sure","part"]};
+function regionHtml(g){const R0=S.region;if(!R0||R0.gi!==act().cur)return"";
+  if(R0.busy)return'<div class="rgn"><span class="spin"></span>Reading the boxed area at full resolution…</div>';
+  if(!R0.res)return`<div class="rgn"><div class="rgh">Your box</div><div class="rgq"><input id="rgNote" placeholder="Optional: what do you want to know? e.g. is the landing grating ours?" value="${esc(R0.note||"")}"></div>
+    <button class="pri" data-rg="ask">Ask AI about this area</button> <button data-rg="close">Close</button>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}
+    <div class="rgsub">About 2–5¢. Or fill in the line below yourself.</div></div>`;
+  const r=R0.res,sc=REG_SCOPE[r.in_scope]||REG_SCOPE.unclear,comps=projComps().map(c=>c.name);
+  let h=`<div class="rgn"><div class="rgh">What's in your box <span class="rgp ${sc[1]}">${sc[0]}</span></div><div class="rgw">${esc(r.what)}</div>`+
+    (r.scope_reason?`<div class="rgr">${esc(r.scope_reason)}</div>`:"")+(r.component?`<div class="rgr">Component: <b>${esc(r.component)}</b></div>`:"");
+  if(r.items.length){h+='<div class="rgt">Material in the box — tick what to add, edit anything first</div>';
+    r.items.forEach((x,k)=>{const dup=x.already_line>=0&&g.rows[x.already_line];const out=x.disposition==="by-others";
+      h+=`<div class="rgi${dup?" dup":""}"><label><input type="checkbox" data-ri="${k}"${x.__on?" checked":""}> <b>${esc(x.description||"")}</b></label>`+
+        (dup?` <span class="rgk">already line: ${esc([dup.size,dup.form_type].join(" "))}</span>`:"")+(out?' <span class="rgk">by others</span>':"")+
+        `<div class="rgf"><input data-rf="size" data-ri="${k}" value="${esc(x.size||"")}" placeholder="size" title="Size"><input data-rf="quantity" data-ri="${k}" value="${x.quantity||""}" placeholder="qty" title="Quantity per unit" style="width:46px">`+
+        `<input data-rf="len" data-ri="${k}" value="${esc(x.len!=null?x.len:(x.length_ft?inStr(x.length_ft):""))}" placeholder="length" title="Length, e.g. 4'-2&quot;" style="width:70px">`+
+        `<select data-rf="component" data-ri="${k}">${comps.map(n=>`<option${n===(x.component||r.component)?" selected":""}>${esc(n)}</option>`).join("")}</select>`+
+        `<select data-rf="disposition" data-ri="${k}">${["fabricate","buyout","by-others"].map(d=>`<option${d===(x.disposition||"fabricate")?" selected":""}>${d}</option>`).join("")}</select></div>`+
+        (x.note?`<div class="rgn2">${esc(x.note)}</div>`:"")+"</div>"});}
+  else h+='<div class="rgr">No material of ours in the box.</div>';
+  if(r.questions.length)h+='<div class="rgt">To confirm</div>'+r.questions.map(q=>`<div class="rgr">• ${esc(q)}</div>`).join("");
+  h+=`<div class="rgb">${r.items.length?'<button class="pri" data-rg="add">Add ticked lines</button> ':""}<button data-rg="close">Done</button> <button data-rg="again">Ask again</button></div>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}</div>`;
+  return h}
+async function regionImage(pane,b){
+  const page=pane.page,v1=page.getViewport({scale:1});
+  const wPt=(b.x1-b.x0)*v1.width,hPt=(b.y1-b.y0)*v1.height;
+  const scale=Math.max(1,Math.min(8,2000/Math.max(wPt,hPt)));
+  const vp=page.getViewport({scale,offsetX:-b.x0*v1.width*scale,offsetY:-b.y0*v1.height*scale});
+  const c=document.createElement("canvas");c.width=Math.max(1,Math.round(wPt*scale));c.height=Math.max(1,Math.round(hPt*scale));
+  const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:ctx,viewport:vp}).promise;
+  return c.toDataURL("image/jpeg",0.88).split(",")[1]}
+async function askRegionNow(g){const R0=S.region;if(!R0)return;const pane=S.panes[R0.pane]||act();
+  R0.note=($("rgNote")&&$("rgNote").value)||R0.note||"";R0.busy=true;R0.err="";renderList();
+  try{
+    const img=await regionImage(pane,R0.box);
+    const body={project_id:P.project_id,manufacturer_id:P.manufacturer_id,sheet:g.number,title:g.title||"",image:img,media_type:"image/jpeg",note:R0.note,
+      components:projComps().map(c=>({name:c.name})),lines:g.rows.map((r,i)=>({i,text:[r.component,r.form_type,r.size,orderQtyOf(r)+" x "+ftin(r.length_ft),r.member_mark?"mark "+r.member_mark:"",r.disposition].filter(Boolean).join(" | ")}))};
+    const d=await getJSON("/api/takeoff/region",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!d||!d.ok)throw new Error((d&&d.error)||"no answer");
+    d.items.forEach(x=>{x.__on=x.already_line<0&&x.disposition!=="by-others"&&!!x.size&&x.quantity>0});
+    R0.res=d}
+  catch(e){R0.err="Could not read the area: "+(e.message||e)}
+  R0.busy=false;renderList()}
+function regionRead(){const r=S.region&&S.region.res;if(!r)return;
+  document.querySelectorAll("#list [data-rf]").forEach(el=>{const x=r.items[+el.dataset.ri];if(!x)return;const f=el.dataset.rf;
+    if(f==="quantity")x.quantity=Math.round(Number(el.value)||0);else if(f==="len")x.len=el.value;else x[f]=el.value});
+  document.querySelectorAll("#list [data-ri][type=checkbox]").forEach(el=>{const x=r.items[+el.dataset.ri];if(x)x.__on=el.checked})}
+async function addRegionLines(g){regionRead();const R0=S.region,r=R0.res,pick=r.items.filter(x=>x.__on),bad=[];let n=0;
+  for(const x of pick){const L=x.len!=null?parseLen(x.len):Number(x.length_ft)||0;
+    const row={form_type:x.form_type||"",material_type:x.material_type||"",size:String(x.size||""),quantity:Math.round(Number(x.quantity)||0),length_ft:L||0,
+      width_ft:Number(x.width_ft)||0,member_mark:"",component:x.component||r.component||"",disposition:x.disposition||"fabricate",
+      added_from:"drawings view (ask AI about this area)",note:"From the area check on "+g.number+": "+(x.description||"")+(x.note?" — "+x.note:""),
+      box:{pk:(S.panes[R0.pane]||act()).pageKey,x:+R0.box.x0.toFixed(5),y:+R0.box.y0.toFixed(5),w:+(R0.box.x1-R0.box.x0).toFixed(5),h:+(R0.box.y1-R0.box.y0).toFixed(5)}};
+    const res=await doEdit("new",{sheet:g.number,row},null);if(res.ok){n++;x.__on=false;x.already_line=999999}else bad.push((x.description||x.size)+": "+res.why)}
+  R0.err=bad.length?"Not added — "+bad.join("; "):"";S.lastMsg={id:"nlDone",html:"✓ "+n+" line"+(n===1?"":"s")+" added from the area check",cls:"edmsg ok",until:Date.now()+6000};
+  if(!bad.length){S.region=null;S.addLine=null}renderList()}
+$("list").addEventListener("click",e=>{const b=e.target.closest("[data-rg]");if(!b)return;const g=S.sheets[act().cur];if(!g)return;
+  const k=b.dataset.rg;if(k==="ask"||k==="again"){if(k==="again"&&S.region)S.region.res=null;if(k==="ask")askRegionNow(g);else renderList()}
+  else if(k==="add")addRegionLines(g);else if(k==="close"){S.region=null;renderList()}});
+$("list").addEventListener("change",e=>{if(e.target.closest(".rgn"))regionRead()});
+$("list").addEventListener("input",e=>{if(e.target.closest(".rgn"))regionRead()});
+
 function nlRead(){const v=id=>{const e=$(id);return e?e.value:undefined};const d=S.addLine;if(!d)return;
   ["form:nlForm","mat:nlMat","size:nlSize","qty:nlQty","len:nlLen","wid:nlWid","mark:nlMark"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!==undefined)d[k]=x})}
 function nlOpen(g){const sel=S.selG===act().cur?g.rows[S.sel]:null,base=sel||g.rows[0]||{};

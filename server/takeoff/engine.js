@@ -1764,6 +1764,83 @@ const GRADE_SYSTEM =
   "jobs of the same kind, each backed by a difference you listed; keep them about how to split, buy, finish, certify or exclude work, " +
   "never about this job's sizes, counts or prices. Return via submit_grade.";
 
+// -----------------------------------------------------------------------------
+//  askRegion — "what is in this box?" (Mark 2026-11-29: "a user can apply a square around any part of
+//  the drawing and the AI will tell the user if this is in the scope and what is included ... the user
+//  can edit or confirm"). One high-resolution crop of a drawing, the job's components and finishes,
+//  and the lines already taken off that sheet. Returns what the area shows, whether it is this shop's
+//  scope, and the material in it as proposed lines — each marked if the take-off already has it.
+//  Nothing is applied: the estimator ticks, edits and adds.
+// -----------------------------------------------------------------------------
+const REGION_TOOL = {
+  name: "submit_region",
+  description: "Report what the boxed area of the drawing shows, whether it is in this fabricator's scope, and the material in it.",
+  input_schema: {
+    type: "object",
+    properties: {
+      what: { type: "string", description: "One or two plain sentences: what this area of the drawing shows (e.g. 'Section through Platform No. 1: CS12x8.27 stringer, I8x6.18 column on a 1'-0\" x 3/4\" base plate, grating landing')." },
+      in_scope: { type: "string", enum: ["in_scope", "partly", "not_in_scope", "unclear"], description: "Is what is shown this fabricator's to supply? partly = some of it is (say which in scope_reason)." },
+      scope_reason: { type: "string", description: "Why, briefly, citing the drawing or the components/notes given (e.g. 'concrete pier and rebar are by others; the aluminum column and base plate are the stair's')." },
+      component: { type: "string", description: "The job component this area belongs to, EXACTLY as one of the names given; empty if none fits." },
+      items: { type: "array", description: "Every piece of material in the box that this shop supplies, one entry per distinct size/length. Read only what is visible in the box.",
+        items: { type: "object", properties: {
+          description: { type: "string", description: "Short: what the piece is ('stringer', 'base plate', 'landing grating')." },
+          form_type: { type: "string", description: "Channel, Angle, Plate, Beam - W, Beam - I, Tube - Square, Pipe, Bar - Flat, Grating, etc." },
+          size: { type: "string", description: "As printed, e.g. 'C 12 x 8.27', 'L3 x 3 x 5/16', '3/4\"'. Empty if not readable — never guess a size." },
+          material_type: { type: "string", description: "'Aluminum', 'Carbon Steel', 'Stainless Steel'." },
+          quantity: { type: "number", description: "How many shown in this box for ONE unit of the component. 0 if it cannot be counted from the box." },
+          length_ft: { type: "number", description: "Length of each piece in feet, from dimensions in the box. 0 if not dimensioned." },
+          width_ft: { type: "number", description: "Plate/grating width in feet, 0 if not applicable." },
+          component: { type: "string", description: "Component name, exactly as given." },
+          disposition: { type: "string", enum: ["fabricate", "buyout", "by-others"] },
+          already_line: { type: "integer", description: "If the take-off already has this piece, the number of that line from the list given; -1 if it has no line for it." },
+          confidence: { type: "number", description: "0-1." },
+          note: { type: "string", description: "Where the size/length/count came from, or what is uncertain." },
+        }, required: ["description", "form_type", "size", "quantity", "already_line"] } },
+      questions: { type: "array", items: { type: "string" }, description: "Anything the estimator should confirm (a count that depends on another view, an unreadable callout)." },
+    },
+    required: ["what", "in_scope", "scope_reason", "items"],
+  },
+};
+const REGION_SYSTEM =
+  "You are a steel and aluminum fabrication estimator looking at ONE BOXED AREA cut from a drawing sheet, at full resolution. " +
+  "Say what the area shows, whether it is this fabricator's scope, which job component it belongs to, and list the material in it " +
+  "via submit_region. Rules: read only what is inside the image — do not assume the rest of the sheet; take sizes exactly as printed " +
+  "and leave a size empty rather than guess; count what the box shows for ONE unit; concrete, rebar, precast, anchors supplied by " +
+  "others and other trades' equipment are not in scope (say who supplies them when the drawing says); a bought-in item we supply " +
+  "(grating, a vendor railing) is in scope with disposition buyout; for each item, if one of the take-off's existing lines (numbered " +
+  "below) already covers it, give that line's number in already_line so it is not added twice.";
+async function askRegion(opts) {
+  opts = opts || {};
+  if (!opts.image) throw new Error("askRegion: image required");
+  const model = MODELS[opts.modelKey] || MODELS.sonnet;
+  const anthropic = opts.client || new Anthropic();
+  const comps = (Array.isArray(opts.components) ? opts.components : []).map(function (c) {
+    return "- " + String(c.name || "") + (c.finish ? " (finish: " + c.finish + ")" : ""); }).join("\n");
+  const lines = (Array.isArray(opts.lines) ? opts.lines : []).slice(0, 200).map(function (l) { return "#" + l.i + " " + l.text; }).join("\n");
+  const text = "SHEET: " + String(opts.sheet || "") + (opts.title ? " — " + opts.title : "") + "\n" +
+    "The image is a boxed area of that sheet, cropped by the estimator.\n\n" +
+    "THE JOB'S COMPONENTS:\n" + (comps || "(none given)") + "\n\n" +
+    "LINES THE TAKE-OFF ALREADY HAS ON THIS SHEET:\n" + (lines || "(none)") + "\n\n" +
+    (opts.note ? "THE ESTIMATOR ASKS: " + String(opts.note).slice(0, 500) + "\n\n" : "") +
+    "Report via submit_region.";
+  const resp = await anthropic.messages.stream({
+    model: model.id, max_tokens: 4000, system: REGION_SYSTEM,
+    tools: [REGION_TOOL], tool_choice: { type: "tool", name: "submit_region" },
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: opts.media_type || "image/jpeg", data: opts.image } },
+      { type: "text", text: text } ] }],
+  }).finalMessage();
+  const tu = resp.content.find(function (b) { return b.type === "tool_use"; });
+  if (!tu) throw new Error("The AI returned no answer for this area.");
+  const r = tu.input || {};
+  const items = (Array.isArray(unwrap(r.items, [])) ? unwrap(r.items, []) : []).filter(function (x) { return x && (x.size || x.description); });
+  return { what: String(r.what || ""), in_scope: r.in_scope || "unclear", scope_reason: String(r.scope_reason || ""),
+           component: String(r.component || ""), items: items,
+           questions: (Array.isArray(unwrap(r.questions, [])) ? unwrap(r.questions, []) : []).map(String),
+           cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id };
+}
+
 async function gradeAgainstQuote(opts) {
   opts = opts || {};
   const q = opts.quote || {};
@@ -1962,4 +2039,4 @@ async function labelPieces(opts) {
   return out;
 }
 
-module.exports = { labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };
+module.exports = { askRegion, labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };

@@ -811,6 +811,23 @@ function addendaApplyHandler(req, res) {
 // POST /api/takeoff/grade-quote — grade a finished take-off against the quote the shop sent.
 // Body: { project_id, takeoff: compact text, quote: { name, data (base64 PDF) } | { name, text } }.
 // Changes nothing; the page shows the grade and offers lessons the shop confirms.
+// POST /api/takeoff/region — what is in a boxed area of a drawing. Body: { project_id, sheet, title,
+// image (base64), media_type, components:[{name,finish}], lines:[{i,text}], note?, model? }.
+async function regionHandler(req, res) {
+  try {
+    const body = req.body || {};
+    if (!body.image) return res.status(400).json({ ok: false, error: "image required" });
+    const out = await require("./engine").askRegion({ image: String(body.image), media_type: body.media_type,
+      sheet: body.sheet, title: body.title, components: body.components, lines: body.lines, note: body.note,
+      modelKey: body.model || "sonnet" });
+    ledger.record("area check", out.cost_usd, Object.assign(costMetaOf(body), { detail: String(body.sheet || "") }));
+    return res.json(Object.assign({ ok: true }, out));
+  } catch (err) {
+    console.error("takeoff region error", err);
+    return res.status(500).json({ ok: false, error: outward(err) });
+  }
+}
+
 async function gradeQuoteHandler(req, res) {
   try {
     const body = req.body || {};
@@ -962,4 +979,4 @@ function pricingHandler(req, res) {
   }
 }
 
-module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, repairHandler, mergeSynopsis, runBatches };
+module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, repairHandler, mergeSynopsis, runBatches };
