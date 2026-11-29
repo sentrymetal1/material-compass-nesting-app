@@ -1265,6 +1265,15 @@ function catFind(size,prefMat){const k=_wn(size).replace(/×/g,"x");if(!k||!CAT_
 function wordsIn(pk,x0,y0,x1,y1){const e=S.marks[pk];if(!e||!e.words)return null;
   return e.words.filter(w=>{const cx=w[1]+w[3]/2,cy=w[2]+w[4]/2;return cx>=x0&&cx<=x1&&cy>=y0&&cy<=y1})
     .sort((a,b)=>Math.abs(a[2]-b[2])<0.004?a[1]-b[1]:a[2]-b[2])}
+// What is shown as "Read in the box": OCR turns line work (table grid, a cut-off cell) into fake words like
+// "wr [ew". Short, low-confidence fragments with no digit are dropped from the DISPLAY only; the size
+// search keeps every word, because real callouts can score low too ("3"x3"x" at 50).
+function cleanBoxText(ws){return ws.filter(w=>{const t=String(w[0]||"").trim(),c=w[5];if(!t)return false;
+    if(!/[A-Za-z0-9]/.test(t))return false;
+    // Drawing text is upper case; OCR junk from line work is lower case or full of symbols ("wr", "[ew").
+    const junkish=/[a-z]/.test(t)||/[\[\]{}|\\<>©»«“”]/.test(t);
+    if(c!=null&&c<70&&junkish&&!/\d/.test(t)&&t.length<=5)return false;
+    if(c!=null&&c<60&&/[\[\]{}|\\<>©»«]/.test(t))return false;return true}).map(w=>w[0]).join(" ")}
 const isMarkTok=t=>/^[a-z]{1,3}\d{1,5}[a-z]?$/.test(normMark(t));
 function boxDone(pane,a,b){
   const v=pane.page.getViewport({scale:1}),g=S.sheets[pane.cur];if(!g)return;
@@ -1278,7 +1287,7 @@ function boxDone(pane,a,b){
   S.addLine={form:cat?cat.form:(base.form_type||""),mat:cat?cat.mat:(base.material_type||""),size:cat?cat.size:size,qty:"",len:"",wid:"",
     mark:markTok?String(markTok).trim():"",units:Math.max(1,Math.round(Number(base.units)||1)),
     marks:ws?[...new Set(ws.filter(w=>isMarkTok(w[0])).map(w=>String(w[0]).trim()))]:[],
-    box:{pk:pane.pageKey,x:+x0.toFixed(5),y:+y0.toFixed(5),w:+(x1-x0).toFixed(5),h:+(y1-y0).toFixed(5)},boxText:ws?text:null};
+    box:{pk:pane.pageKey,x:+x0.toFixed(5),y:+y0.toFixed(5),w:+(x1-x0).toFixed(5),h:+(y1-y0).toFixed(5)},boxText:ws?cleanBoxText(ws):null};
   const L=catLists();if(S.addLine.form&&!L[S.addLine.form])S.addLine.form="";
   if(S.addLine.form&&!(L[S.addLine.form]||{})[S.addLine.mat])S.addLine.mat=Object.keys(L[S.addLine.form]||{}).sort()[0]||"";
   // The form for typing a line by hand is kept ready but not opened: the box's pop-up offers it.
@@ -1288,7 +1297,7 @@ function boxDone(pane,a,b){
 function clearRegion(){const P0=S.region&&S.panes[S.region.pane];S.region=null;if(P0){P0.placeRegion()}renderList()}
 // The box moved or was resized: the read text and the hand-entry prefill follow it; an earlier answer is marked out of date.
 function regionBoxChanged(pane){const R0=S.region;if(!R0)return;const b=R0.box,ws=wordsIn(pane.pageKey,b.x0,b.y0,b.x1,b.y1);
-  if(R0.prefill){R0.prefill.box={pk:pane.pageKey,x:+b.x0.toFixed(5),y:+b.y0.toFixed(5),w:+(b.x1-b.x0).toFixed(5),h:+(b.y1-b.y0).toFixed(5)};R0.prefill.boxText=ws?ws.map(w=>w[0]).join(" "):null}
+  if(R0.prefill){R0.prefill.box={pk:pane.pageKey,x:+b.x0.toFixed(5),y:+b.y0.toFixed(5),w:+(b.x1-b.x0).toFixed(5),h:+(b.y1-b.y0).toFixed(5)};R0.prefill.boxText=ws?cleanBoxText(ws):null}
   pane.renderRegionPop()}
 function renderRegion(){const R0=S.region;if(!R0)return;const p=S.panes[R0.pane];if(p)p.renderRegionPop()}
 // After a boxed line is added: every other drawing where its mark (or the size text) is printed with no line.
