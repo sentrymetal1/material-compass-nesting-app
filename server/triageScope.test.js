@@ -140,3 +140,13 @@ test('the triage page renders the optional note, fields and pills, and its scrip
   assert.ok(scripts.length >= 1);
   scripts.forEach((s, n) => assert.doesNotThrow(() => new Function(s), 'inline script #' + n + ' does not parse'));
 });
+
+test('mixed finish carries a which-goes-where note into the take-off text', () => {
+  const sc = require('./triageScope');
+  const s = sc.sanitize({ finish: { type: 'mixed', by: 'outside', note: 'Aluminum: mill finish. Pump supports: blast & prime. Door jambs: galvanized.' } });
+  assert.strictEqual(s.finish.by, '', 'mixed has no single finish-by');
+  assert.match(sc.toText(s), /finish varies by item \(Aluminum: mill finish\. Pump supports: blast & prime\. Door jambs: galvanized\.\)/);
+  assert.match(sc.toText(sc.sanitize({ finish: { type: 'mixed' } })), /Not decided yet: .*which finish goes on which items/);
+  assert.strictEqual(sc.fromAi({ finish: 'mixed', evidence: { finish: 'mill finish aluminum; galvanized jambs' } }).finish.note, 'mill finish aluminum; galvanized jambs');
+  assert.strictEqual(sc.sanitize({ finish: { type: 'galvanize', note: 'x' } }).finish.note, '', 'a note only rides with mixed');
+});

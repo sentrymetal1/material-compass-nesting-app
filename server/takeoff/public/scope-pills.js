@@ -14,6 +14,8 @@
     ".mcs-head{font-size:13px;font-weight:700;color:#2b3340;margin:2px 0 6px}" +
     ".mcs-head span{font-weight:400;color:#8893a0}" +
     ".mcs-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}" +
+    ".mcs-fnote{flex:1 1 100%;min-width:260px;font:inherit;font-size:12.5px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px}" +
+    ".mcs-fnote.open{border:1px dashed #d9a441;background:#fff8e6}" +
     ".mcs-p,.mcs-o{font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid;line-height:1.4;background:#fff}" +
     ".mcs-p.yes,.mcs-o.yes,.mcs-o.in{background:#e9f6ec;border-color:#a9d8b5;color:#1a6b34}" +
     ".mcs-o.out{background:#fff1e8;border-color:#f2b48f;color:#8a3b0a}" +
@@ -81,7 +83,9 @@
       var f = scope.finish || {};
       var h = '<select data-f="type" aria-label="Finish" class="' + (f.type ? "" : "open") + '"><option value="">Finish: not decided</option>' +
         defs.finish_types.map(function (o) { return '<option value="' + o.key + '"' + (f.type === o.key ? " selected" : "") + ">Finish: " + esc(o.label) + "</option>"; }).join("") + "</select>";
-      if (f.type && f.type !== "none") {
+      if (f.type === "mixed") {
+        h += '<input type="text" data-f="note" maxlength="300" class="mcs-fnote' + (f.note ? "" : " open") + '" aria-label="Which finish goes on which items" placeholder="Which finish on which items, e.g. Aluminum: mill finish. Pump supports: blast &amp; prime. Door jambs: galvanized." value="' + esc(f.note || "") + '">';
+      } else if (f.type && f.type !== "none") {
         h += '<select data-f="by" aria-label="Who does the finish" class="' + (f.by ? "" : "open") + '"><option value="">Finish by: not decided</option>' +
           defs.finish_by.map(function (o) { return '<option value="' + o.key + '"' + (f.by === o.key ? " selected" : "") + ">Finish by: " + esc(o.label) + "</option>"; }).join("") + "</select>";
       }
@@ -190,11 +194,12 @@
     });
 
     root.addEventListener("change", function (e) {
-      var sel = e.target; if (!sel || sel.tagName !== "SELECT") return;
+      var sel = e.target; if (!sel || (sel.tagName !== "SELECT" && sel.tagName !== "INPUT")) return;
       var f = sel.getAttribute("data-f"), pk = sel.getAttribute("data-pick");
       if (f) {
         scope.finish[f] = sel.value;
-        if (f === "type" && (!sel.value || sel.value === "none")) scope.finish.by = "";
+        if (f === "type" && (!sel.value || sel.value === "none" || sel.value === "mixed")) scope.finish.by = "";
+        if (f === "type" && sel.value !== "mixed") scope.finish.note = "";
         scope.finish.src = (scope.finish.type || scope.finish.by) ? "user" : ""; scope.finish.why = "";
       } else if (pk) {
         if (sel.value) scope.picks[pk] = sel.value; else delete scope.picks[pk];

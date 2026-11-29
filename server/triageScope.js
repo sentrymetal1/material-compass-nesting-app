@@ -33,6 +33,9 @@ const FINISH_TYPES = [
   { key: 'galvanize',   label: 'Galvanize' },
   { key: 'powder_coat', label: 'Powder coat' },
   { key: 'primer',      label: 'Primer only' },
+  // Mark 2026-11-29 (Tonawanda): aluminum mill finish + pump supports blast & prime + door jambs galvanized.
+  // One job, several finishes: 'mixed' carries a short note saying which finish goes on which items.
+  { key: 'mixed',       label: 'Mixed — varies by item' },
 ];
 const FINISH_BY = [
   { key: 'in_house', label: 'In house' },
@@ -144,6 +147,7 @@ const SCOPE_PROMPT_RULE =
   "'shop drawings', 'submittals' required -> shop_drawings included. 'field verify', 'field measure' by us -> field_measure included. " +
   "finish: 'galvanized' / 'HDG' -> galvanize, and finish_by outside (hot-dip is done by a galvanizer) unless the text says in house; " +
   "'painted', 'shop prime and paint' -> blast_paint; 'primed' -> primer; 'powder coated' -> powder_coat; 'no finish', 'mill finish', 'bare' -> none. " +
+  "Different finishes on different items (e.g. aluminum mill finish, supports primed, jambs galvanized) -> mixed, and in evidence.finish write which finish goes on which items. " +
   "For every value you set, put the exact short words it came from in evidence under the same key. " +
   "Anything the material does not state is not_mentioned — never guess from what is usual.\n";
 
@@ -171,7 +175,7 @@ const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().sl
 function emptyScope() {
   const items = {};
   ITEM_KEYS.forEach(k => { items[k] = { v: '', src: '', why: '' }; });
-  return { items, finish: { type: '', by: '', src: '', why: '' }, ops: {}, picks: {} };
+  return { items, finish: { type: '', by: '', note: '', src: '', why: '' }, ops: {}, picks: {} };
 }
 
 // What the AI returned -> stored shape. Anything unrecognised becomes "not decided".
@@ -185,6 +189,7 @@ function fromAi(raw) {
   });
   if (FINISH_KEYS.indexOf(raw.finish) >= 0) {
     s.finish.type = raw.finish; s.finish.src = 'ai'; s.finish.why = clip(ev.finish || ev.finish_by, 120);
+    if (raw.finish === 'mixed') s.finish.note = clip(ev.finish, 300);
   }
   if (BY_KEYS.indexOf(raw.finish_by) >= 0) { s.finish.by = raw.finish_by; s.finish.src = s.finish.src || 'ai'; }
   return s;
@@ -202,7 +207,8 @@ function sanitize(input) {
   });
   const f = input.finish && typeof input.finish === 'object' ? input.finish : {};
   if (FINISH_KEYS.indexOf(f.type) >= 0) s.finish.type = f.type;
-  if (BY_KEYS.indexOf(f.by) >= 0) s.finish.by = f.by;
+  if (BY_KEYS.indexOf(f.by) >= 0 && f.type !== 'mixed') s.finish.by = f.by;
+  if (f.type === 'mixed') s.finish.note = clip(f.note, 300);
   if (s.finish.type || s.finish.by) { s.finish.src = f.src === 'ai' ? 'ai' : 'user'; s.finish.why = clip(f.why, 120); }
   const ops = input.ops && typeof input.ops === 'object' ? input.ops : {};
   Object.keys(ops).forEach(k => {
@@ -224,6 +230,7 @@ function merge(user, ai) {
   out.finish = {
     type: u.finish.type || a.finish.type,
     by: u.finish.by || a.finish.by,
+    note: u.finish.type ? u.finish.note : a.finish.note,
     src: (u.finish.type || u.finish.by) ? 'user' : a.finish.src,
     why: (u.finish.type || u.finish.by) ? u.finish.why : a.finish.why,
   };
@@ -278,6 +285,10 @@ function toText(scope, defaults) {
   });
   const ft = FINISH_TYPES.find(f => f.key === s.finish.type);
   if (ft && ft.key === 'none') exc.push('finish (bare steel)');
+  else if (ft && ft.key === 'mixed') {
+    if (s.finish.note) inc.push('finish varies by item (' + s.finish.note + ')');
+    else open.push('which finish goes on which items (finish is mixed)');
+  }
   else if (ft) inc.push(ft.label.toLowerCase() + (s.finish.by === 'outside' ? ' (by an outside vendor)' : s.finish.by === 'in_house' ? ' (in house)' : ''));
   else open.push('finish');
   const parts = [];

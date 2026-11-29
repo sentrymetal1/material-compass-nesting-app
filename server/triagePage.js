@@ -176,6 +176,8 @@ function renderTriagePage() {
   .scp .ai{font-size:9.5px;font-weight:700;letter-spacing:.04em;background:var(--mc-blue);color:#fff;border-radius:6px;padding:0 4px;margin-left:5px;vertical-align:1px}
   .scopebox select{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:14px;padding:3px 8px;background:#fff;color:var(--ink)}
   .scopebox select.open{background:#fff7e6;border:1px dashed #e0b25c;color:#7a5000}
+  .scopebox input.fnote{flex:1 1 100%;min-width:240px;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:5px 10px}
+  .scopebox input.fnote.open{background:#fff7e6;border:1px dashed #e0b25c}
   .intake .optnote{display:flex;gap:10px;align-items:flex-start;background:#eef4fb;border:1px solid #d6e3f2;border-radius:8px;
     padding:10px 12px;font-size:12.5px;line-height:1.55;color:#33475b;margin:0 0 12px}
   .intake .optnote .i{flex:none;width:18px;height:18px;border-radius:50%;background:var(--mc-blue);color:#fff;font-size:11px;font-weight:700;
@@ -509,7 +511,7 @@ function renderTriagePage() {
       if(it&&(it.v==='yes'||it.v==='no')) b.items[i.key]={v:it.v,src:it.src||'',why:it.why||''};
     });
     var f=s.finish||{};
-    b.finish={type:f.type||'',by:f.by||'',src:f.src||'',why:f.why||''};
+    b.finish={type:f.type||'',by:f.by||'',note:f.note||'',src:f.src||'',why:f.why||''};
     b.ops=s.ops||{}; b.picks=s.picks||{};   // the take-off's "how it gets made" — carried, not drawn here
     return b;
   }
@@ -533,7 +535,8 @@ function renderTriagePage() {
     }).join('');
     var ftip=(s.finish.src==='ai'&&s.finish.why)?' title="'+esc('The AI read this from: '+s.finish.why)+'"':'';
     h+='<select data-f="type" aria-label="Finish"'+ftip+' class="'+(s.finish.type?'':'open')+'">'+ft+'</select>';
-    if(s.finish.type&&s.finish.type!=='none') h+='<select data-f="by" aria-label="Who does the finish" class="'+(s.finish.by?'':'open')+'">'+fb+'</select>';
+    if(s.finish.type==='mixed') h+='<input type="text" data-f="note" maxlength="300" class="fnote'+(s.finish.note?'':' open')+'" aria-label="Which finish goes on which items" placeholder="Which finish on which items, e.g. Aluminum: mill finish. Supports: blast &amp; prime. Jambs: galvanized." value="'+esc(s.finish.note||'')+'">';
+    else if(s.finish.type&&s.finish.type!=='none') h+='<select data-f="by" aria-label="Who does the finish" class="'+(s.finish.by?'':'open')+'">'+fb+'</select>';
     return h;
   }
   var intakeScope=blankScope();
@@ -565,11 +568,12 @@ function renderTriagePage() {
     scopeChanged(box,t);
   });
   document.addEventListener('change',function(e){
-    var sel=e.target; if(!sel||!sel.matches||!sel.matches('.scopebox select')) return;
+    var sel=e.target; if(!sel||!sel.matches||!sel.matches('.scopebox select, .scopebox input.fnote')) return;
     var box=sel.closest('.scopebox'); var t=scopeTarget(box); if(!t) return;
     var f=sel.getAttribute('data-f');
     t.s.finish[f]=sel.value; t.s.finish.src=(t.s.finish.type||t.s.finish.by)?'user':''; t.s.finish.why='';
-    if(f==='type'&&(sel.value==='none'||!sel.value)) t.s.finish.by='';
+    if(f==='type'&&(sel.value==='none'||sel.value==='mixed'||!sel.value)) t.s.finish.by='';
+    if(f==='type'&&sel.value!=='mixed') t.s.finish.note='';
     scopeChanged(box,t);
   });
   renderIntakeScope();
