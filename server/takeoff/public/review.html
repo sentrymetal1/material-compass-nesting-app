@@ -1073,8 +1073,17 @@
     const BK=Object.keys(LAB_BUCKET), NC=BK.length+3;
     const rows=L.components.map(function(c,ci){
       const tot=labComp(c), miss=arr(c.missing);
+      // "Whole job" (the stored name) reads as what it is, and lists how each of its hours was worked out
+      // (Mark 2026-11-29: "name this something else ... estimated hours not related to components; list how
+      // this was calculated"). The stored name stays "Whole job" so saved take-offs keep working.
+      const isJob=c.name==="Whole job";
       let h='<tr'+(c.held?' class="lab-held"':'')+'><td style="min-width:150px">'+
-        '<input class="lab-in txt" style="font-weight:700;background:transparent;border-color:transparent;padding-left:0" value="'+escAttr(c.name)+'" onchange="laborCompName('+ci+',this.value)">'+
+        (isJob
+          ? '<div style="font-weight:700">Job-wide hours</div><div class="src" style="font-size:11px">not tied to a component — priced once for the job</div>'+
+            (arr(c.items).length?'<details style="font-size:11.5px;margin-top:3px"><summary style="cursor:pointer;color:#1d4f86">How these were worked out</summary><ul style="margin:3px 0 0 16px;padding:0">'+
+              arr(c.items).map(function(it){ return '<li>'+esc(it.what||"")+' — <b>'+labFmt(it.hours,2)+' hr</b>'+(it.source_ref?' <span class="src">('+esc(it.source_ref)+')</span>':'')+'</li>'; }).join("")+
+              '</ul><div class="src" style="margin-top:3px">Rates come from Shop labor setup. Type over any number, or tick Hold to keep yours.</div></details>':'')
+          : '<input class="lab-in txt" style="font-weight:700;background:transparent;border-color:transparent;padding-left:0" value="'+escAttr(c.name)+'" onchange="laborCompName('+ci+',this.value)">')+
         '<div class="src" style="font-size:11px">'+[
           c.tons?labFmt(c.tons,2)+' t':'',
           c.units>1?'× '+c.units+' units':'',
@@ -1378,7 +1387,7 @@
       const split={in:0,out:0,no:0};
       groups.forEach(function(g){ const w=(ch[g.op]||{}).where||"in"; split[w]=(split[w]||0)+(Number(g.hours)||0); });
       entered.forEach(function(x){ split.in+=Number(x[0].hours)||0; });
-      const nm=c.name==="Whole job"?"Complete Job Breakdown":c.name, open=WK_OPEN[ci]===true;
+      const nm=c.name==="Whole job"?"Job-wide hours (not tied to a component)":c.name, open=WK_OPEN[ci]===true;
       const e0=workEq(tot,labDollars(arr(c.items)),cFt,cLb);
       const chip=function(cls,lbl,h){ return h>0.05?'<span class="wk-chip '+cls+'">'+lbl+' <b>'+labFmt(h,1)+' h</b></span>':''; };
       html+='<details class="wk-sec"'+(open?' open':'')+' ontoggle="WK_OPEN['+ci+']=this.open"><summary class="wk-top">'+
