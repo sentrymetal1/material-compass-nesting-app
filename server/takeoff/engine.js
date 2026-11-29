@@ -1071,6 +1071,7 @@ const SHEET_INDEX_TOOL = {
             in_scope:   { type: "boolean", description: "False ONLY when the estimator's scope note (if one is given) clearly excludes what this sheet details. True otherwise, and always true when no scope note is given." },
             sheet_qty:  { type: "integer", description: "How many of the assembly this sheet details the job needs, ONLY as printed on the sheet ('QTY 2 REQ'D', '2 EA', '(2) REQUIRED', 'MAKE 2', '2 THUS'). 1 when the sheet states no quantity or the page has no drawing. Never infer it." },
             qty_evidence: { type: "string", description: "The exact words the quantity was read from (e.g. 'QTY: 2 REQ'D'); empty when sheet_qty is 1 because nothing is stated." },
+            references: { type: "array", items: { type: "string" }, description: "OTHER drawing numbers this page points to, verbatim: 'SEE DWG S-02502', 'REFER TO EL-00503', a detail or section bubble's sheet ('3/S-02503' -> 'S-02503'), 'FOR STAIR DETAILS SEE ...'. Only numbers actually printed on this page. Never this page's own number. Empty when it points nowhere." },
           },
           required: ["page", "number"],
         },
@@ -1118,6 +1119,9 @@ const SHEET_SYSTEM =
   "component 'Handrail' — never put an item, mark or drawing number in the name. Aim for a FEW components " +
   "per package (typically 1-6), the way an estimator would break the job into scopes. Leave it empty for " +
   "cover, index and notes pages. Do NOT invent an assembly the title block doesn't support.\n" +
+  "(6b) ALSO list in `references` every OTHER drawing number the page points to: 'SEE DWG ...', 'REFER TO ...', " +
+  "the sheet half of a detail or section bubble (3/S-02503). Plans and general-notes sheets point at the detail sheets " +
+  "of several assemblies; that is how the estimator finds the sheets a component also needs. Only what is printed.\n" +
   "(7) ALSO return `documents` — ONE entry for EVERY attached document, in order, including documents that " +
   "are NOT drawings (a bill of material / parts list / cut list, a spec section, a vendor cut sheet). Say " +
   "what each one IS (`kind`), the number or title printed inside it (`label`), and one line on what it " +
@@ -1178,9 +1182,15 @@ function groupPagesIntoSheets(entries) {
                    page_list: [e.page], confidence: (e.confidence == null ? null : e.confidence),
                    suggested_component: e.suggested_component || "", in_scope: e.in_scope !== false,
                    // How many of this drawing's assembly the job needs, as the sheet prints it.
-                   qty: e.sheet_qty || 1, qty_evidence: e.qty_evidence || "" };
+                   qty: e.sheet_qty || 1, qty_evidence: e.qty_evidence || "", references: [] };
       order.push(k);
-    } else {
+    }
+    // The sheets this one points to ("SEE DWG ...", detail bubbles), across all its pages, minus itself.
+    (e.references || []).forEach(function (r) {
+      const sh = byKey[k];
+      if (key(r) && key(r) !== key(sh.number) && !sh.references.some(function (x) { return key(x) === key(r); })) sh.references.push(r);
+    });
+    if (s) {
       // A two-page drawing states its quantity once; keep the one that was actually printed.
       if ((e.sheet_qty || 1) > (s.qty || 1)) { s.qty = e.sheet_qty; s.qty_evidence = e.qty_evidence || s.qty_evidence; }
       if (!s.suggested_component && e.suggested_component) s.suggested_component = e.suggested_component;
@@ -1349,6 +1359,8 @@ async function readSheetIndex(opts) {
         in_scope: !(scopeNote && p && p.in_scope === false),
         sheet_qty: Math.max(1, Math.min(999, Math.round(Number(p && p.sheet_qty) || 1))),
         qty_evidence: String((p && p.qty_evidence) == null ? "" : p.qty_evidence).trim().slice(0, 80),
+        references: (Array.isArray(p && p.references) ? p.references : [])
+          .map(function (x) { return String(x == null ? "" : x).trim().slice(0, 60); }).filter(Boolean).slice(0, 40),
       });
     });
 

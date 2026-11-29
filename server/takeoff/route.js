@@ -325,19 +325,25 @@ async function takeoffHandler(req, res, deps) {
     // component each drawing belongs to, so a row that cites a sheet never needs to go without a
     // component — and a blank component is a row that can't be grouped, checked, or linked on
     // import. Deterministic: it only ever copies the mapping the estimator already approved.
-    const fill = { component: 0, sheet_unknown: [] };
+    // A sheet filed under SEVERAL components (a plan, general notes, a shared detail sheet) can't say
+    // which one a member belongs to, so it fills nothing: the row stays blank and is flagged rather than
+    // landing on whichever component happened to be listed last.
+    const fill = { component: 0, sheet_unknown: [], shared_sheet: [] };
     const drawToComp = {};
     (Array.isArray(body.scope_tree) ? body.scope_tree : []).forEach(function (n) {
       const comp = String((n && n.component) || "").trim();
       (Array.isArray(n && n.drawings) ? n.drawings : []).forEach(function (d) {
         const k = String(d == null ? "" : d).toUpperCase().replace(/[^A-Z0-9]/g, "");
-        if (k && comp) drawToComp[k] = comp;
+        if (!k || !comp) return;
+        if (drawToComp[k] && drawToComp[k] !== comp) drawToComp[k] = null;   // shared: ambiguous
+        else if (drawToComp[k] !== null) drawToComp[k] = comp;
       });
     });
     rows.forEach(function (r) {
       if (String(r.component || "").trim()) return;
       const k = String(r.source_sheet || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (k && drawToComp[k]) { r.component = drawToComp[k]; fill.component++; }
+      else if (k && drawToComp[k] === null) { if (fill.shared_sheet.indexOf(r.source_sheet) < 0) fill.shared_sheet.push(r.source_sheet); }
       else if (k && fill.sheet_unknown.indexOf(r.source_sheet) < 0) fill.sheet_unknown.push(r.source_sheet);
     });
     if (fill.component) console.log("[takeoff] filled component on " + fill.component + " rows from the confirmed scope");
@@ -491,6 +497,8 @@ async function takeoffHandler(req, res, deps) {
           }).length,
           component_filled_from_scope: fill.component,
           unknown_sheets: fill.sheet_unknown.slice(0, 10),
+          // Rows left without a component because their sheet serves several components.
+          shared_sheets_left_blank: fill.shared_sheet.slice(0, 10),
         };
       })(),
       // How much of the BOM was actually corroborated against a parts list, rather than read off a

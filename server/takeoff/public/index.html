@@ -187,6 +187,11 @@
     .comp .xbtn:hover { background:#fdeeee; color:#c0392b; }
     /* The drawing "+" buttons, red so they stand out (Mark 2026-11-22). */
     .comp .addd.plus { color:#c62828 !important; font-weight:700; }
+    .refline { margin:6px 0 2px; font-size:12px; color:#4b5563; display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+    .refline .reflbl { font-weight:600; }
+    .refline .refbtn { font:inherit; font-size:11.5px; padding:2px 8px; border:1px dashed #7aa7d9; border-radius:12px; background:#eef5fd; color:#1d4f86; cursor:pointer; }
+    .refline .refbtn:hover { background:#dcebfb; }
+    .refline .refmiss { color:#8a6d00; font-size:11.5px; }
     .comp .addd { border:0; background:transparent; color:var(--blue); cursor:pointer;
                   font-size:12px; padding:6px 2px 0 0; font-weight:600; }
     .addc { border:1px dashed #c4ccd6; background:#fff; color:var(--blue); cursor:pointer;
@@ -1967,7 +1972,7 @@
           (c.cid ? '<button type="button" class="addd plus" data-k="adddrawtop" data-ci="' + ci + '" title="Add a drawing to this component">+ drawing</button>' : "") +
           rowBtns("component", ci, null, c.cid) + "</div>" +
           (closed ? "" : '<div class="draws">' + rows + (rows && chips ? '<div class="dsep"></div>' : "") +
-            (chips ? '<div class="dgrid">' + chips + "</div>" : "") + doneBtn +
+            (chips ? '<div class="dgrid">' + chips + "</div>" : "") + refsHtml(ci) + doneBtn +
             (c.cid ? '<button type="button" class="addd plus" data-k="adddraw" data-ci="' + ci + '">+ add drawing</button>' : "") +
           "</div>") + "</div>";
       }).join("");
@@ -1979,6 +1984,70 @@
       renderSummary();
       renderCoverage();          // scope changed ⇒ the accounted-for tally changed
     }
+    // REFERENCED SHEETS (Mark 2026-11-29: "reference sheets can belong to any component ... as long as
+    // the material for the actual component is listed correctly"). A plan or detail sheet on this
+    // component points at others ("SEE DWG S-02502", bubble 3/S-02503); any of those not on this
+    // component is offered here, one click to file it here too. Material is never decided by the sheet:
+    // the take-off is told a sheet shared by several components does not pick a member's component.
+    function projectNumbers() {
+      const all = [];
+      project.components.forEach((c) => c.drawings.forEach((d) => all.push(d.number)));
+      project.unassigned.forEach((d) => all.push(d.number));
+      return all;
+    }
+    // "ST-02502" printed in a note, "S-02502" in the title block: same digits, one candidate → same sheet.
+    function resolveRef(ref) {
+      const all = projectNumbers();
+      const exact = all.find((n) => _norm(n) === _norm(ref));
+      if (exact) return exact;
+      const dig = (x) => String(x || "").replace(/[^0-9]/g, "");
+      if (dig(ref).length < 3) return null;
+      const hits = Array.from(new Set(all.filter((n) => dig(n) === dig(ref)).map(_norm)));
+      return hits.length === 1 ? all.find((n) => _norm(n) === hits[0]) : null;
+    }
+    function refsOf(num) {
+      const s = (sheets || []).find((x) => _norm(x.number) === _norm(num));
+      return (s && s.refs) || [];
+    }
+    function refsHtml(ci) {
+      const c = scope[ci];
+      if (!c || !c.cid) return "";
+      const mine = {}; (c.drawings || []).forEach((d) => { if (d && d.number) mine[_norm(d.number)] = 1; });
+      const offer = [], missing = [], from = {};
+      (c.drawings || []).forEach((d) => {
+        if (!d || !d.number) return;
+        refsOf(d.number).forEach((r) => {
+          const hit = resolveRef(r);
+          if (hit) {
+            if (mine[_norm(hit)]) return;
+            if (!from[_norm(hit)]) { from[_norm(hit)] = []; offer.push(hit); }
+            if (from[_norm(hit)].indexOf(d.number) < 0) from[_norm(hit)].push(d.number);
+          } else if (!missing.some((m) => _norm(m) === _norm(r))) missing.push(r);
+        });
+      });
+      if (!offer.length && !missing.length) return "";
+      return '<div class="refline"><span class="reflbl">Referred to by this component\u2019s drawings:</span> ' +
+        offer.map((n) => '<button type="button" class="refbtn" data-k="useref" data-ci="' + ci + '" data-num="' + escAttr(n) +
+          '" title="' + escAttr(n + " is referenced on " + from[_norm(n)].join(", ") + ". Click to file it under this component too. " +
+          "It stays on its other components; material is still taken off once, under the component it belongs to.") + '">+ ' +
+          escHtml(n) + "</button>").join(" ") +
+        (missing.length ? ' <span class="refmiss" title="Referenced on this component\u2019s drawings but not in the upload. Add the sheet if it carries this component\u2019s material.">not in the upload: ' +
+          missing.map(escHtml).join(", ") + "</span>" : "") + "</div>";
+    }
+    // File drawing <num> under component ci as well. A record with no component is linked; otherwise a
+    // new record with the same number is added on this component. Other components keep theirs.
+    async function shareDrawing(num, ci) {
+      const c = scope[ci]; if (!c || !c.cid) return;
+      const free = project.unassigned.find((d) => _norm(d.number) === _norm(num));
+      setScopeStatus('<span class="spin"></span>Filing ' + escHtml(num) + " under " + escHtml(c.name) + " too…");
+      try {
+        if (free) await scopeApi("update", { kind: "drawing", id: free.id, value: free.number, component_id: c.cid });
+        else await scopeApi("add", { project_id: params.project_id, kind: "drawing", value: num, component_id: c.cid, description: descMap[num] || "" });
+        await loadProject(); scopeFromProject(); saveScope(); renderScope();
+        setScopeStatus(escHtml(num) + " is now under " + escHtml(c.name) + " too. The take-off still lists each piece of material once, under the component it belongs to.");
+      } catch (err) { setScopeStatus("Could not file it: " + escHtml(err.message || err)); renderScope(); }
+    }
+
     // The quantity box on a drawing chip / drawing row: how many of this drawing ONE unit of the
     // component needs. Orange when it was read off the sheet, so it gets a look before the run.
     function dqtyBox(num) {
@@ -2103,9 +2172,16 @@
           o.drawings.some((x) => String(x.id) === String(d.id)));
         if (from) {
           const recs = from.drawings.filter((x) => _norm(x.number) === _norm(d.number));
-          if (!(await mcConfirm("Move drawing " + d.number + (recs.length > 1 ? " (" + recs.length + " sheets)" : "") +
-              " from “" + from.name + "” to “" + scope[ci].name + "” on the project?",
-              { title: "AI Take-off Assistant", okText: "Move it" }))) { renderScope(); return; }
+          // A plan, notes or shared detail sheet serves several components: file it here TOO. Moving
+          // is for a drawing that was simply on the wrong component.
+          const how = await mcChoose("Drawing " + d.number + " is on “" + from.name + "”.\n\n" +
+              "Use it here too: it stays on “" + from.name + "” and is also filed under “" + scope[ci].name +
+              "” (plans, general notes and shared details). The take-off still lists each piece of material once, under the component it belongs to.\n\n" +
+              "Move it here: it was on the wrong component.",
+              [{ label: "Use it here too", value: "share" }, { label: "Move it here", value: "move" }],
+              { title: "AI Take-off Assistant" });
+          if (!how) { renderScope(); return; }
+          if (how === "share") { await shareDrawing(d.number, ci); return; }
           setScopeStatus('<span class="spin"></span>Moving ' + escHtml(d.number) + " to " + escHtml(scope[ci].name) + "…");
           try {
             for (const x of recs) {
@@ -2170,6 +2246,7 @@
         scope[ci].drawings = (scope[ci].drawings || []).filter((d) => !(d && ids.indexOf(String(d.id)) > -1));
         saveScope(); renderScope(); return;
       }
+      if (k === "useref") { shareDrawing(btn.getAttribute("data-num"), ci); return; }
       if (k === "adddraw") { (scope[ci].drawings = scope[ci].drawings || []).push({ id: "", number: "" }); renderScope(); return; }
       if (k === "adddrawtop") {                                  // same, from the component's header row
         (scope[ci].drawings = scope[ci].drawings || []).push({ id: "", number: "" });
@@ -2321,6 +2398,7 @@
         }
         if (s.pageList && s.pageList.length) prev.pageList = (prev.pageList || []).concat(s.pageList);
         if (s.title && s.title.length > (prev.title || "").length) prev.title = s.title;
+        (s.refs || []).forEach((r) => { prev.refs = prev.refs || []; if (!prev.refs.some((x) => _norm(x) === _norm(r))) prev.refs.push(r); });
         if (s.confidence != null) {
           prev.confidence = (prev.confidence == null) ? s.confidence : Math.max(prev.confidence, s.confidence);
         }
@@ -2522,6 +2600,8 @@
           inScope: s.in_scope !== false,                           // false = the "What to quote" note excludes it
           qty: Math.max(1, Number(s.qty) || 1),                    // "QTY 2 REQ'D" as printed on the sheet
           qtyWhy: String(s.qty_evidence || "").trim(),
+          // Other sheets this one points to ("SEE DWG S-02502", detail bubbles) — offered on the card.
+          refs: Array.isArray(s.references) ? s.references.map((x) => String(x || "").trim()).filter(Boolean) : [],
           // A file with no title blocks (a BOM, a parts list, a spec) comes back as ONE entry for the
           // file itself, so it can be placed on a component and named to the AI like any drawing.
           kind: s.kind === "document" ? "document" : "drawing",

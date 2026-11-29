@@ -1427,6 +1427,13 @@ function buildScopeTreeContext(tree, excluded, aliases, documents) {
     nodes.push({ name: name, draws: draws, units: units });
   });
   if (!nodes.length) return docBlock ? "THIS PROJECT'S CONFIRMED SCOPE:\n\n" + docBlock : '';
+  // SHARED SHEETS. A plan, a general-notes sheet or a shared detail sheet is filed under every
+  // component it serves (Mark 2026-11-29: "reference sheets can belong to any component ... as long
+  // as the material for the actual component is listed correctly"). So a sheet appearing under two
+  // components says nothing about which component a member on it belongs to.
+  const sheetOwners = {};
+  nodes.forEach(function (n) { n.draws.forEach(function (d) { const k = d.toUpperCase().replace(/[^A-Z0-9]/g, ''); (sheetOwners[k] = sheetOwners[k] || { num: d, comps: [] }).comps.push(n.name); }); });
+  const shared = Object.keys(sheetOwners).map(function (k) { return sheetOwners[k]; }).filter(function (o) { return o.comps.length > 1; });
   const allDraws = [];
   const body = nodes.map(function (n) {
     n.draws.forEach(function (d) { if (allDraws.indexOf(d) < 0) allDraws.push(d); });
@@ -1475,6 +1482,12 @@ function buildScopeTreeContext(tree, excluded, aliases, documents) {
     "RULES:\n" +
     "- Assign EVERY quantified member's `component` to the single best-fitting name above, spelled EXACTLY as shown.\n" +
     "- Set `source_sheet` to the EXACT drawing number the member is read from; prefer a drawing listed under that member's component.\n" +
+    (shared.length ? "- SHARED SHEETS, filed under more than one component because they serve several: " +
+      shared.map(function (o) { return o.num + ' (' + o.comps.join(', ') + ')'; }).join('; ') + ". A shared sheet NEVER decides a " +
+      "member's component: give each member the component it is physically part of (a stair stringer shown on the floor plan is " +
+      "still the stair; a jamb channel in the door schedule is still the door jambs). Take each member off ONCE, even though " +
+      "the sheet is listed under several components, and prefer the component's own detail sheet as `source_sheet` when the " +
+      "member is detailed there.\n" : '') +
     "- Do NOT invent new component names or drawing numbers. If a member genuinely fits none of the above, leave `component` empty and note it in the top-level `notes` — do not force-fit it.\n" +
     (skips.length ? "- READ the reference-only sheets above for context (dimensions, layouts, finishes, connections) but raise NO rows from them. If one clearly carries a fabricated member the estimator may have misjudged, say so once in `notes` rather than adding the row.\n" : '') +
     (alias.length ? "- Apply the drawing number mapping above to `source_sheet` — report the project's number, never the one printed on the sheet.\n" : '') +
