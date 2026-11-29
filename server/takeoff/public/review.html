@@ -4085,7 +4085,13 @@
       reconCardHtml()+
       '</div>'+
 
-      '<div class="tabpane" data-tab="material">'+legibilityNoticeHtml(R)+weightUnitNoticeHtml(R)+checkNoticeHtml(R)+qtyFixedHtml(R)+
+      '<div class="tabpane" data-tab="material">'+
+      // ONE PLACE TO WORK ON MATERIAL (Mark 2026-11-29 revamp): the Drawings tab, drawing by drawing. This
+      // list is the whole-job summary: totals, what each component is missing, outside costs and the quote.
+      '<div style="margin:0 0 12px;padding:10px 14px;border:1px solid #b9cfe8;border-radius:10px;background:#f3f8fe;font-size:13px;color:#1f3a5f">'+
+        '<b>To check or fix lines, use the Drawings tab</b> — one drawing at a time, with the sheet beside its lines, the area box, and Needs a count. '+
+        '<span class="pillbtn" onclick="openDrawings({})">Open Drawings ↗</span><br><span style="color:#5b6b7a;font-size:12px">This page is the whole-job summary: totals, what each component is missing, outside costs and the quote.</span></div>'+
+      legibilityNoticeHtml(R)+weightUnitNoticeHtml(R)+checkNoticeHtml(R)+qtyFixedHtml(R)+
       // BOM
       '<div class="card"><h2>▸ Bill of Materials <span class="lt">— '+fab.length+' rows, grouped by component → drawing</span></h2><div class="body" style="padding:0;">'+
         '<table><thead><tr><th>Conf</th><th>Form</th><th>Material</th><th>Spec</th><th>'+(anyMulti?'Qty / unit → total':'Qty')+'</th><th>Dimensions</th><th class="num">Unit wt (lb)</th><th class="num">Total wt (lb)</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
