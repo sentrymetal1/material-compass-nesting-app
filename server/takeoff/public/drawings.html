@@ -483,7 +483,7 @@ function renderList(){
     const cs=confOf(g).state;
     h+=`<div class="grp ${gi===cur?"on":""}" data-g="${gi}"><span>${cs==="done"?'<span class="ok" title="Checked">✓</span> ':""}${esc(g.number)}</span><span class="t">${esc(g.title)}</span>${nf?`<span class="nf" title="Lines flagged by the weight check">⚠ ${nf}</span>`:""}${g.loc?"":'<span class="nf">page not found</span>'}<span class="w">${g.lb?fmtLb(g.lb)+" lb":""}</span></div>`;
     rows.forEach(r=>{const i=g.rows.indexOf(r),w=rowWeight(r),fl=flagsOf(r);
-      h+=`<div class="row ${gi===S.selG&&i===S.sel?"sel":""} ${fl.length?"flag":""}" data-g="${gi}" data-r="${i}" tabindex="0" role="button"><span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(r.size||"")} <span style="color:var(--mute)">${esc(r.form_type||"")}</span></span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><span class="meta">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}${r.component?" · "+esc(r.component):""}</span>${fl.map(t=>`<span class="fl">⚠ ${esc(t)}</span>`).join("")}</div>`});
+      h+=`<div class="row ${gi===S.selG&&i===S.sel?"sel":""} ${fl.length?"flag":""}" data-g="${gi}" data-r="${i}" tabindex="0" role="button"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${esc(r.size||"")} <span style="color:var(--mute)">${esc(r.form_type||"")}</span></span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><span class="meta">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}${r.component?" · "+esc(r.component):""}</span>${fl.map(t=>`<span class="fl">⚠ ${esc(t)}</span>`).join("")}</div>`});
   });
   $("list").innerHTML=h||`<div style="padding:16px;color:var(--mute)">${S.onlyFlags?"No flagged lines. The weight check has nothing open.":"No lines match."}</div>`;
   const nAll=S.sheets.reduce((a,g)=>a+g.rows.filter(r=>flagsOf(r).length).length,0);
@@ -546,7 +546,7 @@ function renderConfirm(){
       h+=`<div class="clg">${esc(lastC||"No component")} <span>${cr.length} line${cr.length===1?"":"s"} · ${fmtLb(cr.reduce((a,x)=>a+(rowWeight(x)||0),0))} lb</span></div>`}
     const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
-    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
+    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
   h+=needCountHtml(g)+removedHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Checked${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to check ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
@@ -1699,7 +1699,8 @@ addEventListener("message",e=>{if(e.origin!==location.origin)return;const m=e.da
   // Page counts up front on a small set, so every sheet is listed (and read for part marks) from
   // the start. A big set learns them as each file is opened.
   if(S.files.length&&S.files.length<=12&&!(S.map&&!S.stale))await Promise.all(S.files.map(f=>getDoc(f.id).then(d=>{S.npages[f.id]=d.numPages}).catch(()=>{})));
-  S.R=R;buildSheets();renderCheck();renderList();renderNav();
+  S.R=R;if(TakeoffStore.numberItems(S.R)){applyChange(x=>{TakeoffStore.numberItems(x)});S.R=STORE.read()||S.R}
+  buildSheets();renderCheck();renderList();renderNav();
   if(!S.sheets.length){A.msg("<b>The take-off has no lines to show.</b>");return}
   // Opened from a ⌖ on the review page: straight to that drawing and part. Else the first drawing.
   const ask={sheet:q.get("sheet")||"",mark:q.get("mark")||""};

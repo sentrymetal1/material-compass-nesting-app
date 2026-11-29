@@ -3953,7 +3953,7 @@
         // No score is shown as "—", not 0.00: a missing number is not a zero, and painting every
         // row red for it buried the rows that really are low.
         '<td title="'+confWhy(r,hasC?c:null)+'"><span class="dot d-'+cls+'"></span>'+(hasC?c.toFixed(2):'<span class="src">—</span>')+xcTag(r)+'</td>'+
-        '<td><span class="ondraw" title="See '+escAttr(r.member_mark||"this line")+' on drawing '+escAttr(r.source_sheet||"")+' (opens the Drawings tab)" onclick="showRowOnDrawing('+idx+')">'+esc(r.member_mark||"see")+' ↗</span>'+esc(r.form_type)+'</td>'+
+        '<td><span class="ondraw" title="See '+escAttr(r.member_mark||"this line")+' on drawing '+escAttr(r.source_sheet||"")+' (opens the Drawings tab)" onclick="showRowOnDrawing('+idx+')">'+esc(r.member_mark||r.item_no||"see")+' ↗</span>'+esc(r.form_type)+'</td>'+
         '<td>'+esc(r.size)+(r.galvanized?' <span class="galv">galv</span>':'')+'</td>'+
         '<td>'+esc(r.specification)+'</td><td>'+qtyCell+'</td>'+
         '<td style="white-space:nowrap">'+dimStr(r)+'</td>'+
@@ -4465,7 +4465,7 @@
     const out=H.slice();
     (rows||[]).filter(function(r){ return (Number(r.quantity)||0)>0 && !r.deleted; }).forEach(function(r,i){
       const L=_sft(r.length_ft), W=_sft(r.width_ft);
-      const tag=_cell(r.member_mark)||("AI-"+String(i+1).padStart(3,"0"));
+      const tag=_cell(r.member_mark)||_cell(r.item_no)||("AI-"+String(i+1).padStart(3,"0"));   // item number when the drawing has no mark
       // The BOM carries the JOB total (per unit × units built) — the project's own rollups divide
       // BOM sums by Component.Quantity to get per-unit cost. Same rule as the server's builder.
       const u=Math.max(1,Math.round(Number(r.units)||1));

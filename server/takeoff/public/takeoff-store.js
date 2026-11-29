@@ -143,6 +143,39 @@
       .map((d) => ({ sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(), problems: String(d.legibility.problems || ""),
         unreadable: arr(d.legibility.unreadable).map(String) }));
   }
+  // ITEM NUMBERS BY COMPONENT (Mark 2026-11-29: "can you use a standard item number sequence? To allow
+  // organization" -> by component). Component N, its lines N.01, N.02 ... Kept on the line (item_no), so a
+  // number never moves: a removed line keeps its number (a gap), a new line takes the next one in its
+  // component, a line moved to another component is renumbered there. Lines with no component are 0.xx.
+  // Returns true when it numbered anything.
+  function numberItems(R) {
+    const rows = arr(R && R.rows); if (!rows.length) return false;
+    const ck = (r) => String((r && r.component) || "").trim().toLowerCase();
+    // Each component's number = the one most of its lines carry; two components never share one.
+    const votes = {};
+    rows.forEach((r) => { const m = r && String(r.item_no || "").match(/^(\d+)\.(\d+)$/); if (!m) return;
+      const c = ck(r); (votes[c] = votes[c] || {})[m[1]] = ((votes[c] || {})[m[1]] || 0) + 1; });
+    const compNo = {}, taken = {}, maxLine = {}; let maxComp = 0, changed = false;
+    Object.keys(votes).sort((x, y) => Math.max(...Object.values(votes[y])) - Math.max(...Object.values(votes[x]))).forEach((c) => {
+      const best = Object.keys(votes[c]).sort((x, y) => votes[c][y] - votes[c][x]).find((n) => !taken[n] && (c ? +n > 0 : +n === 0));
+      if (best != null) { compNo[c] = +best; taken[best] = 1; }
+    });
+    Object.keys(compNo).forEach((c) => { maxComp = Math.max(maxComp, compNo[c]); });
+    // Components not numbered yet take the next numbers in A→Z order — the order of the Setup cards.
+    Array.from(new Set(rows.map(ck))).filter((c) => c && compNo[c] == null)
+      .sort((x, y) => x.localeCompare(y, undefined, { numeric: true })).forEach((c) => { compNo[c] = ++maxComp; });
+    rows.forEach((r) => { const m = r && String(r.item_no || "").match(/^(\d+)\.(\d+)$/); if (m && compNo[ck(r)] === +m[1]) maxLine[ck(r)] = Math.max(maxLine[ck(r)] || 0, +m[2]); });
+    rows.forEach((r) => {
+      if (!r) return;
+      const c = ck(r);
+      const m = String(r.item_no || "").match(/^(\d+)\.(\d+)$/);
+      if (m && compNo[c] === +m[1]) return;                      // numbered, and still in its component
+      if (compNo[c] == null) compNo[c] = c ? ++maxComp : 0;
+      maxLine[c] = (maxLine[c] || 0) + 1;
+      r.item_no = compNo[c] + "." + String(maxLine[c]).padStart(2, "0"); changed = true;
+    });
+    return changed;
+  }
   function sheetLegibility(R, sheet) { return hardSheets(R).find((h) => sameSheet(h.sheet, sheet)) || null; }
   // A line to double-check because of that: every line on a POOR sheet, or a line the AI named as unsure.
   function readDoubt(R, r) {
@@ -230,8 +263,9 @@
       const at = same.length ? rows.lastIndexOf(same[same.length - 1]) + 1 : rows.length;
       rows.splice(at, 0, nr);
     } else return "Unknown change.";
+    numberItems(R);   // a new line, or one moved to another component, gets its number now
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

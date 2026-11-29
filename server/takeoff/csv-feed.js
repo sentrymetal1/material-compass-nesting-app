@@ -53,7 +53,7 @@ function buildImportCsv(rows) {
   rows.forEach(function (r, i) {
     const ftPair = splitFt(r.length_ft);
     const wPair = splitFt(r.width_ft); // Plate/Sheet/Tread Plate width (else 0/0)
-    const tag = cell(r.member_mark) || "AI-" + String(i + 1).padStart(3, "0");
+    const tag = cell(r.member_mark) || cell(r.item_no) || "AI-" + String(i + 1).padStart(3, "0");   // item number when the drawing has no mark
     lines.push([
       tag,                       // 0  Tag
       cell(r.component),         // 1  Component
