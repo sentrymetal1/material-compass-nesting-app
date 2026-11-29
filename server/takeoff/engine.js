@@ -188,7 +188,7 @@ const SYNOPSIS_SCHEMA = {
       type: "object", description: "Four work streams, each a short bullet list (phrases, not paragraphs).",
       properties: {
         fabricate: { type: "array", items: { type: "string" }, description: "What WE fabricate." },
-        buyout:    { type: "array", items: { type: "string" }, description: "Buyout/outsource items (grating, railings, hatches) — quote-only, NOT BOM rows." },
+        buyout:    { type: "array", items: { type: "string" }, description: "Buyout items we SUPPLY but buy in complete (grating, a vendor railing system, hatches, ladders). Each one listed here MUST ALSO be one or more rows with disposition 'buyout' — this list is the summary, the rows are what gets priced." },
         by_others: { type: "array", items: { type: "string" }, description: "Out of our scope (concrete, precast, etc.)." },
         send_out:  { type: "array", items: { type: "string" }, description: "Fabricated by us but sent out for finishing (galvanizing, etc.)." },
       },
@@ -330,7 +330,7 @@ const SYNOPSIS_SCHEMA = {
           excluded: { type: "array", description: "Items shown on this sheet that are NOT in the fabricator's scope.",
                       items: { type: "object", properties: {
                         item: { type: "string", description: "e.g. 'metal roof deck', 'cast-in-place concrete', 'rebar', 'open-web joists'." },
-                        by:   { type: "string", description: "'by others', 'other trade', 'buyout' (we supply but buy it in), or 'not shown — verify'." },
+                        by:   { type: "string", description: "'by others', 'other trade', or 'not shown — verify'. NOT 'buyout': an item we supply but buy in is IN our scope — list it under `included` and take it off as rows with disposition 'buyout'." },
                       }, required: ["item"] } },
           notes:    { type: "string", description: "One line, only if something about this sheet's scope needs saying (e.g. 'demolition only — no new steel')." },
           // How well the sheet could be READ (2026-11-24: an upside-down scan's QTY 2 was taken as 1 and
@@ -599,6 +599,16 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "written items ('delete stair 2', 'rail changed to galvanized', 'add 3 bollards') change the take-off the same " +
     "way: apply each one that touches steel and cite it in the row's note; one you cannot apply goes in gaps. " +
     "(Tonawanda WTP 2026-11-29: four addendum bundles named only 'Addendum No. N' arrived with the original set.)\n" +
+    "BUYOUTS ARE ROWS. Anything this shop SUPPLIES but buys in complete (bar grating and grating treads, a vendor " +
+    "railing system such as Moultrie / Blum / Hollaender, ladders, hatches, checker plate cut by a supplier) is taken " +
+    "off as rows exactly like fabricated steel, with disposition 'buyout' and the vendor in the note when one is named. " +
+    "Never leave a supplied item only in the summary or a note: a buyout without a row is never priced. How to count: " +
+    "GRATING — one row per size of panel or tread, form_type the grating form, size as printed (e.g. '1-3/4 x 3/16 I-bar'), " +
+    "quantity in pieces, length_ft and width_ft per piece (stair treads: count them off the riser/tread counts; landings: " +
+    "the landing's plan dimensions). RAILING SYSTEMS — one row per run or per stair/landing side, the rail's form and size " +
+    "(e.g. pipe 1-1/2 SCH 80 aluminum), length_ft = the run's length along the rail, quantity = number of runs of that " +
+    "length; posts, kickplate and brackets as their own rows when the drawings or spec size them. Only what someone " +
+    "ELSE supplies (by others, other trade) gets no row.\n" +
     "TWO PARTS LISTS? COMPARE THEM TO EACH OTHER. When a package carries more than one bill of material, " +
     "do NOT assume one supersedes the other and quietly take off from the bigger one. Work them against " +
     "each other line by line and fill in synopsis.reconciliation.lists_compared: what is on both, what is " +
@@ -636,7 +646,7 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
       "`plan_locations` empty and say so in `length_basis`. " +
       "Fill `drawing_scope` with ONE entry for EVERY drawing sheet attached (including sheets with no fabricator " +
       "steel — say so): what on that sheet is in the fabricator's scope (`included`) and what is shown but NOT " +
-      "(`excluded`, each with who: by others / other trade / buyout / not shown — verify)."
+      "(`excluded`, each with who: by others / other trade / not shown — verify). A buyout we supply is `included`, not excluded."
     : " Put any brief ambiguities in the top-level `notes` field.";
 
   // knowledge.md teaches the SHAPE of a size ("L{a} x {b} x {t}"), which let the model compose sizes

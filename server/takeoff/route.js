@@ -348,6 +348,38 @@ async function takeoffHandler(req, res, deps) {
     });
     if (fill.component) console.log("[takeoff] filled component on " + fill.component + " rows from the confirmed scope");
 
+    // 1a-0. A BUYOUT NAMED BUT NOT TAKEN OFF. The summary lists what we buy in; every one of those has to
+    // be priced, so one with no buyout row is a gap the estimator sees (Tonawanda 2026-11-29: grating and
+    // the Moultrie railings were named as buyouts and never became rows).
+    try {
+      const syn = out.synopsis && typeof out.synopsis === "object" ? out.synopsis : null;
+      const named = syn && syn.scope_of_work && Array.isArray(syn.scope_of_work.buyout) ? syn.scope_of_work.buyout : [];
+      const buyRows = rows.filter(function (r) { return /buy/i.test(String(r.disposition || "")) && (Number(r.quantity) || 0) > 0; });
+      const words = function (s) { return String(s || "").toLowerCase().match(/[a-z]{4,}/g) || []; };
+      const STOP = { with: 1, from: 1, each: 1, supplied: 1, vendor: 1, system: 1, systems: 1, buyout: 1, items: 1, item: 1, aluminum: 1, steel: 1, stainless: 1, galvanized: 1 };
+      const rowText = buyRows.map(function (r) { return [r.form_type, r.size, r.note, r.component, r.specification].join(" ").toLowerCase(); }).join(" | ");
+      const missing = named.filter(function (b) {
+        const w = words(b).filter(function (x) { return !STOP[x]; });
+        return w.length && !w.some(function (x) { return rowText.indexOf(x.replace(/s$/, "")) > -1; });
+      });
+      // Parts of a batched run repeat the same buyout in other words: one gap per kind of item.
+      const kindOf = function (b) { const t = String(b).toLowerCase();
+        return /grat/.test(t) ? "grating" : /nosing/.test(t) ? "nosing" : /rail/.test(t) ? "railing" : /ladder|safety post/.test(t) ? "ladder" :
+          /hatch/.test(t) ? "hatch" : /door/.test(t) ? "door" : (words(b).filter(function (x) { return !STOP[x]; })[0] || t); };
+      const byKind = {};
+      missing.forEach(function (b) { const k = kindOf(b); if (!byKind[k] || String(b).length > String(byKind[k]).length) byKind[k] = b; });
+      missing.splice(0, missing.length, ...Object.keys(byKind).map(function (k) { return byKind[k]; }));
+      if (missing.length && syn) {
+        syn.gaps = Array.isArray(syn.gaps) ? syn.gaps : [];
+        missing.forEach(function (b) {
+          syn.gaps.push({ item: "Buyout with no line: " + String(b).slice(0, 160), where: "scope of work",
+            why: "The take-off says this is bought in, but no buyout line was taken off for it, so it would not be priced.",
+            suggested_action: "Add it as a buyout line (size, pieces or feet) on the Material list, or re-run." });
+        });
+        console.log("[takeoff] " + missing.length + " buyout(s) named with no buyout row — flagged as gaps");
+      }
+    } catch (e) { /* a check, never a failure */ }
+
     // 1a-i. FINISH PER COMPONENT, as the estimator set it on the intake cards. Galvanizing lives on the
     // row (it changes the Galv column and the galvanizer's weight), so a component set to galvanize marks
     // its carbon-steel rows, and one set to anything else clears a model guess. The set is kept in the
