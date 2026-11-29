@@ -348,6 +348,28 @@ async function takeoffHandler(req, res, deps) {
     });
     if (fill.component) console.log("[takeoff] filled component on " + fill.component + " rows from the confirmed scope");
 
+    // 1a-i. FINISH PER COMPONENT, as the estimator set it on the intake cards. Galvanizing lives on the
+    // row (it changes the Galv column and the galvanizer's weight), so a component set to galvanize marks
+    // its carbon-steel rows, and one set to anything else clears a model guess. The set is kept in the
+    // synopsis so the Outside costs price blast & paint / galvanizing on the right components' weight.
+    const compFinish = {};
+    (Array.isArray(body.scope_tree) ? body.scope_tree : []).forEach(function (n) {
+      const nm = String((n && n.component) || "").trim();
+      if (nm && (n.finish || n.finish_spec)) compFinish[nm.toLowerCase()] = { component: nm, type: String(n.finish || ""), spec: String(n.finish_spec || "").slice(0, 160) };
+    });
+    let galvSet = 0;
+    rows.forEach(function (r) {
+      const f = compFinish[String(r.component || "").trim().toLowerCase()];
+      if (!f || !f.type) return;
+      const steel = /carbon|steel/i.test(String(r.material_type || "")) && !/stainless/i.test(String(r.material_type || ""));
+      const want = f.type === "galvanize" && steel;
+      if (want && !r.galvanized) { r.galvanized = true; galvSet++; }   // a single member a drawing marks galvanized elsewhere is left alone
+    });
+    if (galvSet) console.log("[takeoff] galvanized flag set from the component finish on " + galvSet + " rows");
+    if (Object.keys(compFinish).length && out.synopsis && typeof out.synopsis === "object") {
+      out.synopsis.component_finish = Object.keys(compFinish).map(function (k) { return compFinish[k]; });
+    }
+
     // 1a-ii. MULTIPLY UP BY THE COMPONENT'S UNIT COUNT. The model reads ONE unit — four identical
     // platforms are drawn once — so the job total is arithmetic done here, deterministically, where
     // it can be shown and undone. `quantity` stays PER UNIT (that's what the drawing says and what

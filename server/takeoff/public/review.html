@@ -1774,7 +1774,14 @@
     const sheets={}; fab.forEach(function(r){ if(r.source_sheet) sheets[_sk(r.source_sheet)]=1; });
     const nSheets=Object.keys(sheets).length;
     const txt=JSON.stringify([R.synopsis&&R.synopsis.scope_of_work, R.synopsis&&R.synopsis.notes, R.out_of_scope, R.notes, R.quote_notes]).toLowerCase();
-    const galvRows=fab.filter(function(r){ return r.galvanized || finish==="galv"; });
+    // Finish set per component on the intake cards wins over the job finish for that component's rows.
+    const cfin={}; arr(R.synopsis&&R.synopsis.component_finish).forEach(function(f){ if(f&&f.component) cfin[String(f.component).trim().toLowerCase()]=f; });
+    const finOf=function(r){ const f=cfin[String(r.component||"").trim().toLowerCase()]; return f&&f.type?f.type:""; };
+    const perComp=Object.keys(cfin).length>0;
+    const galvRows=fab.filter(function(r){ const f=finOf(r); return f ? (f==="galvanize" ? r.galvanized!==false : !!r.galvanized) : (r.galvanized || finish==="galv"); });
+    const paintRows=fab.filter(function(r){ const f=finOf(r); return f ? (f==="blast_paint"||f==="primer") : finish==="paint"; });
+    const paintComps=Array.from(new Set(paintRows.map(function(r){ return String(r.component||"").trim(); }).filter(Boolean)));
+    const pl=lbOf(paintRows);
     const g=lbOf(galvRows);
     const formRows=function(re){ return rows.filter(function(r){ return re.test(String(r.form_type||"")); }); };
     const area=function(list){ return list.reduce(function(a,r){ return a+(Number(r.length_ft)||0)*(Number(r.width_ft)||0)*orderQtyOf(r); },0); };
@@ -1787,7 +1794,8 @@
       _lb: Math.round(all.lb),          // all fabricated steel, lb — the Qty of any cost priced by weight
       galvanize: galvRows.length ? {likely:true, qty:Math.round(g.lb), why:galvRows.length+" galvanized row"+(galvRows.length===1?"":"s")+" — "+n0(g.lb)+" lb"+(g.miss?" (+"+g.miss+" unweighed)":"")+(finish==="galv"?" · job finish is galvanize":"")}
         : /galvan|hdg|hot[\s-]*dip/.test(txt) ? {likely:true, why:"the specs / notes mention galvanizing, but no row is marked galvanized"} : {why:"no galvanized rows"},
-      blast_paint: finish==="paint" ? {likely:true, qty:Math.round(all.lb), why:"job finish is paint / prime — "+n0(all.lb)+" lb of steel"}
+      blast_paint: (perComp && paintRows.length) ? {likely:true, qty:Math.round(pl.lb), why:(paintComps.join(", ")||"components")+" set to blast & paint / primer — "+n0(pl.lb)+" lb"+(pl.miss?" (+"+pl.miss+" unweighed)":"")}
+        : (!perComp && finish==="paint") ? {likely:true, qty:Math.round(all.lb), why:"job finish is paint / prime — "+n0(all.lb)+" lb of steel"}
         : /\bpaint|prime[dr]?\b|sspc|blast/.test(txt) ? {likely:true, why:"the specs / notes mention paint, primer or blasting"} : {why:"no paint finish chosen"+(finish?" (finish: "+finish+")":"")},
       fasteners: (bolts||holes) ? {likely:true, qty:bolts||null, why:(bolts?bolts+" bolts counted":"")+(bolts&&holes?" · ":"")+(holes?holes+" holes drilled — bolts or anchors in them?":"")}
         : {why:"no bolts or holes counted — check for anchors and field bolts"},

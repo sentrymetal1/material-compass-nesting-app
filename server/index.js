@@ -830,6 +830,35 @@ async function scopeDependents(kind, id) {
 // BLOCKS when anything is linked (drawings or BOM rows) and reports what, rather than cascading:
 // "the AI didn't read it" is not evidence the scope is unused, so a review screen must never be
 // able to silently orphan records. An unchecked probe also blocks — unknown is not zero.
+// FINISH PER COMPONENT (Mark 2026-11-29: Tonawanda is aluminum mill + pump supports blast & prime +
+// door jambs galvanized; "should we include this within the component?" -> yes). Kept with the
+// take-off's own setup on the volume, keyed by project then component record id — no Zoho field.
+const COMPONENT_FINISHES = ['none', 'blast_paint', 'primer', 'galvanize', 'powder_coat', 'anodize_vendor'];
+const CF_FILE = 'component-finish.json';
+function cleanCompFinish(input) {
+  const out = {};
+  Object.keys(input && typeof input === 'object' ? input : {}).slice(0, 300).forEach(function (cid) {
+    if (!/^[0-9]{6,25}$/.test(cid)) return;
+    const f = input[cid] || {};
+    const type = COMPONENT_FINISHES.indexOf(f.type) >= 0 ? f.type : '';
+    const spec = String(f.spec == null ? '' : f.spec).replace(/\s+/g, ' ').trim().slice(0, 160);
+    if (type || spec) out[cid] = { type: type, spec: spec };
+  });
+  return out;
+}
+app.get('/api/takeoff/component-finish/:project_id', (req, res) => {
+  const all = filestore.readJson(CF_FILE, {}) || {};
+  res.json({ ok: true, finishes: all[String(req.params.project_id)] || {} });
+});
+app.post('/api/takeoff/component-finish', (req, res) => {
+  const pid = String((req.body && req.body.project_id) || '');
+  if (!/^[0-9]{6,25}$/.test(pid)) return res.status(400).json({ ok: false, error: 'project_id required' });
+  const all = filestore.readJson(CF_FILE, {}) || {};
+  all[pid] = cleanCompFinish(req.body && req.body.finishes);
+  filestore.writeJson(CF_FILE, all);
+  res.json({ ok: true, finishes: all[pid] });
+});
+
 app.post('/api/takeoff/project-scope/delete', async (req, res) => {
   try {
     const { kind, id } = req.body || {};
@@ -1427,7 +1456,11 @@ function buildScopeTreeContext(tree, excluded, aliases, documents) {
       const dk = dv.toLowerCase(); if (seenD[dk]) return; seenD[dk] = 1; draws.push(dv);
     });
     const units = Math.max(1, Math.round(Number((n && (n.units != null ? n.units : n.quantity))) || 1));
-    nodes.push({ name: name, draws: draws, units: units });
+    const FIN = { none: 'no finish (mill / bare)', blast_paint: 'blast & paint', primer: 'primer only', galvanize: 'hot-dip galvanized',
+                  powder_coat: 'powder coat', anodize_vendor: 'anodized (by the vendor)' };
+    const fin = FIN[String((n && n.finish) || '')] || '';
+    const finSpec = String((n && n.finish_spec) || '').trim().slice(0, 160);
+    nodes.push({ name: name, draws: draws, units: units, finish: fin, finishKey: String((n && n.finish) || ''), finishSpec: finSpec });
   });
   if (!nodes.length) return docBlock ? "THIS PROJECT'S CONFIRMED SCOPE:\n\n" + docBlock : '';
   // SHARED SHEETS. A plan, a general-notes sheet or a shared detail sheet is filed under every
@@ -1441,8 +1474,10 @@ function buildScopeTreeContext(tree, excluded, aliases, documents) {
   const body = nodes.map(function (n) {
     n.draws.forEach(function (d) { if (allDraws.indexOf(d) < 0) allDraws.push(d); });
     return '- ' + n.name + (n.units > 1 ? '  — the job builds ' + n.units + ' of these' : '') +
+      (n.finish || n.finishSpec ? '  — FINISH: ' + (n.finish || 'as specified') + (n.finishSpec ? ' (' + n.finishSpec + ')' : '') : '') +
       (n.draws.length ? '  [drawings: ' + n.draws.join(', ') + ']' : '  [no drawings listed]');
   }).join('\n');
+  const finNodes = nodes.filter(function (n) { return n.finish; });
   // Multiplying up is arithmetic and belongs in code, not in a model's head: it does it silently,
   // inconsistently, and the per-unit figure is then unrecoverable. So the model reads ONE unit and
   // the server multiplies.
@@ -1485,6 +1520,10 @@ function buildScopeTreeContext(tree, excluded, aliases, documents) {
     "RULES:\n" +
     "- Assign EVERY quantified member's `component` to the single best-fitting name above, spelled EXACTLY as shown.\n" +
     "- Set `source_sheet` to the EXACT drawing number the member is read from; prefer a drawing listed under that member's component.\n" +
+    (finNodes.length ? "- FINISH IS SET PER COMPONENT above by the estimator and is AUTHORITATIVE: every fabricated steel row of a component " +
+      "marked hot-dip galvanized gets galvanized:true; rows of any other component get galvanized:false unless a drawing marks that " +
+      "single member galvanized (say so in its note). Never carry one component's finish onto another. Aluminum and stainless rows are " +
+      "never galvanized.\n" : '') +
     (shared.length ? "- SHARED SHEETS, filed under more than one component because they serve several: " +
       shared.map(function (o) { return o.num + ' (' + o.comps.join(', ') + ')'; }).join('; ') + ". A shared sheet NEVER decides a " +
       "member's component: give each member the component it is physically part of (a stair stringer shown on the floor plan is " +
