@@ -546,10 +546,10 @@ function matchWords(words,m){
    with no mark is found by the size callout printed on the sheet: "C 12 x 8.274" finds CS12x8.27,
    "C8 x 11.5" finds C8X11.5, "L3 x 3 x 5/16" finds L3x3x5/16. Neighbouring words on one printed line
    are joined first, because a callout often comes out of the text layer in pieces ("C8", "x", "11.5"). */
-const FAM={c:"c",cs:"c",mc:"c",w:"w",wf:"w",s:"i",i:"i",l:"l",hss:"hss",ts:"hss"};
+const FAM={c:"c",cs:"c",mc:"c",w:"w",wf:"w",s:"i",i:"i",l:"l",hss:"hss",ts:"hss",wt:"wt",st:"st",mt:"mt",hp:"hp",m:"m"};   // tees (WT/ST/MT), bearing piles (HP), M shapes: each its own family
 function fracNum(t){t=String(t);let m=t.match(/^(\d+)-(\d+)\/(\d+)$/);if(m)return +m[1]+m[2]/m[3];m=t.match(/^(\d+)\/(\d+)$/);if(m)return m[1]/m[2];return parseFloat(t)}
 function parseSize(s){const t=String(s||"").toLowerCase().replace(/[×*]/g,"x").replace(/["”″]/g,"").replace(/\s+/g,"");
-  const m=t.match(/^(hss|mc|cs|wf|ts|c|w|s|i|l)(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?)x(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?)(?:x(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?))?/);
+  const m=t.match(/^(hss|mc|cs|wf|wt|st|mt|hp|ts|c|w|s|i|l|m)(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?)x(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?)(?:x(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?))?/);
   if(!m)return null;const nums=[m[2],m[3],m[4]].filter(Boolean).map(fracNum);if(nums.some(n=>!isFinite(n)))return null;return{fam:FAM[m[1]],nums}}
 function sameSize(a,b){if(!a||!b||a.fam!==b.fam||a.nums.length<2||b.nums.length<2)return false;
   const n=Math.min(a.nums.length,b.nums.length);for(let i=0;i<n;i++){const x=a.nums[i],y=b.nums[i];if(Math.abs(x-y)>Math.max(0.02,0.015*Math.max(x,y)))return false}return true}
@@ -562,7 +562,7 @@ function looseSize(txt,want,wantDigits){const t=String(txt||"").toLowerCase().re
   if(want.fam==="l"){const g=t.match(/^(\d[\d.\/-]*)x(\d[\d.\/-]*)x(\d[\d.\/-]*)/);if(g&&digitsOf(g[0])===wantDigits)return true}
   // OCR reads a capital I or L as a 1 ("I8x6.18" comes out "18x6.18" on Tonawanda S-02503).
   if((want.fam==="i"||want.fam==="l")&&/^[1|]\d/.test(t)){const g=t.slice(1).match(/^(\d[\d.,\/x-]*)/);if(g&&/x/.test(g[1])&&digitsOf(g[1])===wantDigits)return true}
-  const m=t.match(/^(hss|mc|cs|wf|ts|c|w|s|i|l)(\d[\d.,\/x-]*)/);if(!m||FAM[m[1]]!==want.fam)return false;
+  const m=t.match(/^(hss|mc|cs|wf|wt|st|mt|hp|ts|c|w|s|i|l|m)(\d[\d.,\/x-]*)/);if(!m||FAM[m[1]]!==want.fam)return false;
   return digitsOf(m[2])===wantDigits}
 function sizeHits(k,size){const e=S.marks[k],want=parseSize(size);if(!e||!e.words||!want)return[];
   const wantDigits=digitsOf(String(size).replace(/^[^0-9]*/,""));
