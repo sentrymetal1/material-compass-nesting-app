@@ -1594,6 +1594,97 @@ async function compareAddenda(opts) {
 }
 
 // -----------------------------------------------------------------------------
+//  proposeAddendaChanges — AN ADDENDUM AFTER THE TAKE-OFF, AS EDITS THE ESTIMATOR TICKS.
+//  compareAddenda reports what changed; this turns that report into row and fitting edits
+//  against the CURRENT take-off (hand edits and catalog picks included), addressed by `i`
+//  like a revise. Nothing is applied here: the page lists each edit with its reason and the
+//  estimator ticks the ones to keep (Mark, 2026-11-29: "addendums come after the quote is
+//  started or finished"). opts: { current, addenda:{sheets,notices}, docs:[{name,b64}] the
+//  reissued sheets, for sizes and lengths the report left out }.
+// -----------------------------------------------------------------------------
+const PROPOSAL_ITEM = function (item) {
+  const base = CHANGE_ITEM(item);
+  return { type: "object", required: ["action", "reason"], properties: Object.assign({}, base.properties, {
+    issue:  { type: "string", description: "The addendum this edit comes from, as named in the report (e.g. 'Addendum 4')." },
+    reason: { type: "string", description: "One short sentence: the addendum change that requires this edit, with sheet and mark." },
+  }) };
+};
+const ADDENDA_EDIT_TOOL = {
+  name: "submit_addenda_changes",
+  description: "List the take-off edits the addenda require. Only what changes; every entry not listed stays as it is.",
+  input_schema: {
+    type: "object",
+    properties: {
+      row_changes:     { type: "array", items: PROPOSAL_ITEM(ROW_ITEM), description: "Edits to BOM rows, addressed by `i`." },
+      fitting_changes: { type: "array", items: PROPOSAL_ITEM(FITTING_ITEM), description: "Edits to pipe fittings, addressed by `i`." },
+      not_applied:     { type: "array", items: { type: "string" }, description: "Addendum changes that touch steel but could not be turned into an edit (no size, no quantity, not in this take-off's scope), one line each." },
+      notes:           { type: "string", description: "One or two sentences: what the edits do to the take-off overall." },
+    },
+    required: ["notes"],
+  },
+};
+const ADDENDA_EDIT_SYSTEM =
+  "You are a structural steel / miscellaneous metals estimator updating an EXISTING take-off for addenda issued after it was done. " +
+  "You are given the addenda report (what each reissued sheet and addendum notice changed), the reissued sheets themselves when " +
+  "available, and the CURRENT take-off with every row and fitting carrying its index `i`. List the edits the addenda require:\n" +
+  "• A member resized or its count/length changed → `update` that row's `i` with ONLY the fields that change.\n" +
+  "• A member deleted by the addendum → `delete` its `i`.\n" +
+  "• A new member → `add` a complete row (form_type, size, spec, length, quantity, source_sheet, note citing the addendum), obeying the catalog rules.\n" +
+  "Match rows by sheet, mark, size and location; when you can't tell which row a change means, put it in not_applied instead of guessing. " +
+  "Never edit a row the addenda don't touch, never restate unchanged fields, never invent a change the report and sheets don't show. " +
+  "Changes with no steel effect produce no edit. Every edit names its addendum (`issue`) and a one-sentence `reason`. " +
+  "Return via submit_addenda_changes.";
+
+async function proposeAddendaChanges(opts) {
+  opts = opts || {};
+  const current = opts.current || {};
+  const A = opts.addenda || {};
+  const sheets = (Array.isArray(A.sheets) ? A.sheets : []).filter(function (x) { return x && x.impact !== "none"; });
+  const notices = (Array.isArray(A.notices) ? A.notices : []).filter(function (n) { return n && Array.isArray(n.items) && n.items.length; });
+  if (!sheets.length && !notices.length) throw new Error("No steel changes in the addenda report, so there is nothing to apply.");
+  const model = MODELS[opts.modelKey] || MODELS.sonnet;
+  const anthropic = opts.client || new Anthropic();
+  const content = [];
+  let room = 24 * 1024 * 1024;
+  const sent = [];
+  (Array.isArray(opts.docs) ? opts.docs : []).forEach(function (d) {
+    const len = String(d.b64 || "").length;
+    if (!len || len > room) return;
+    room -= len; sent.push(d.name);
+    content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: d.b64 } });
+  });
+  content.push({ type: "text", text:
+    (sent.length ? "REISSUED SHEETS ATTACHED, in order: " + sent.join(", ") + "\n\n" : "") +
+    "ADDENDA REPORT (JSON):\n" + JSON.stringify({ sheets: sheets, notices: notices }) +
+    "\n\nCURRENT TAKE-OFF (JSON — every row and fitting carries its index `i`):\n" + JSON.stringify(indexedPackage(current)) +
+    "\n\nList the edits via submit_addenda_changes." });
+  const resp = await anthropic.messages.stream({
+    model: model.id, max_tokens: EDIT_MAX_OUT,
+    system: [{ type: "text", text: ADDENDA_EDIT_SYSTEM }, { type: "text", text: KNOWLEDGE, cache_control: { type: "ephemeral" } }],
+    tools: [ADDENDA_EDIT_TOOL], tool_choice: { type: "tool", name: "submit_addenda_changes" },
+    messages: [{ role: "user", content: content }],
+  }).finalMessage();
+  if (resp.stop_reason === "max_tokens") throw new Error("The list of edits was cut off before the AI finished, so none are shown. Compare fewer addenda at a time.");
+  const tu = resp.content.find(function (b) { return b.type === "tool_use"; });
+  if (!tu) throw new Error("The AI returned no edits.");
+  const r = tu.input || {};
+  const clean = function (list, n) {
+    return (Array.isArray(unwrap(list, [])) ? unwrap(list, []) : []).filter(function (c) {
+      if (!c || ["update", "delete", "add"].indexOf(c.action) < 0) return false;
+      if (c.action === "add") return c.set && typeof c.set === "object" && Object.keys(c.set).length;
+      const i = Number(c.i); return Number.isInteger(i) && i >= 0 && i < n;
+    });
+  };
+  return {
+    row_changes: clean(r.row_changes, (current.rows || []).length),
+    fitting_changes: clean(r.fitting_changes, (current.fittings || []).length),
+    not_applied: Array.isArray(unwrap(r.not_applied, [])) ? unwrap(r.not_applied, []).map(String) : [],
+    notes: String(r.notes || ""),
+    cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id, sheets_read: sent,
+  };
+}
+
+// -----------------------------------------------------------------------------
 //  askDocuments — QUESTIONS AT INTAKE. The review page has a conversation about the
 //  finished package; this is the same thing one step earlier, about the DOCUMENTS
 //  themselves, before a take-off is spent: "what's in file 2?", "does the BOM cover
@@ -1751,4 +1842,4 @@ async function labelPieces(opts) {
   return out;
 }
 
-module.exports = { labelPieces, compareAddenda, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };
+module.exports = { labelPieces, compareAddenda, proposeAddendaChanges, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };

@@ -2332,7 +2332,7 @@
       overview: open?['warn',open]:null,
       checks: probs?['bad',probs]:null,
       drawings: drawingScopeList(R).length?['',drawingScopeList(R).length]:null,
-      addenda: arr(R.superseded).length?[(R.addenda?'':'warn'),arr(R.superseded).length]:null,
+      addenda: (arr(R.superseded).length||arr(R.addendum_notices).length)?[((R.addenda&&!pendingAddenda(R).length)?'':'warn'),pendingAddenda(R).length?pendingAddenda(R).length+' to apply':(arr(R.superseded).length||arr(R.addendum_notices).length)]:null,
       material: ['',arr(fab).length],
       fittings: arr(R.fittings).length?[fprobs?'bad':'',arr(R.fittings).length]:null,
       welds: (arr(R.welds).filter(liveWeldJS).length+arr(R.features).filter(liveWeldJS).length)?[(weldProblems(R).length+featureProblems(R).length)?'warn':'',arr(R.welds).filter(liveWeldJS).length+arr(R.features).filter(liveWeldJS).length]:null,
@@ -2446,14 +2446,17 @@
     const issues={};
     sup.forEach(function(p){ (issues[p.issue||"Addendum"]=issues[p.issue||"Addendum"]||[]).push(p); });
     const est=(sup.length*0.03+0.05).toFixed(2);
+    ensureAddendaStatus(R);
     const resFor=function(sheet){ return A?arr(A.sheets).find(function(x){ return sameSheet(x.sheet,sheet); }):null; };
     const badge=function(i){ return i==="major"?'<span class="tbadge bad">major</span>':i==="minor"?'<span class="tbadge warn">minor</span>':i==="none"?'<span class="tbadge">no steel change</span>':''; };
     return '<div class="card"><h2>📑 Addenda <span class="lt">— what each reissue changed, and what it does to the quote</span></h2><div class="body">'+
+      addendaStampHtml(R)+
       '<div style="margin:0 0 10px"><button class="applybtn" '+(ADDENDA_BUSY?'disabled ':'')+'onclick="runAddenda()">'+
         (ADDENDA_BUSY?'<span class="spin"></span> Comparing…':(A?'↻ Compare again':'🔍 Compare originals with their reissues'))+'</button>'+
         ' <span class="src">reads '+sup.length+' sheet pair'+(sup.length===1?'':'s')+(notes.length?' + '+notes.length+' notice'+(notes.length===1?'':'s'):'')+
         ' · about $'+est+(A&&A.at?' · last compared '+esc(String(A.at).slice(0,16).replace("T"," ")):'')+'</span></div>'+
       (A&&A.overall?'<div class="aovr"><b>Net effect on the quote:</b> '+esc(A.overall)+'</div>':'')+
+      addendaProposalHtml(R)+
       Object.keys(issues).map(function(iss){
         return '<div class="adgrp"><div class="qnh">'+esc(iss)+' <span class="src">· '+issues[iss].length+' sheet'+(issues[iss].length===1?'':'s')+' reissued</span></div>'+
           issues[iss].map(function(p){
@@ -2504,7 +2507,13 @@
       });
       const notices=files.filter(function(f){ return /addend|bulletin/i.test(f.name) && !_sheetId(f.name); }).map(function(f){ return {name:f.name,file_id:f.id}; });
       if(!pairs.length && !notices.length){ mcAlert("No addendum reissues found among this project's "+files.length+" stored files.",{title:"Addenda"}); return; }
-      const R=loadResult(); R.superseded=pairs; R.addendum_notices=notices; syncQuoteNotes(R); saveResult(R); render();
+      const R=loadResult(); ensureAddendaStatus(R);
+      R.superseded=pairs; R.addendum_notices=notices; R.addenda_found_at=new Date().toISOString();
+      // Anything not already in this take-off arrived after it: not applied until it is.
+      addendaLabels(R).forEach(function(l){ if(!R.addenda_status[l]) R.addenda_status[l]="pending"; });
+      syncQuoteNotes(R); saveResult(R); render();
+      const p=pendingAddenda(R);
+      if(p.length) mcAlert(p.join(", ")+" "+(p.length===1?"is":"are")+" not in this take-off yet. Compare, then turn the changes into edits. Your hand edits are kept.",{title:"Addenda"});
     }catch(e){ mcAlert("Couldn't read the project's files: "+e.message,{title:"Addenda"}); }
   }
   function compactBom(R){
@@ -2525,6 +2534,140 @@
       syncQuoteNotes(R2); saveResult(R2);
     }catch(e){ mcAlert("Couldn't compare the addenda: "+e.message,{title:"Addenda"}); }
     ADDENDA_BUSY=false; render();
+  }
+
+  // ---- addenda after the take-off: which are in it, and turning a Compare into edits ----------
+  // R.addenda_status = { "Addendum 4": "in-takeoff" | "applied" | "pending" | "no-change" }. Addenda the
+  // take-off was run with are in it; ones found later stay "pending" until their edits are applied
+  // or the estimator says they need none. The quote only acknowledges the ones that are in.
+  function addendaLabels(R){
+    const out=[];
+    const add=function(l){ if(l && out.indexOf(l)<0) out.push(l); };
+    arr(R.superseded).forEach(function(p){ add(p.issue||"Addendum"); });
+    arr(R.addendum_notices).forEach(function(n){ add(_issueLabel(n.name)); });
+    const num=function(l){ const m=String(l).match(/\d+/); return m?Number(m[0]):0; };
+    return out.sort(function(a,b){ return (num(a)-num(b))||a.localeCompare(b); });
+  }
+  function ensureAddendaStatus(R){
+    if(R.addenda_status && typeof R.addenda_status==="object") return;
+    R.addenda_status={};
+    addendaLabels(R).forEach(function(l){ R.addenda_status[l]="in-takeoff"; });   // came with the run
+  }
+  function pendingAddenda(R){
+    const st=R.addenda_status||{};
+    return addendaLabels(R).filter(function(l){ return st[l]==="pending"; });
+  }
+  function addendaStampHtml(R){
+    const labels=addendaLabels(R), pend=pendingAddenda(R);
+    const inn=labels.filter(function(l){ return pend.indexOf(l)<0; });
+    return '<div style="margin:0 0 10px;font-size:13px">'+
+      (inn.length?'<div class="aovr" style="background:#eef8f0;border-color:#cfe8d5">✓ <b>This take-off is through '+esc(inn[inn.length-1])+'</b>'+
+        (inn.length>1?' <span class="src">('+esc(inn.join(", "))+')</span>':'')+'</div>':'')+
+      pend.map(function(l){
+        return '<div class="aovr" style="background:#fff4e0;border-color:#f3d9a6">⚠ <b>'+esc(l)+' is not applied yet.</b> '+
+          'Compare, then <b>turn the changes into edits</b> below. '+
+          '<a href="#" onclick="markAddendumNoChange('+labels.indexOf(l)+');return false">No steel changes: mark it acknowledged</a></div>';
+      }).join("")+
+      (params.project_id?'<button class="applybtn" style="background:#fff;color:#1d4670;border:1px solid #cddcf3" onclick="findAddenda()">🔎 Look for new addenda in this project&#39;s files</button>':'')+
+    '</div>';
+  }
+  function markAddendumNoChange(idx){
+    const R=loadResult(); ensureAddendaStatus(R);
+    const l=addendaLabels(R)[idx]; if(!l) return;
+    R.addenda_status[l]="no-change"; syncQuoteNotes(R); saveResult(R); render();
+  }
+  let ADDENDA_PROPOSING=false;
+  function _rowDesc(r){
+    if(!r) return "";
+    const len=Number(r.length_ft)>0?" × "+(Math.round(Number(r.length_ft)*100)/100)+" ft":"";
+    return [r.form_type,r.size].filter(Boolean).join(" ")+len+(r.quantity!=null?" · qty "+r.quantity:"")+(r.source_sheet?" · "+r.source_sheet:"")+(r.member_mark?" · "+r.member_mark:"");
+  }
+  function _fitDesc(f){ return f?[f.fitting_type,f.size,f.schedule_or_class,f.end_type].filter(Boolean).join(" ")+(f.quantity!=null?" · qty "+f.quantity:""):""; }
+  function _chgHtml(c,list,desc,kind,k){
+    const P=loadResult().addenda_proposal||{}, on=!(P.off||{})[kind+k];
+    let what="";
+    if(c.action==="add") what='<b style="color:var(--grn)">Add</b> '+esc(desc(c.set));
+    else if(c.action==="delete") what='<b style="color:var(--red)">Remove</b> '+esc(desc(list[c.i]));
+    else what='<b>Change</b> '+esc(desc(list[c.i]))+': '+Object.keys(c.set||{}).filter(function(x){ return x!=="i"; }).map(function(x){
+      const o=list[c.i]?list[c.i][x]:""; return esc(x.replace(/_/g," "))+' <s>'+esc(o==null?"—":String(o))+'</s> → <b>'+esc(String(c.set[x]))+'</b>'; }).join(", ");
+    return '<label class="adrow" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">'+
+      '<input type="checkbox" '+(on?'checked ':'')+'onchange="toggleAddendaEdit(&#39;'+kind+k+'&#39;,this.checked)" style="margin-top:3px">'+
+      '<div>'+what+(c.reason?'<div class="src">'+esc((c.issue?c.issue+": ":"")+c.reason)+'</div>':'')+'</div></label>';
+  }
+  function addendaProposalHtml(R){
+    const A=R.addenda||null; if(!A) return "";
+    const steel=arr(A.sheets).some(function(x){ return x&&x.impact&&x.impact!=="none"; })||arr(A.notices).some(function(n){ return arr(n.items).length; });
+    const P=R.addenda_proposal||null;
+    if(!P){
+      if(!steel) return "";
+      return '<div style="margin:0 0 12px"><button class="applybtn" '+(ADDENDA_PROPOSING?'disabled ':'')+'onclick="proposeAddenda()">'+
+        (ADDENDA_PROPOSING?'<span class="spin"></span> Working out the edits…':'✚ Turn these changes into take-off edits')+'</button>'+
+        ' <span class="src">you tick which to apply · your hand edits are kept · about $0.10</span></div>';
+    }
+    const rows=arr(R.rows), fits=arr(R.fittings);
+    const items=arr(P.row_changes).map(function(c,k){ return _chgHtml(c,rows,_rowDesc,"r",k); }).join("")+
+                arr(P.fitting_changes).map(function(c,k){ return _chgHtml(c,fits,_fitDesc,"f",k); }).join("");
+    const n=arr(P.row_changes).length+arr(P.fitting_changes).length, off=Object.keys(P.off||{}).filter(function(k){ return P.off[k]; }).length;
+    return '<div class="adgrp" style="border:1px solid #cddcf3;border-radius:8px;padding:10px 12px;margin:0 0 14px">'+
+      '<div class="qnh">Edits for the addenda <span class="src">· '+n+' proposed'+(P.notes?' · '+esc(P.notes):'')+'</span></div>'+
+      (items||'<div class="src">No edits needed: the changes are already in this take-off or have no steel effect.</div>')+
+      (arr(P.not_applied).length?'<div class="src" style="margin-top:8px"><b>Not turned into an edit, check by hand:</b><ul class="adch">'+arr(P.not_applied).map(function(t){ return '<li>'+esc(t)+'</li>'; }).join("")+'</ul></div>':'')+
+      '<div style="margin-top:10px"><button class="applybtn" onclick="applyAddenda()">'+(n?'✓ Apply '+(n-off)+' ticked edit'+((n-off)===1?'':'s'):'✓ Mark these addenda applied')+'</button> '+
+      '<a href="#" class="src" onclick="discardAddendaProposal();return false">discard</a></div></div>';
+  }
+  function _pkgSig(R){ return pkgSig(JSON.stringify(arr(R.rows))+JSON.stringify(arr(R.fittings))); }
+  function toggleAddendaEdit(key,on){ const R=loadResult(); if(!R.addenda_proposal) return; R.addenda_proposal.off=R.addenda_proposal.off||{}; R.addenda_proposal.off[key]=!on; saveResult(R); render(); }
+  function discardAddendaProposal(){ const R=loadResult(); delete R.addenda_proposal; saveResult(R); render(); }
+  async function proposeAddenda(){
+    if(ADDENDA_PROPOSING) return;
+    const R=loadResult(), A=R.addenda;
+    if(!A) return;
+    if(R.addenda_found_at && A.at && R.addenda_found_at>A.at){ mcAlert("New addenda were found after the last Compare. Click Compare again first, so the edits include them.",{title:"Addenda"}); return; }
+    // The reissued sheets whose steel changed: read again so new members get real sizes and lengths.
+    const changed=arr(A.sheets).filter(function(x){ return x&&x.impact&&x.impact!=="none"; }).map(function(x){ return x.sheet; });
+    const files=arr(R.superseded).filter(function(p){ return changed.some(function(sh){ return sameSheet(sh,p.sheet); }); }).map(function(p){ return p.new; });
+    ADDENDA_PROPOSING=true; render();
+    try{
+      const r=await fetch(RAILWAY_URL+"/api/takeoff/addenda-propose",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({project_id:params.project_id,manufacturer_id:params.manufacturer_id,
+          current:{rows:R.rows,fittings:R.fittings,synopsis:R.synopsis},addenda:{sheets:A.sheets,notices:A.notices},files:files})});
+      const d=await r.json();
+      if(!d.ok) throw new Error(d.error||("HTTP "+r.status));
+      const R2=loadResult();
+      R2.addenda_proposal={row_changes:d.row_changes,fitting_changes:d.fitting_changes,not_applied:d.not_applied,notes:d.notes,
+        at:d.at,cost_usd:d.cost_usd,sig:_pkgSig(R2),off:{}};
+      saveResult(R2);
+    }catch(e){ mcAlert("Couldn't work out the edits: "+e.message,{title:"Addenda"}); }
+    ADDENDA_PROPOSING=false; render();
+  }
+  async function applyAddenda(){
+    const R=loadResult(), P=R.addenda_proposal; if(!P) return;
+    if(P.sig!==_pkgSig(R)){ mcAlert("The take-off changed after these edits were worked out, so they may point at the wrong rows. Discard them and click “Turn these changes into take-off edits” again.",{title:"Addenda"}); return; }
+    const keep=function(list,kind){ return arr(list).filter(function(_,k){ return !(P.off||{})[kind+k]; }); };
+    const rc=keep(P.row_changes,"r"), fc=keep(P.fitting_changes,"f");
+    const finish=function(R3){
+      ensureAddendaStatus(R3);
+      const A=R3.addenda||{}, done={};
+      arr(A.sheets).forEach(function(x){ if(x&&x.issue) done[x.issue]=1; });
+      arr(A.notices).forEach(function(n){ done[_issueLabel(n.name)]=1; });
+      // Every pending addendum the Compare covered is now in the take-off.
+      pendingAddenda(R3).forEach(function(l){ if(done[l]||!Object.keys(done).length) R3.addenda_status[l]="applied"; });
+      R3.addenda_applied=arr(R3.addenda_applied).concat([{at:new Date().toISOString(),edits:rc.length+fc.length,issues:Object.keys(done)}]);
+      delete R3.addenda_proposal;
+      syncQuoteNotes(R3); saveResult(R3); render();
+      setBusy("✓ Addenda applied: "+(rc.length+fc.length)+" edit"+((rc.length+fc.length)===1?"":"s"),"ok"); clearBusy(8000);
+    };
+    if(!rc.length && !fc.length){ finish(loadResult()); return; }
+    try{
+      const r=await fetch(RAILWAY_URL+"/api/takeoff/addenda-apply",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({current:{rows:R.rows,fittings:R.fittings,synopsis:R.synopsis},row_changes:rc,fitting_changes:fc})});
+      const d=await r.json();
+      if(!d.ok) throw new Error(d.error||("HTTP "+r.status));
+      // Rows and fittings only: the edit list never touches conflicts, gaps or scope, so the synopsis
+      // keeps everything but the recounted totals.
+      const merged=mergeResult(R,{rows:d.rows,fittings:d.fittings,synopsis:{totals:(d.synopsis||{}).totals},import_csv:d.import_csv,verify_csv:d.verify_csv},{});
+      finish(merged);
+    }catch(e){ mcAlert("Couldn't apply the edits: "+e.message,{title:"Addenda"}); }
   }
 
   function fittingsCardHtml(list){
@@ -4004,10 +4147,14 @@
     // one line per sheet whose steel actually changed.
     const iss={};
     arr(R.superseded).forEach(function(p){ (iss[p.issue||"Addendum"]=iss[p.issue||"Addendum"]||[]).push(p.sheet); });
+    const pend=pendingAddenda(R);
     Object.keys(iss).forEach(function(k){
+      if(pend.indexOf(k)>-1) return;   // not in the take-off yet: never claim it is quoted
       up("addendum",k,_sent(k+" is included in this quote (reissued sheets: "+iss[k].join(", ")+")"));
     });
-    arr((R.addenda||{}).sheets).filter(function(x){ return x && x.impact && x.impact!=="none" && x.summary; }).forEach(function(x){
+    const ack=addendaLabels(R).filter(function(l){ return pend.indexOf(l)<0; });
+    if(ack.length) up("addendum","acknowledged",_sent("Addenda acknowledged: "+ack.join(", ")));
+    arr((R.addenda||{}).sheets).filter(function(x){ return x && x.impact && x.impact!=="none" && x.summary && pend.indexOf(x.issue||"Addendum")<0; }).forEach(function(x){
       up("addendum",(x.issue||"Addendum")+" "+x.sheet,_sent((x.issue||"Addendum")+", "+x.sheet+": "+String(x.summary).trim()));
     });
     // Sheets the estimator left out as not this shop's scope.

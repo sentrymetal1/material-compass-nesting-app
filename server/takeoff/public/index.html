@@ -3903,6 +3903,21 @@
     }
     async function runTakeoff(resumeId) {
       if (typeof resumeId !== "string") resumeId = null;
+      // A second run starts over. Addenda usually arrive after the take-off is done, and re-running
+      // for one throws away the hand edits, decisions and labor on the current take-off (Mark,
+      // 2026-11-29). Say so, and point at the Addenda tab, which applies the changes as edits.
+      if (params.project_id && !resumeId) {
+        let has = false;
+        try { has = !!localStorage.getItem("mc_takeoff_" + params.project_id); } catch (e) {}
+        if (!has) {
+          try { const d = await (await fetch(RAILWAY_URL + "/api/takeoff/saved/" + encodeURIComponent(params.project_id))).json(); has = !!(d && d.ok && d.found); } catch (e) {}
+        }
+        if (has && !(await mcConfirm("This project already has a take-off.\n\nRunning again starts a NEW take-off from scratch: " +
+            "your hand edits, decisions and labor on the current one are not carried over, and the full read is charged again.\n\n" +
+            "Adding an addendum? Cancel, then open the review page: Material › Addenda › Look for new addenda. " +
+            "It turns the addendum into edits on the take-off you already have.",
+            { title: "Start over?", okText: "Run a new take-off anyway", cancelText: "Cancel" }))) { go.disabled = false; return; }
+      }
       // Last check before spending anything: re-read the project and make sure what's on screen is
       // still what's on the record. Components and drawings can be edited on the project page (or
       // by someone else) while this screen sits open, and a take-off tagged against a stale list

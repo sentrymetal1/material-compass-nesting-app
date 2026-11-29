@@ -694,6 +694,52 @@ async function addendaHandler(req, res) {
   }
 }
 
+// POST /api/takeoff/addenda-propose — turn the Addenda report into take-off edits the estimator
+// ticks. Body: { project_id, current:{rows,fittings,synopsis}, addenda:{sheets,notices},
+// files:[{name,file_id}] (the reissued sheets, read from the project's store) }. Nothing applied.
+async function addendaProposeHandler(req, res) {
+  try {
+    const body = req.body || {};
+    const pid = String(body.project_id || "");
+    if (!/^d+$/.test(pid)) return res.status(400).json({ ok: false, error: "project_id required" });
+    const current = body.current;
+    if (!current || !Array.isArray(current.rows)) return res.status(400).json({ ok: false, error: "current package (rows[]) required" });
+    const fstore = require("../filestore");
+    const seen = {}, docs = [];
+    (Array.isArray(body.files) ? body.files : []).forEach(function (f) {
+      if (!f || !f.file_id || seen[f.file_id]) return; seen[f.file_id] = 1;
+      const r = fstore.readFile("project", pid, f.file_id);
+      if (r && r.buf) docs.push({ name: f.name || "reissue", b64: r.buf.toString("base64") });
+    });
+    const out = await require("./engine").proposeAddendaChanges({ current: current, addenda: body.addenda || {}, docs: docs, modelKey: body.model || "sonnet" });
+    ledger.record("addenda", out.cost_usd, Object.assign(costMetaOf(body), { detail: "proposed edits · " + docs.length + " sheet file(s)" }));
+    return res.json({ ok: true, row_changes: out.row_changes, fitting_changes: out.fitting_changes, not_applied: out.not_applied,
+                      notes: out.notes, cost_usd: out.cost_usd, sheets_read: out.sheets_read, at: new Date().toISOString() });
+  } catch (err) {
+    console.error("takeoff addenda-propose error", err);
+    return res.status(500).json({ ok: false, error: outward(err) });
+  }
+}
+
+// POST /api/takeoff/addenda-apply — apply the edits the estimator ticked. No AI: the same
+// applyChanges a revise uses, so untouched rows keep their picks and hand edits.
+// Body: { current, row_changes, fitting_changes }.
+function addendaApplyHandler(req, res) {
+  try {
+    const body = req.body || {};
+    const current = body.current;
+    if (!current || !Array.isArray(current.rows)) return res.status(400).json({ ok: false, error: "current package (rows[]) required" });
+    const strip = function (list) { return (Array.isArray(list) ? list : []).map(function (c) { return { action: c.action, i: c.i, set: c.set }; }); };
+    const applied = require("./engine").applyChanges(current, { row_changes: strip(body.row_changes), fitting_changes: strip(body.fitting_changes) });
+    const rows = applied.rows;
+    return res.json({ ok: true, rows: rows, fittings: applied.fittings, synopsis: applied.synopsis, skipped: applied.skipped,
+                      import_csv: buildImportCsv(rows), verify_csv: buildVerifyList(rows) });
+  } catch (err) {
+    console.error("takeoff addenda-apply error", err);
+    return res.status(500).json({ ok: false, error: outward(err) });
+  }
+}
+
 // POST /api/takeoff/label-pieces — name each piece's job and count pipe-to-pipe joints per drawing,
 // for typical-weld rules. Body: { project_id, pieces:[{source_sheet, member_mark, form_type, size,
 // length_in, quantity}] }. Reads the project's stored PDFs; never edits a row. Not metered (like ask).
@@ -828,4 +874,4 @@ function pricingHandler(req, res) {
   }
 }
 
-module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, repairHandler, mergeSynopsis, runBatches };
+module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, repairHandler, mergeSynopsis, runBatches };
