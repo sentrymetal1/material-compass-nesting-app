@@ -1918,7 +1918,7 @@
       return '<span class="rowbtns">' +
         (id ? '<button type="button" class="ibtn" data-k="' + p + 'ren"' + at + ' title="Rename on the project">✎</button>' +
               '<button type="button" class="ibtn del" data-k="' + p + 'del"' + at + ' title="Delete from the project">🗑</button>' : "") +
-        '<button type="button" class="xbtn" data-k="' + p + 'x"' + at + ' title="Leave out of this take-off">✕</button></span>';
+        (kind === "component" ? "" : '<button type="button" class="xbtn" data-k="dx"' + at + ' title="Take this drawing off this component (on the project)">✕</button>') + "</span>";
     }
     function editCell(kind, id, value, ci, di) {
       return '<input type="text" class="einp" data-k="eval" value="' + escAttr(value) + '" />' +
@@ -1970,8 +1970,18 @@
         const nComp = scope.filter((c) => c.cid).length;
         let proj = "<b>On the project:</b> " + rows + " drawing" + (rows === 1 ? "" : "s") + " across " +
           nComp + " component" + (nComp === 1 ? "" : "s") + " in this take-off";
-        if (dropped) proj += " · " + dropped + " not in this run (<a href=\"#\" data-k=\"bringback\">bring back</a>)";
         bits.push(proj);
+        // ONE STATE PER DRAWING (Mark 2026-11-29 revamp): a drawing is on a component or it isn't. The old
+        // "left out of this take-off only" ✕ is gone; anything left out that way before is named here,
+        // each with its own Put back / Delete, instead of a hidden count and an all-or-nothing "bring back".
+        const exC = project.components.filter((c) => excluded.c[String(c.id)]);
+        const exD = []; project.components.forEach((c) => { if (excluded.c[String(c.id)]) return;
+          c.drawings.forEach((d) => { if (excluded.d[String(d.id)] && !exD.some((x) => _norm(x.number) === _norm(d.number) && x.comp === c.name)) exD.push({ id: d.id, number: d.number, comp: c.name }); }); });
+        if (exC.length || exD.length) bits.push('<span style="color:#b45309"><b>Left out of this take-off earlier</b> (not used in the run):</span> ' +
+          exC.map((c) => "<b>" + escHtml(c.name) + '</b> <a href="#" data-k="putbackc" data-id="' + escAttr(c.id) + '">put back</a> · ' +
+            '<a href="#" data-k="delc" data-id="' + escAttr(c.id) + '" style="color:#b42318">delete it</a>').join(" &nbsp;|&nbsp; ") +
+          (exC.length && exD.length ? " &nbsp;|&nbsp; " : "") +
+          exD.map((d) => escHtml(d.number) + " on " + escHtml(d.comp) + ' <a href="#" data-k="putbackd" data-id="' + escAttr(d.id) + '">put back</a>').join(" &nbsp;|&nbsp; "));
         // Two records with the same name split an assembly's drawings in half and are impossible to
         // spot in a picker. Call them out, with the fix: move the drawings across, then bin the empty one.
         const byName = {};
@@ -2023,7 +2033,7 @@
               '" title="' + escAttr("Drawing " + g.number + " is needed " + qtyOf(g.number) + " times per unit. Click the number to change it.") +
               '">' + qtyOf(g.number) + " ea</span>" : "") +
             '<button type="button" class="xbtn" data-k="dxg" data-ci="' + ci + '" data-ids="' + escAttr(g.ids.join(",")) +
-              '" title="Leave out of this take-off">✕</button></span>';
+              '" title="Take this drawing off this component (on the project)">✕</button></span>';
         }).join("");
         const openKeys = {};
         fullIdx.forEach((di) => { const d = list[di]; const key = _norm(d && d.number); if (key && drawOpen[c.cid + "|" + key]) openKeys[key] = 1; });
@@ -2328,6 +2338,12 @@
     document.getElementById("scope").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-k]"); if (!btn) return;   // buttons AND the bring-back link
       const k = btn.getAttribute("data-k"); if (!k) return;      // #addComp has no data-k
+      if (k === "putbackc" || k === "putbackd" || k === "delc") {
+        const id = String(btn.getAttribute("data-id") || "");
+        if (k === "delc") { deleteComponentFully(id); return; }
+        if (k === "putbackc") delete excluded.c[id]; else delete excluded.d[id];
+        saveScope(); scopeFromProject(); renderScope(); return;
+      }
       if (k === "bringback") {                                   // re-mirror the project, exclusions cleared
         e.preventDefault();
         excluded = { c: {}, d: {} };
@@ -2351,9 +2367,8 @@
       if (k === "dclose1") { delete drawOpen[scope[ci].cid + "|" + btn.getAttribute("data-key")]; renderScope(); return; }
       if (k === "dxg") {                                         // a chip: every record with that number
         const ids = String(btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
-        ids.forEach((id) => { excluded.d[id] = 1; });
-        scope[ci].drawings = (scope[ci].drawings || []).filter((d) => !(d && ids.indexOf(String(d.id)) > -1));
-        saveScope(); renderScope(); return;
+        const d0 = (scope[ci].drawings || []).find((d) => d && ids.indexOf(String(d.id)) > -1);
+        takeOffComponent(scope[ci].cid, ids, d0 ? d0.number : ""); return;
       }
       if (k === "useref") { shareDrawing(btn.getAttribute("data-num"), ci); return; }
       if (k === "adddraw") { (scope[ci].drawings = scope[ci].drawings || []).push({ id: "", number: "" }); renderScope(); return; }
@@ -2366,21 +2381,18 @@
         if (inp) { inp.scrollIntoView({ block: "center" }); inp.focus(); }
         return;
       }
-      if (k === "cx") {                                          // out of THIS take-off, still on the project
-        if (scope[ci].cid) excluded.c[String(scope[ci].cid)] = 1;
-        scope.splice(ci, 1); saveScope(); renderScope(); return;
-      }
       if (k === "dx") {
         const d = (scope[ci].drawings || [])[di];
-        if (d && d.id) excluded.d[String(d.id)] = 1;
-        scope[ci].drawings.splice(di, 1); saveScope(); renderScope(); return;
+        if (!d || !d.id) { scope[ci].drawings.splice(di, 1); renderScope(); return; }   // an empty "add drawing" row
+        const same = (scope[ci].drawings || []).filter((x) => x && x.id && _norm(x.number) === _norm(d.number)).map((x) => String(x.id));
+        takeOffComponent(scope[ci].cid, same, d.number); return;
       }
       if (k === "cren") { editing = { kind: "component", id: scope[ci].cid }; renderScope(); focusScopeInput('input[data-k="eval"]'); return; }
       if (k === "dren") {
         const d = (scope[ci].drawings || [])[di]; if (!d || !d.id) return;
         editing = { kind: "drawing", id: d.id }; renderScope(); focusScopeInput('input[data-k="eval"]'); return;
       }
-      if (k === "cdel") { deleteRecord("component", scope[ci].cid, scope[ci].name); return; }
+      if (k === "cdel") { deleteComponentFully(scope[ci].cid); return; }
       if (k === "ddel") {
         const d = (scope[ci].drawings || [])[di]; if (!d || !d.id) return;
         deleteRecord("drawing", d.id, d.number); return;
@@ -2449,12 +2461,56 @@
 
     // Deleting hits the PROJECT, so it asks first — and the server refuses when drawings or BOM
     // rows still hang off the record, reporting what's linked instead of cascading.
+    // TAKE A DRAWING OFF A COMPONENT, on the project. Still on another component: this component's
+    // record(s) of it are deleted. Nowhere else: it is unlinked and goes to "Still to resolve", where it
+    // is placed again or marked reference only / not our scope. Nothing about the drawing file changes.
+    async function takeOffComponent(cid, ids, number) {
+      if (!cid || !ids.length) return;
+      const comp = project.components.find((c) => String(c.id) === String(cid));
+      const elsewhere = project.components.some((c) => String(c.id) !== String(cid) && c.drawings.some((d) => _norm(d.number) === _norm(number)));
+      setScopeStatus('<span class="spin"></span>Taking ' + escHtml(number) + " off " + escHtml(comp ? comp.name : "the component") + "…");
+      try {
+        if (elsewhere) { for (const id of ids) await scopeApi("delete", { kind: "drawing", id: id }); }
+        else {
+          await scopeApi("update", { kind: "drawing", id: ids[0], value: number, component_id: "" });
+          for (const id of ids.slice(1)) await scopeApi("delete", { kind: "drawing", id: id });
+        }
+        ids.forEach((id) => { delete excluded.d[String(id)]; });
+        await loadProject(); scopeFromProject(); saveScope(); renderScope();
+        setScopeStatus(escHtml(number) + " is off " + escHtml(comp ? comp.name : "that component") + "." +
+          (elsewhere ? " It is still on its other component." : " It is under <b>Still to resolve</b> until you place it, or mark it reference only / not our scope."));
+      } catch (err) { setScopeStatus("Not changed: " + escHtml(err.message || err)); renderScope(); }
+    }
+    // DELETE A COMPONENT, its drawings taken off it first (the project refuses to delete a component with
+    // drawings still on it, which is why "2 Stairways w/ landings" could not be removed).
+    async function deleteComponentFully(cid) {
+      const comp = project.components.find((c) => String(c.id) === String(cid)); if (!comp) return;
+      const nums = {}; comp.drawings.forEach((d) => { const k = _norm(d.number); (nums[k] = nums[k] || { number: d.number, ids: [] }).ids.push(String(d.id)); });
+      const list = Object.keys(nums).map((k) => nums[k]);
+      if (!(await mcConfirm("Delete the component “" + comp.name + "” from the project?\n\n" +
+          (list.length ? "Its " + list.length + " drawing" + (list.length === 1 ? "" : "s") + " come off it first. A drawing also on another component stays there; the rest go to Still to resolve." : "It has no drawings."),
+          { title: "AI Take-off Assistant", okText: "Delete", danger: true }))) return;
+      try {
+        let k = 0;
+        for (const x of list) {
+          k++; setScopeStatus('<span class="spin"></span>Taking drawings off “' + escHtml(comp.name) + "”… " + k + "/" + list.length);
+          const elsewhere = project.components.some((c) => String(c.id) !== String(cid) && c.drawings.some((d) => _norm(d.number) === _norm(x.number)));
+          if (elsewhere) { for (const id of x.ids) await scopeApi("delete", { kind: "drawing", id: id }); }
+          else { await scopeApi("update", { kind: "drawing", id: x.ids[0], value: x.number, component_id: "" }); for (const id of x.ids.slice(1)) await scopeApi("delete", { kind: "drawing", id: id }); }
+        }
+        setScopeStatus('<span class="spin"></span>Deleting “' + escHtml(comp.name) + "”…");
+        await scopeApi("delete", { kind: "component", id: cid });
+        delete excluded.c[String(cid)];
+        await loadProject(); scopeFromProject(); saveScope(); renderScope();
+        setScopeStatus("Deleted “" + escHtml(comp.name) + "”.");
+      } catch (err) { try { await loadProject(); scopeFromProject(); renderScope(); } catch (e) {} setScopeStatus("Not finished: " + escHtml(err.message || err)); }
+    }
     async function deleteRecord(kind, id, label) {
       if (!id) return;
       const what = kind === "component" ? "component" : "drawing";
       if (!(await mcConfirm("Delete the " + what + " “" + label + "” from the PROJECT?\n\n" +
           "This removes the record from the project itself — not just from this take-off.\n" +
-          "(To leave it out of this take-off only, use ✕.)",
+          "(To take a drawing off just this component, use its ✕.)",
           { title: "AI Take-off Assistant", okText: "Delete", danger: true }))) return;
       setScopeStatus('<span class="spin"></span>Deleting “' + escHtml(label) + "” on the project…");
       try {
