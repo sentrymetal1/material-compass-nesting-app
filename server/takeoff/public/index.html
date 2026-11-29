@@ -4139,6 +4139,18 @@
     // $3.60 take-off was lost on 2026-10-07 ("Failed to fetch" while the server finished). The job id
     // is kept in this browser, so closing the tab or losing the connection doesn't lose the result.
     const jobKey = () => "mc_takeoff_job_" + (params.project_id || "_");
+    // START, retried while the server is restarting (Mark 2026-11-29: a deploy landed as Start was pressed
+    // and the run failed with HTTP 502). Nothing has run at that point, so trying again is always safe.
+    async function startWithRetry(url, opts) {
+      let last = null;
+      for (let k = 0; k < 9; k++) {
+        try { last = await fetch(url, opts); if ([502, 503, 504].indexOf(last.status) < 0) return last; } catch (e) { last = null; }
+        const st = document.getElementById("busyTtl"); if (st) st.textContent = "The server is restarting — starting your take-off as soon as it is back…";
+        await new Promise((ok) => setTimeout(ok, 10000));
+      }
+      if (last) return last;
+      throw new Error("The server could not be reached. Nothing was run or charged. Try again in a minute.");
+    }
     async function waitForJob(id) {
       let misses = 0;
       for (;;) {
@@ -4214,7 +4226,7 @@
       }, 250);
 
       try {
-        const r0 = resumeId ? null : await fetch(RAILWAY_URL + "/api/takeoff?async=1", {
+        const r0 = resumeId ? null : await startWithRetry(RAILWAY_URL + "/api/takeoff?async=1", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -4251,7 +4263,8 @@
             }),
           }),
         });
-        let r = r0, data = r0 ? await r0.json() : { job_id: resumeId };
+        let r = r0, data = { job_id: resumeId };
+        if (r0) { try { data = await r0.json(); } catch (e) { data = { ok: false, error: "The server did not answer (HTTP " + r0.status + "). Nothing was run or charged. Press Run again in a minute." }; } }
         if (data && data.job_id) {
           try { localStorage.setItem(jobKey(), JSON.stringify({ id: data.job_id, at: Date.now() })); } catch (e) {}
           const out = await waitForJob(data.job_id);

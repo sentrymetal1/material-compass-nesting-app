@@ -151,7 +151,9 @@ app.get('/takeoff', (req, res, next) => {
   const q = req.originalUrl.indexOf('?');
   res.redirect(301, '/takeoff/' + (q > -1 ? req.originalUrl.slice(q) : ''));
 });
-app.use('/takeoff', express.static(path.join(__dirname, 'takeoff', 'public')));
+// no-cache on the take-off pages: the browser re-checks each load (a cheap 304 when unchanged), so an
+// update shows without Ctrl+F5 (Mark 2026-11-29).
+app.use('/takeoff', express.static(path.join(__dirname, 'takeoff', 'public'), { setHeaders: function (res, p) { if (/\.(html|js|css)$/i.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
 // The narrated how-to films, served from the product rather than from a Claude
 // artifact link. The artifact version was pinned: viewers kept getting an older
 // cut no matter how often it was republished, and one browser blocked the domain
