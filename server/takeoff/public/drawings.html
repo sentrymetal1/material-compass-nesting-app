@@ -206,6 +206,11 @@ button:disabled{opacity:.5;cursor:default}
 .ptabs button{flex:1;border:0;background:transparent;min-height:32px;font-size:13.5px;font-weight:600;color:var(--mute);border-radius:7px}
 .ptabs button.on{background:#fff;color:#1d4670;box-shadow:0 1px 3px #0002}
 .cf{padding:12px 14px}
+.cfhow{margin:6px 0 2px;font-size:12.5px;color:#334155;line-height:1.4}
+.legd{margin:10px 0 0;padding:6px 9px;border-radius:8px;font-size:12px;background:var(--ylwbg);border:1px solid #f0cf94;color:#6b3d00}.legd.poor{background:var(--redbg);border-color:#efb4b4;color:#7a1a1a}
+.legd summary{cursor:pointer;font-weight:700}.legd summary span{font-weight:400;text-decoration:underline;margin-left:4px}
+.fcd{margin:10px 0 0;border:1px solid var(--line);border-radius:8px;background:#f8fafc;padding:6px 8px}.fcd summary{cursor:pointer;font-size:12.5px}.fcd summary span{color:var(--mute)}
+.fcd .fcp{border:0;background:none;padding:4px 0 0;margin:0}.fcd .cmp{margin-top:6px}
 .cfh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.cfh h3{margin:0;font-size:16px}.cfh .t{color:var(--mute);font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pill{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 10px;white-space:nowrap}
 .pill.done{background:var(--grnbg);color:var(--grn)}.pill.todo{background:#eef2f6;color:var(--mute)}.pill.changed{background:var(--ylwbg);color:var(--ylw)}
@@ -286,7 +291,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="stages" id="stages"></div>
     <aside class="panel">
       <div class="ph"><button class="phide" id="phide" title="Hide this panel: the drawing gets the full width">Hide ›</button><div id="wcheck"></div>
-        <div class="ptabs" role="tablist"><button id="tabConfirm" class="on" role="tab">Confirm material</button><button id="tabLines" role="tab">All lines</button></div>
+        <div class="ptabs" role="tablist"><button id="tabConfirm" class="on" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines (whole job)</button></div>
         <div class="srow" id="srow" hidden><input class="search" id="q" placeholder="Find a mark or size, e.g. p512" aria-label="Find a mark or size"><button id="flagBtn" class="flagbtn" hidden></button></div></div>
       <div class="list" id="list"></div>
       <div class="used" id="used" hidden></div>
@@ -471,9 +476,11 @@ function renderConfirm(){
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     <span class="pill ${c.state}">${c.state==="done"?"✓ Confirmed":c.state==="changed"?"Changed since confirmed":"Not confirmed"}</span></div>`;
-  h+=fileCompsHtml(g)+compPickerHtml(g);
+  // HOW TO USE THIS PANEL, in one line (Mark 2026-11-29: "this all seems a bit confusing — how do I
+  // confirm material?"). The lines and the Confirm button come first; the reading warning and the
+  // components this drawing is filed under are folded away below them.
+  if(c.state!=="done")h+=`<div class="cfhow">Check each line against the drawing (click a line to see it on the sheet), fix or add what's wrong, then press <b>Material confirmed</b> below the lines.</div>`;
   const lg=TakeoffStore.sheetLegibility(S.R,g.number);
-  if(lg)h+=`<div class="legw ${lg.quality}"><b>⚠ ${lg.quality==="poor"?"Poor-quality drawing":"Hard to read in places"}:</b> the AI said it had trouble reading this drawing${lg.problems?" — "+esc(lg.problems):""}.${lg.unreadable.length?" Not sure of: "+esc(lg.unreadable.join(", "))+".":""} Check ${lg.quality==="poor"?"every line":"those values"} against the drawing before confirming.</div>`;
   if(is.n){h+=`<div class="cfs">To check (${is.n})</div>`;
     is.flagged.forEach(x=>{h+=`<div class="iss bad" data-r="${x.i}" role="button" tabindex="0"><b>⚠ ${esc(x.r.member_mark||"–")}</b><span>${esc(x.f.join(" · "))}</span></div>`});
     is.missing.forEach(x=>{h+=`<div class="iss miss" data-mk="${esc(x.m)}" role="button" tabindex="0"><b>✗ ${esc(markLabel(x.m))}</b><span>Printed on this drawing (${x.n}×) with no take-off line here. Check for a missed quantity.</span></div>`})}
@@ -493,6 +500,12 @@ function renderConfirm(){
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Confirm when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Confirm again":"Material confirmed"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
 `;
+  if(lg)h+=`<details class="legd ${lg.quality}"><summary>⚠ ${lg.quality==="poor"?"Poor-quality drawing: check every line":"Hard to read in places"} <span>details</span></summary>${esc(lg.problems||"")}${lg.unreadable.length?"<br><b>Not sure of:</b> "+esc(lg.unreadable.join(", ")):""}</details>`;
+  // Components this drawing is filed under: folded to one line, opened when something needs doing
+  // (lines here on a component the drawing isn't filed under, or no component chosen).
+  {const fl=fileCompsHtml(g),filed=projComps().filter(x=>filedIds(g).has(String(x.id))).map(x=>x.name);
+    const need=/fcp todo/.test(fl)||!sheetSorted(g);
+    if(fl||projComps().length)h+=`<details class="fcd"${need?" open":""}><summary><b>Components</b> <span>${filed.length?"filed under "+esc(filed.slice(0,2).join(", "))+(filed.length>2?" +"+(filed.length-2):""):"not filed under a component yet"}${need?' · <b style="color:#b45309">needs a look</b>':""}</span></summary>${fl}${compPickerHtml(g)}</details>`}
   $("list").innerHTML=h+"</div>";
   const lm=S.lastMsg;if(lm&&Date.now()<lm.until){const el=document.getElementById(lm.id);if(el&&$("list").contains(el)){el.className=lm.cls;el.innerHTML=lm.html}}
   renderProg();
