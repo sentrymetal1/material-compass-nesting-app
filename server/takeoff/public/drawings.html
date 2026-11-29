@@ -347,7 +347,11 @@ const $=id=>document.getElementById(id);
 const arr=a=>Array.isArray(a)?a:[];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const key=n=>String(n||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
-const getJSON=async(u,o)=>{const r=await fetch(API+u,o);return r.json()};
+// A server restart (a deploy) answers 502/503/504 for a few seconds: reads wait and try again instead of
+// failing (Mark 2026-11-29: "Couldn't open drawing S-02502. file 502"). Reads only; a POST is never repeated.
+async function fetchRetry(url,o){let last=null;for(let k=0;k<8;k++){try{last=await fetch(url,o);if([502,503,504].indexOf(last.status)<0)return last}catch(e){last=null;if(k===7)throw e}
+  await new Promise(ok=>setTimeout(ok,4000))}return last}
+const getJSON=async(u,o)=>{const r=(!o||!o.method||o.method==="GET")?await fetchRetry(API+u,o):await fetch(API+u,o);return r.json()};
 
 /* ---- weights: the SAME rules as review.html (weightBasis / rowWeight / orderQtyOf), so the two
    pages always show the same total. Keep in step with review.html until both share one file. ---- */
@@ -993,9 +997,11 @@ function setTool(tool){S.tool=tool;S.panes.forEach(p=>p.stage.classList.toggle("
   S.panes.forEach(p=>{p.stage.classList.toggle("meas",tool!=="pan");p.pts=null;p.hover=null;if(tool!=="cal")p.calSeg=null;p.drawMeas();p.renderMbox()})}
 function getDoc(fileId){
   if(!S.docs[fileId])S.docs[fileId]=(async()=>{
-    const r=await fetch(API+"/api/files/project/"+encodeURIComponent(P.project_id)+"/"+encodeURIComponent(fileId));
+    const r=await fetchRetry(API+"/api/files/project/"+encodeURIComponent(P.project_id)+"/"+encodeURIComponent(fileId));
     if(!r.ok)throw new Error("file "+r.status);
     return pdfjsLib.getDocument({data:new Uint8Array(await r.arrayBuffer())}).promise})();
+  // A failed load is not kept: opening the drawing again tries again.
+  S.docs[fileId].catch(()=>{delete S.docs[fileId]});
   return S.docs[fileId]}
 // Open drawing gi in a pane, on the file where the selected part is printed.
 function openFor(pane,gi){
