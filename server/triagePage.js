@@ -5,7 +5,7 @@
 // Scoped by ?manufacture=<id> in the page URL (same convention as the nesting
 // app's project_id). Ships a BUILD_TAG so we can verify what's loaded.
 // ============================================================================
-const BUILD_TAG = 'triage-ui-2026-11-28-1';
+const BUILD_TAG = 'triage-ui-2026-11-28-2';
 const { SCOPE_ITEMS, FINISH_TYPES, FINISH_BY } = require('./triageScope');
 
 // The narrated walkthrough of this page. Linked rather than embedded: this page
@@ -196,10 +196,10 @@ function renderTriagePage() {
     <div class="headright">
       <span class="mfg" id="mfg"></span>
       <a class="btn howto" href="${HOWTO_VIDEO}" target="_blank" rel="noopener" title="A short narrated walkthrough of this page">▶ How this works</a>
-      <a id="connectBtn" class="btn connectbtn" target="_blank" rel="noopener" title="Connect an Outlook / Microsoft 365 mailbox so its quote requests appear here">✉️ Connect inbox</a>
+      <a id="connectBtn" class="btn connectbtn" target="_blank" rel="noopener" title="Connect an Outlook / Microsoft 365 work mailbox so its quote requests appear here">✉️ Connect Outlook / Microsoft 365</a>
     </div>
   </div>
-  <div class="sub">Potential quotes pulled from your inbox. Decide <b>Quote</b> or <b>Skip</b> on each.</div>
+  <div class="sub">Potential quotes pulled from your inbox. Decide <b>Quote</b> or <b>Skip</b> on each.<div style="font-size:12px;color:#8893a0;margin-top:2px">Using Gmail or another email provider? Use <b>+ Start a quote</b> for now: upload or paste the RFQ and it lands here the same way.</div></div>
   <div class="steps">
     <div class="step"><b><span class="n">1</span>Decide</b>Quote it or skip it. Skipping files it under Declined, where you can reopen it. You can still skip one you were quoting. 🗑 Remove takes it off every tab for good.</div>
     <div class="step"><b><span class="n">2</span>Create the project</b>On the Quoting tab. The name, bid date and client are filled in for you — press Submit on the form that opens.</div>
