@@ -2462,19 +2462,20 @@
     // Deleting hits the PROJECT, so it asks first — and the server refuses when drawings or BOM
     // rows still hang off the record, reporting what's linked instead of cascading.
     // TAKE A DRAWING OFF A COMPONENT, on the project. Still on another component: this component's
-    // record(s) of it are deleted. Nowhere else: it is unlinked and goes to "Still to resolve", where it
-    // is placed again or marked reference only / not our scope. Nothing about the drawing file changes.
+    // record(s) of it are deleted. Nowhere else: its record is deleted too — the project's drawing form
+    // requires a component, so a record can't be left unplaced (tested 2026-11-29) — and the sheet goes to
+    // "Still to resolve", to be placed again or marked reference only / not our scope. The file is untouched.
     async function takeOffComponent(cid, ids, number) {
       if (!cid || !ids.length) return;
       const comp = project.components.find((c) => String(c.id) === String(cid));
       const elsewhere = project.components.some((c) => String(c.id) !== String(cid) && c.drawings.some((d) => _norm(d.number) === _norm(number)));
+      if (!elsewhere && !(await mcConfirm(number + " is only on “" + (comp ? comp.name : "this component") + "”.\n\n" +
+          "Taking it off removes its drawing record from the project. The sheet stays in your documents and moves to " +
+          "Still to resolve, where you place it on another component or mark it reference only / not our scope.",
+          { title: "AI Take-off Assistant", okText: "Take it off" }))) return;
       setScopeStatus('<span class="spin"></span>Taking ' + escHtml(number) + " off " + escHtml(comp ? comp.name : "the component") + "…");
       try {
-        if (elsewhere) { for (const id of ids) await scopeApi("delete", { kind: "drawing", id: id }); }
-        else {
-          await scopeApi("update", { kind: "drawing", id: ids[0], value: number, component_id: "" });
-          for (const id of ids.slice(1)) await scopeApi("delete", { kind: "drawing", id: id });
-        }
+        for (const id of ids) await scopeApi("delete", { kind: "drawing", id: id });
         ids.forEach((id) => { delete excluded.d[String(id)]; });
         await loadProject(); scopeFromProject(); saveScope(); renderScope();
         setScopeStatus(escHtml(number) + " is off " + escHtml(comp ? comp.name : "that component") + "." +
@@ -2488,15 +2489,14 @@
       const nums = {}; comp.drawings.forEach((d) => { const k = _norm(d.number); (nums[k] = nums[k] || { number: d.number, ids: [] }).ids.push(String(d.id)); });
       const list = Object.keys(nums).map((k) => nums[k]);
       if (!(await mcConfirm("Delete the component “" + comp.name + "” from the project?\n\n" +
-          (list.length ? "Its " + list.length + " drawing" + (list.length === 1 ? "" : "s") + " come off it first. A drawing also on another component stays there; the rest go to Still to resolve." : "It has no drawings."),
+          (list.length ? "Its " + list.length + " drawing" + (list.length === 1 ? "" : "s") + " come off it first. A drawing also on another component stays there; the rest are removed from the project and their sheets go to Still to resolve (sheets marked not our scope stay that way)." : "It has no drawings."),
           { title: "AI Take-off Assistant", okText: "Delete", danger: true }))) return;
       try {
         let k = 0;
         for (const x of list) {
           k++; setScopeStatus('<span class="spin"></span>Taking drawings off “' + escHtml(comp.name) + "”… " + k + "/" + list.length);
           const elsewhere = project.components.some((c) => String(c.id) !== String(cid) && c.drawings.some((d) => _norm(d.number) === _norm(x.number)));
-          if (elsewhere) { for (const id of x.ids) await scopeApi("delete", { kind: "drawing", id: id }); }
-          else { await scopeApi("update", { kind: "drawing", id: x.ids[0], value: x.number, component_id: "" }); for (const id of x.ids.slice(1)) await scopeApi("delete", { kind: "drawing", id: id }); }
+          for (const id of x.ids) await scopeApi("delete", { kind: "drawing", id: id });
         }
         setScopeStatus('<span class="spin"></span>Deleting “' + escHtml(comp.name) + "”…");
         await scopeApi("delete", { kind: "component", id: cid });
