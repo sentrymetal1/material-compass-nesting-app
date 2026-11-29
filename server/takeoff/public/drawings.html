@@ -99,7 +99,8 @@ button:disabled{opacity:.5;cursor:default}
 .msg div{max-width:420px;background:var(--card);border-radius:12px;padding:18px 20px;box-shadow:0 6px 24px -10px #0004}
 .msg b{color:var(--ink)}
 .parts{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:0 4px 14px -6px #0003}
-.parts[hidden]{display:none}.parts button{min-height:30px;border:0;font-size:13px}.parts button.on{background:var(--brand);color:#fff;font-weight:600}
+.parts[hidden]{display:none}.parts select{max-width:260px}.parts .pdr{font-size:11px;color:var(--mute);align-self:center;margin:0 2px 0 6px}
+.parts button[disabled]{opacity:.35}.parts button{min-height:30px;border:0;font-size:13px}.parts button.on{background:var(--brand);color:#fff;font-weight:600}
 .zoomtag{position:absolute;left:10px;bottom:10px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12.5px;color:var(--mute)}
 .panel{background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .ph{padding:12px 14px;border-bottom:1px solid var(--line)}
@@ -439,6 +440,14 @@ function buildSheets(){
     S.sheets.push({number:num,title,rows:[],zero:[],lb:0,noLines:true,loc:{file_id:f.id,page:1,how:"file",more}})});
 }
 const matSheets=()=>S.sheets.filter(g=>g.rows.length);
+// The sheet number the Setup read found on a page of a file: from the read saved in this browser
+// (sheets carry doc + pages; docList names each doc's file). "" when the page has none or there is no read.
+function pageSheet(fileId,page){
+  if(!S._pageMap){S._pageMap={};try{const st=JSON.parse(localStorage.getItem("mc_sheets_"+P.project_id)||"{}");
+    const nameOf={};arr(st.docList).forEach(d=>{if(d&&d.name)nameOf[d.doc]=d.name});
+    arr(st.sheets).forEach(x=>{if(!x||!x.number||x.kind==="document")return;const nm=nameOf[x.doc];const f=nm&&arr(S.files).find(y=>y.name===nm);if(!f)return;
+      const pl=arr(x.pageList).length?x.pageList:(arr(x.pages).length?[x.pages[0]]:[]);pl.forEach(p=>{(S._pageMap[f.id]=S._pageMap[f.id]||{})[p]=x.number})})}catch(e){}}
+  return(S._pageMap[fileId]||{})[page]||""}
 
 /* ---- panel ---- */
 function renderCheck(){
@@ -705,8 +714,15 @@ class Pane{
     this.pageKey=pk;renderUsed();
     if(!S.marks[pk])startOcr(pk,true);
     this.partsEl.hidden=!ps;
+    // MANY PAGES (an addendum): ‹ › arrows, each page named by the sheet the read found on it, and quick
+    // jumps to the drawing pages (Mark 2026-11-29: "when many pages, can this be arrows for next or previous
+    // page as well? ... did you separate the text on addendums with drawings?").
     if(ps)this.partsEl.innerHTML=ps.length>8
-      ?`<select data-partsel="1">${ps.map((p,i)=>`<option value="${i}"${i===this.part?" selected":""}>Page ${i+1} of ${ps.length}</option>`).join("")}</select>`
+      ?(()=>{const lab=ps.map(p=>pageSheet(p.file_id,p.page)),dr=ps.map((p,i)=>({i,n:lab[i]})).filter(x=>x.n);
+        return `<button data-pstep="-1" title="Previous page"${this.part<=0?" disabled":""}>‹</button>`+
+          `<select data-partsel="1">${ps.map((p,i)=>`<option value="${i}"${i===this.part?" selected":""}>Page ${i+1} of ${ps.length}${lab[i]?" · "+esc(lab[i]):""}</option>`).join("")}</select>`+
+          `<button data-pstep="1" title="Next page"${this.part>=ps.length-1?" disabled":""}>›</button>`+
+          (dr.length&&dr.length<=10?'<span class="pdr">Drawings:</span>'+dr.map(x=>`<button data-part="${x.i}" class="${x.i===this.part?"on":""}" title="Page ${x.i+1}">${esc(x.n)}</button>`).join(""):"")})()
       :ps.map((p,i)=>`<button data-part="${i}" class="${i===this.part?"on":""}" title="${esc(p.name)}">Sheet ${i+1} of ${ps.length}</button>`).join("");
     this.msg('<span class="spin"></span>Opening '+esc(g.number)+"…");
     try{
@@ -936,6 +952,8 @@ class Pane{
     this.mbox.addEventListener("pointerdown",e=>e.stopPropagation());
     this.partsEl.addEventListener("click",e=>{const b=e.target.closest("[data-part]");if(b)this.open(this.cur,false,+b.dataset.part)});
     this.partsEl.addEventListener("change",e=>{const sl=e.target.closest("[data-partsel]");if(sl)this.open(this.cur,false,+sl.value)});
+    this.partsEl.addEventListener("click",e=>{const b=e.target.closest("[data-pstep]");if(!b)return;const g=S.sheets[this.cur],n=g&&g.loc&&g.loc.more?g.loc.more.length:0;
+      const t=this.part+(+b.dataset.pstep);if(t>=0&&t<n)this.open(this.cur,false,t)});
     this.partsEl.addEventListener("pointerdown",e=>e.stopPropagation());
     this.followEl.addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;
       if(b.dataset.f==="x"){clearPart();return}this.follow(+b.dataset.f)});
