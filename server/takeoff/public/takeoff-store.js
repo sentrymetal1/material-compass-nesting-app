@@ -181,6 +181,17 @@
       const u = units(r); r.qty_was = r.quantity; r.quantity = Math.max(1, Math.round(Number(r.quantity) / u));
       r.qty_per_unit = r.quantity; r.quantity_total = r.quantity * u; r.dbl_ok = true;
     } else if (m.op === "dblKeep") r.dbl_ok = true;
+    // Remove / restore a line, and move it to another component (Mark 2026-11-29: "before I thought you
+    // could edit a line? Qty, delete, restore, other options"). A removed line is kept, flagged, so it
+    // can be brought back; it is out of the BOM and the weights while removed.
+    else if (m.op === "del") { r.deleted = true; r.deleted_by = "drawings view"; }
+    else if (m.op === "undel") { delete r.deleted; delete r.deleted_by; }
+    else if (m.op === "comp") {
+      const c = String(m.value || "").trim(); if (!c) return "Choose a component.";
+      const o = rows.find((y) => y && y !== r && !y.deleted && String(y.component || "").trim().toLowerCase() === c.toLowerCase());
+      r.component = c; r.units = (o && o.units) || Math.max(1, Math.round(Number(m.units) || 1));
+      r.qty_per_unit = r.quantity; r.quantity_total = r.quantity * units(r);
+    }
     else if (m.op === "add") {
       const t = rows[Number(m.from)]; if (!t || fp(t) !== m.fp) return "That line changed a moment ago. It has been refreshed; try again.";
       const q = Math.round(Number(m.value) || 0); if (!(q > 0)) return "Type the quantity first.";
