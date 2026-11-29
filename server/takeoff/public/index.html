@@ -1293,7 +1293,11 @@
       docs.forEach((d, i) => {
         if (!isAddendumDoc(d) || d.is_image) return;
         const issue = issueOf(d.name) || 1;
-        sheets.filter((s) => Number(s.doc) === i + 1 && s.number && used[_norm(s.number)] && !isOut(s.number)).forEach((s) => {
+        // Real title-block sheets only: the addendum itself (its entry for the file, numbered from its
+        // name) can sit on a card too, and counting it kept every page of the bundle as a "drawing".
+        const fileKey = _norm(d.name);
+        sheets.filter((s) => Number(s.doc) === i + 1 && s.number && s.kind !== "document" && fileKey.indexOf(_norm(s.number)) < 0 &&
+            used[_norm(s.number)] && !isOut(s.number)).forEach((s) => {
           const k = _norm(s.number), pages = (s.pageList && s.pageList.length) ? s.pageList : (s.pages && s.pages.length ? [s.pages[0]] : []);
           if (!pages.length) return;
           if (!best[k] || issue > best[k].issue) best[k] = { i: i, issue: issue, pages: pages, number: s.number };
