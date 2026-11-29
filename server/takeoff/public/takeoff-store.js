@@ -135,7 +135,11 @@
   // HOW WELL THE AI COULD READ A DRAWING (Mark 11-24: "if AI is having issues reading a drawing it should
   // say so"). The take-off reports it per sheet in synopsis.drawing_scope[].legibility; only fair/poor count.
   function hardSheets(R) {
-    return arr(R && R.synopsis && R.synopsis.drawing_scope).filter((d) => d && d.legibility && /^(fair|poor)$/i.test(String(d.legibility.quality || "")))
+    // A sheet the run did not have (left out, not our scope) is not "hard to read": the AI sometimes marks
+    // it poor with "not included in the package" (Tonawanda S-02501, 2026-11-29), and it can't be opened.
+    const absent = /not (?:included|provided|attached|in (?:the|this) (?:document )?package)|missing from|was not (?:read|supplied)/i;
+    return arr(R && R.synopsis && R.synopsis.drawing_scope).filter((d) => d && d.legibility && /^(fair|poor)$/i.test(String(d.legibility.quality || ""))
+        && !absent.test(String(d.legibility.problems || "")))
       .map((d) => ({ sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(), problems: String(d.legibility.problems || ""),
         unreadable: arr(d.legibility.unreadable).map(String) }));
   }
