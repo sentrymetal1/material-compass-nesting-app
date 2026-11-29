@@ -1809,7 +1809,8 @@ const REGION_SYSTEM =
   "and leave a size empty rather than guess; count what the box shows for ONE unit; concrete, rebar, precast, anchors supplied by " +
   "others and other trades' equipment are not in scope (say who supplies them when the drawing says); a bought-in item we supply " +
   "(grating, a vendor railing) is in scope with disposition buyout; for each item, if one of the take-off's existing lines (numbered " +
-  "below) already covers it, give that line's number in already_line so it is not added twice.";
+  "below) already covers it, give that line's number in already_line so it is not added twice. A '∠', '?' or stray mark " +
+  "right before a three-number size ('?3x3x3/8') is the ANGLE symbol: read it as an angle L3x3x3/8, not a tube.";
 async function askRegion(opts) {
   opts = opts || {};
   if (!opts.image) throw new Error("askRegion: image required");
