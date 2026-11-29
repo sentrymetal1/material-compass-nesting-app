@@ -206,6 +206,8 @@ button:disabled{opacity:.5;cursor:default}
 .ptabs button{flex:1;border:0;background:transparent;min-height:32px;font-size:13.5px;font-weight:600;color:var(--mute);border-radius:7px}
 .ptabs button.on{background:#fff;color:#1d4670;box-shadow:0 1px 3px #0002}
 .cf{padding:12px 14px}
+.mt{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.03em;border-radius:4px;padding:0 4px;margin-right:5px;vertical-align:1px;line-height:15px}
+.mt.al{background:#e0f2fe;color:#075985}.mt.cs{background:#e5e7eb;color:#1f2937}.mt.ss{background:#ede9fe;color:#5b21b6}
 .edrm{margin-left:auto;color:#b42318;border:1px solid #f1c4c0;background:#fff;border-radius:6px;padding:3px 10px;cursor:pointer}
 .rmw{margin:10px 0 4px;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fafafa}.rmw summary{cursor:pointer;font-weight:600}.rmw summary span{font-weight:400;color:var(--mute)}
 .rmr{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #eee;color:#6b7280}.rmr span{flex:1;text-decoration:line-through}.rmr button{font-size:12px;padding:2px 10px}
@@ -483,7 +485,7 @@ function renderList(){
     const cs=confOf(g).state;
     h+=`<div class="grp ${gi===cur?"on":""}" data-g="${gi}"><span>${cs==="done"?'<span class="ok" title="Checked">✓</span> ':""}${esc(g.number)}</span><span class="t">${esc(g.title)}</span>${nf?`<span class="nf" title="Lines flagged by the weight check">⚠ ${nf}</span>`:""}${g.loc?"":'<span class="nf">page not found</span>'}<span class="w">${g.lb?fmtLb(g.lb)+" lb":""}</span></div>`;
     rows.forEach(r=>{const i=g.rows.indexOf(r),w=rowWeight(r),fl=flagsOf(r);
-      h+=`<div class="row ${gi===S.selG&&i===S.sel?"sel":""} ${fl.length?"flag":""}" data-g="${gi}" data-r="${i}" tabindex="0" role="button"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${esc(r.size||"")} <span style="color:var(--mute)">${esc(r.form_type||"")}</span></span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><span class="meta">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}${r.component?" · "+esc(r.component):""}</span>${fl.map(t=>`<span class="fl">⚠ ${esc(t)}</span>`).join("")}</div>`});
+      h+=`<div class="row ${gi===S.selG&&i===S.sel?"sel":""} ${fl.length?"flag":""}" data-g="${gi}" data-r="${i}" tabindex="0" role="button"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${matTag(r)}${esc(r.size||"")} <span style="color:var(--mute)">${esc(r.form_type||"")}</span></span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><span class="meta">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}${r.component?" · "+esc(r.component):""}</span>${fl.map(t=>`<span class="fl">⚠ ${esc(t)}</span>`).join("")}</div>`});
   });
   $("list").innerHTML=h||`<div style="padding:16px;color:var(--mute)">${S.onlyFlags?"No flagged lines. The weight check has nothing open.":"No lines match."}</div>`;
   const nAll=S.sheets.reduce((a,g)=>a+g.rows.filter(r=>flagsOf(r).length).length,0);
@@ -546,7 +548,7 @@ function renderConfirm(){
       h+=`<div class="clg">${esc(lastC||"No component")} <span>${cr.length} line${cr.length===1?"":"s"} · ${fmtLb(cr.reduce((a,x)=>a+(rowWeight(x)||0),0))} lb</span></div>`}
     const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
-    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
+    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${matTag(r)}${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
   h+=needCountHtml(g)+removedHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Checked${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to check ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
@@ -1423,10 +1425,16 @@ function removedHtml(g){const z=arr(g&&g.removed);if(!z.length)return"";
     z.map(r=>`<div class="rmr"><span>${esc([r.size,r.form_type].filter(Boolean).join(" "))} · ${orderQtyOf(r)} × ${esc(ftin(r.length_ft))} · ${esc(cname(r.component)||"")}</span><button data-undel="${rowIdx(r)}">Restore</button></div>`).join("")+"</details>"}
 $("list").addEventListener("click",e=>{const b=e.target.closest("[data-undel]");if(!b)return;const i=+b.dataset.undel,r=arr(S.R&&S.R.rows)[i];if(!r)return;
   doEdit("undel",{i,fp:fpOf(r)},null).then(res=>{S.lastMsg={id:"nlDone",html:res.ok?"✓ Line restored":"Not restored: "+esc(res.why),cls:"edmsg "+(res.ok?"ok":"bad"),until:Date.now()+5000};renderList()})});
+// MATERIAL ON EVERY LINE (Mark 2026-11-29: "there is aluminum and carbon steel in the job; the material list
+// does not differentiate on the drawings"): AL / CS / SS, plus galv, colored so they read at a glance.
+function matTag(r){const m=String((r&&r.material_type)||"").toLowerCase();
+  const k=/alum/.test(m)?"al":/stainless|\bss\b/.test(m)?"ss":/carbon|steel|galv/.test(m)?"cs":"";
+  if(!k)return"";const lab={al:"AL",ss:"SS",cs:"CS"}[k];
+  return `<span class="mt ${k}" title="${esc(r.material_type||"")}${r.galvanized?" · galvanized":""}">${lab}${r.galvanized||/galv/.test(m)?" galv":""}</span>`}
 function needCountHtml(g){const z=arr(g&&g.zero);if(!z.length)return"";
   return`<div class="ncw"><div class="nch">Needs a count (${z.length}) <span>sized on the drawing, but the take-off could not count them: type the quantity per unit</span></div>`+
     z.map(r=>{const i=rowIdx(r),why=String(r.note||"").replace(/^GAP\s*[—-]\s*/i,"");
-      return`<div class="ncr" data-nc="${i}"><div class="ncl"><b>${esc(r.size||"")}</b> ${esc(r.form_type||"")} <span class="k">· ${esc(cname(r.component)||"no component")}</span></div>`+
+      return`<div class="ncr" data-nc="${i}"><div class="ncl">${matTag(r)}<b>${esc(r.size||"")}</b> ${esc(r.form_type||"")} <span class="k">· ${esc(cname(r.component)||"no component")}</span></div>`+
         (why?`<div class="ncn">${esc(why.slice(0,180))}</div>`:"")+
         `<div class="ncf"><input data-ncq="${i}" type="number" min="1" step="1" placeholder="qty"> × <input data-ncl="${i}" placeholder="length" value="${Number(r.length_ft)>0?esc(inStr(r.length_ft)):""}">`+
         `<button data-ncs="${i}">Save</button></div></div>`}).join("")+'<div class="edmsg" id="ncMsg"></div></div>'}
