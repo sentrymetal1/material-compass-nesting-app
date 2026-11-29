@@ -3958,9 +3958,13 @@
       });
       // ~20 drawing pages per part; the first part writes the cache (dearer), the rest read it.
       const parts = Math.max(1, Math.ceil(drawPages / 20));
-      const est = 0.8 + 0.35 * (parts - 1);
+      // What the shop sees is its PRICE (the reading depth's), never our AI cost (Mark 2026-11-29: the line
+      // read "roughly $0.80" beside a $3.00 price), plus how long it takes: ~3 min, ~1.5 min per extra part.
+      const sel = document.getElementById("model"), opt = sel && sel.options[sel.selectedIndex];
+      const price = opt ? (String(opt.textContent).match(/\$\s?[\d,.]+/) || [""])[0] : "";
+      const mins = Math.round(3 + 1.5 * (parts - 1));
       return '<details class="pfread"' + (parts > 2 ? " open" : "") + "><summary><b>What this run reads:</b> " + drawPages + " drawing page" + (drawPages === 1 ? "" : "s") +
-        " in <b>" + parts + " part" + (parts === 1 ? "" : "s") + "</b> · roughly <b>$" + est.toFixed(2) + "</b>" +
+        " in <b>" + parts + " part" + (parts === 1 ? "" : "s") + "</b> · about " + mins + " min" + (price ? " · <b>" + escHtml(price) + "</b>" : "") +
         (parts > 2 ? ' <span style="color:#b45309">— more than usual: check the list</span>' : "") + "</summary><ul>" + rows.join("") + "</ul></details>";
     }
     function preflightHtml() {
