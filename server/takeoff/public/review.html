@@ -1466,7 +1466,7 @@
   // it, and a reminder stays orange until it is answered.
   // Categories match the project's Outsource Totals columns (Project_Quote_Outsource_Totals).
   const COST_CATS=[
-    ["galvanize","Galvanizing","lb"],["blast_paint","Blast / paint","lb"],["fasteners","Fasteners & anchors","ea"],
+    ["galvanize","Galvanizing","lb"],["blast_paint","Blast / paint","sq ft"],["fasteners","Fasteners (bolts, nuts, screws)","ea"],["anchors","Anchors (anchor bolts, adhesive anchors)","ea"],
     ["trucking","Trucking / delivery","load"],["detailing","Detailing (shop drawings)","drawing"],["inspection","Inspection / testing","lot"],
     ["installation","Installation / rigging","lot"],["grating","Grating","sq ft"],["decking","Decking","sq ft"],
     ["machining","Machining","lot"],["fittings","Fittings (bought in)","ea"],["other","Other / buyout","lot"]
@@ -1501,7 +1501,7 @@
   // totals workflow matches it (an unmatched spelling drops out of the category totals; see
   // feedback_outsource_category_taxonomies) — and keeps reminding until they are marked entered, and
   // again if they change afterwards.
-  const PROJ_CAT={ galvanize:"Galvanize", blast_paint:"Blast / Paint", fasteners:"Fasteners", trucking:"Trucking", detailing:"Detailing",
+  const PROJ_CAT={ galvanize:"Galvanize", blast_paint:"Blast / Paint", fasteners:"Fasteners", anchors:"Fasteners", trucking:"Trucking", detailing:"Detailing",
     inspection:"Inspection", installation:"Installation / Rigging", grating:"Grating", decking:"Decking", machining:"Machining", fittings:"Fittings", other:"Miscellaneous" };
   // WHICH COMPONENTS AN OUTSIDE COST BELONGS TO (Mark 2026-11-14: "if a line item should include all
   // components, some components, or just one component, as well as what percentage goes to each").
@@ -1525,6 +1525,12 @@
       if(Object.keys(w).length) return {basis:"the parts this line supplies", w:w}; }
     if(k==="galvanize"){ const fin=jobFinish(R.synopsis), w=outCompWeights(R,function(r){ return fab(r)&&(r.galvanized||fin==="galv"); });
       if(Object.keys(w).length) return {basis:"galvanized weight", w:w}; }
+    if(k==="blast_paint"){ const cf={}; arr(R.synopsis&&R.synopsis.component_finish).forEach(function(f){ if(f&&f.component) cf[String(f.component).trim().toLowerCase()]=f.type; });
+      const fin=jobFinish(R.synopsis), w={};
+      arr(R.rows).forEach(function(r){ if(!r||r.deleted||!(Number(r.quantity)>0)||!fab(r)||r.galvanized||/alum|stainless/i.test(String(r.material_type||""))) return;
+        const t=cf[String(r.component||"").trim().toLowerCase()]; if(t?!(t==="blast_paint"||t==="primer"):fin!=="paint") return;
+        const a=paintSqFt(r); if(a){ const c=String(r.component||"").trim()||"(no component)"; w[c]=(w[c]||0)+a; } });
+      if(Object.keys(w).length) return {basis:"painted surface area", w:w}; }
     return {basis:"fabricated weight", w:outCompWeights(R,fab)};
   }
   function outSplit(R,S,k,l){
@@ -1771,6 +1777,27 @@
     if(el.checked) s.push(key); l.supplies=s; if(!s.length) delete l.supplies; S.lines[k]=l; }); }
 
   // What on this take-off points to each outside cost: { why, qty, likely }.
+  // PAINT IS PRICED BY SURFACE AREA (Mark 2026-11-29: "blast and paint is surface area, not by weight").
+  // A line's painted area, sq ft, all pieces: from the shape's outside perimeter × length; plate both faces.
+  // Rolled-shape flange widths are not in the name, so W / C / MC / I flanges are estimated from the depth
+  // (within ~15% on common sizes) and the line says "≈". null when the shape can't be worked out.
+  const PIPE_OD={0.5:0.84,0.75:1.05,1:1.315,1.25:1.66,1.5:1.9,2:2.375,2.5:2.875,3:3.5,3.5:4,4:4.5,5:5.563,6:6.625,8:8.625,10:10.75,12:12.75};
+  function _nums(s){ return (String(s||"").replace(/[×X]/g,"x").match(/\d+(?:\.\d+)?(?:[-\s]\d+\/\d+)?|\d+\/\d+/g)||[]).map(function(t){
+    const m=t.match(/^(\d+)[-\s](\d+)\/(\d+)$/); if(m) return +m[1]+m[2]/m[3]; const f=t.match(/^(\d+)\/(\d+)$/); return f?f[1]/f[2]:+t; }); }
+  function paintSqFt(r){
+    const L=Number(r.length_ft)||0, q=orderQtyOf(r), form=String(r.form_type||"").toLowerCase(), size=String(r.size||""), n=_nums(size);
+    if(!(L>0)||!(q>0)) return null;
+    let perFt=null;   // sq ft per foot of length
+    if(/plate|sheet|tread/.test(form)){ const W=Number(r.width_ft)||0; return W>0?2*L*W*q:null; }
+    const pre=(size.trim().match(/^[A-Za-z]+/)||[""])[0].toUpperCase();
+    if(/angle/.test(form)||pre==="L"){ if(n.length>=2) perFt=2*(n[0]+n[1])/12; }
+    else if(/pipe/.test(form)||/sch|std|xs/i.test(size)){ const od=PIPE_OD[n[0]]||(n[0]?n[0]+0.4:0); if(od) perFt=Math.PI*od/12; }
+    else if(/tube|hss/.test(form)){ if(/round/.test(form)) perFt=n[0]?Math.PI*n[0]/12:null; else if(n.length>=3) perFt=2*(n[0]+n[1])/12; else if(n.length===2) perFt=4*n[0]/12; }
+    else if(/bar/.test(form)){ if(/round/.test(form)) perFt=n[0]?Math.PI*n[0]/12:null; else if(n.length>=2) perFt=2*(n[0]+n[1])/12; }
+    else if(/^(C|CS|MC)$/.test(pre)||/channel/.test(form)){ const d=n[0]; if(d){ const bf=pre==="MC"?0.2*d+1.6:0.17*d+0.9; perFt=(2*d+4*bf)/12; } }
+    else if(/^(W|S|HP|M|I|WT|ST|MT)$/.test(pre)||/beam/.test(form)){ const d=n[0]; if(d){ const bf=pre==="I"?0.5*d:Math.max(3,Math.min(12,0.45*d+1.6)); perFt=(/T$/.test(pre)?(d+2*bf):(2*d+4*bf))/12; } }
+    return perFt?perFt*L*q:null;
+  }
   function sumHints(R){
     const live=function(r){ return r && !r.deleted && Number(r.quantity)>0; };
     const rows=arr(R.rows).filter(live), fab=rows.filter(function(r){ return String(r.disposition||"fabricate").toLowerCase()==="fabricate"; });
@@ -1790,7 +1817,10 @@
     const galvRows=fab.filter(function(r){ const f=finOf(r); return f ? (f==="galvanize" ? r.galvanized!==false : !!r.galvanized) : (r.galvanized || finish==="galv"); });
     const paintRows=fab.filter(function(r){ const f=finOf(r); return f ? (f==="blast_paint"||f==="primer") : finish==="paint"; });
     const paintComps=Array.from(new Set(paintRows.map(function(r){ return String(r.component||"").trim(); }).filter(Boolean)));
-    const pl=lbOf(paintRows);
+    const paintable=function(r){ return !r.galvanized && !/alum|stainless/i.test(String(r.material_type||"")); };
+    const pRows=paintRows.filter(paintable);
+    const pArea=pRows.reduce(function(a,r){ const s=paintSqFt(r); return a+(s||0); },0), pMiss=pRows.filter(function(r){ return paintSqFt(r)==null; }).length;
+    const pl=lbOf(pRows);
     const g=lbOf(galvRows);
     const formRows=function(re){ return rows.filter(function(r){ return re.test(String(r.form_type||"")); }); };
     const area=function(list){ return list.reduce(function(a,r){ return a+(Number(r.length_ft)||0)*(Number(r.width_ft)||0)*orderQtyOf(r); },0); };
@@ -1803,11 +1833,15 @@
       _lb: Math.round(all.lb),          // all fabricated steel, lb — the Qty of any cost priced by weight
       galvanize: galvRows.length ? {likely:true, qty:Math.round(g.lb), why:galvRows.length+" galvanized row"+(galvRows.length===1?"":"s")+" — "+n0(g.lb)+" lb"+(g.miss?" (+"+g.miss+" unweighed)":"")+(finish==="galv"?" · job finish is galvanize":"")}
         : /galvan|hdg|hot[\s-]*dip/.test(txt) ? {likely:true, why:"the specs / notes mention galvanizing, but no row is marked galvanized"} : {why:"no galvanized rows"},
-      blast_paint: (perComp && paintRows.length) ? {likely:true, qty:Math.round(pl.lb), why:(paintComps.join(", ")||"components")+" set to blast & paint / primer — "+n0(pl.lb)+" lb"+(pl.miss?" (+"+pl.miss+" unweighed)":"")}
-        : (!perComp && finish==="paint") ? {likely:true, qty:Math.round(all.lb), why:"job finish is paint / prime — "+n0(all.lb)+" lb of steel"}
+      blast_paint: pRows.length ? {likely:true, qty:Math.round(pArea)||null, why:(perComp?(paintComps.join(", ")||"components")+" set to blast & paint / primer":"job finish is paint / prime")+" — ≈ "+n0(pArea)+" sq ft of surface"+(pMiss?" (+"+pMiss+" line"+(pMiss===1?"":"s")+" not measured)":"")+" · galvanized, aluminum and stainless left out"}
+        : (perComp && paintRows.length) ? {likely:true, why:(paintComps.join(", ")||"components")+" set to blast & paint, but none of their lines is paintable steel"}
+        : perComp && Object.keys(cfin).some(function(k){ return cfin[k].type==="blast_paint"||cfin[k].type==="primer"; }) ? {likely:true, why:Object.keys(cfin).filter(function(k){ return cfin[k].type==="blast_paint"||cfin[k].type==="primer"; }).map(function(k){ return cfin[k].component; }).join(", ")+" set to blast & paint, but has no lines yet — area comes from its lines"}
         : /\bpaint|prime[dr]?\b|sspc|blast/.test(txt) ? {likely:true, why:"the specs / notes mention paint, primer or blasting"} : {why:"no paint finish chosen"+(finish?" (finish: "+finish+")":"")},
-      fasteners: (bolts||holes) ? {likely:true, qty:bolts||null, why:(bolts?bolts+" bolts counted":"")+(bolts&&holes?" · ":"")+(holes?holes+" holes drilled — bolts or anchors in them?":"")}
-        : {why:"no bolts or holes counted — check for anchors and field bolts"},
+      // FASTENERS AND ANCHORS ARE SEPARATE (Mark 2026-11-29): shop/field bolts and screws vs anchors into concrete.
+      fasteners: bolts ? {likely:true, qty:bolts, why:bolts+" bolts counted on the drawings"}
+        : holes ? {likely:true, why:holes+" holes drilled — bolted connections need bolts, nuts, washers"} : /\bbolt|\bscrew|fastener/.test(txt) ? {likely:true, why:"the specs / notes mention bolts, screws or fasteners"} : {why:"no bolts counted and no bolted holes"},
+      anchors: /anchor/.test(txt) ? {likely:true, why:"the drawings / notes mention anchors"+(/adhesive/.test(txt)?" (adhesive anchors)":"")+" — yours to supply, or by others / excluded?"}
+        : {why:"nothing mentions anchors"},
       trucking: {likely:all.lb>0, qty:all.lb>0?Math.max(1,Math.ceil(tons/20)):null, why:all.lb>0?n0(all.lb)+" lb ("+tons.toFixed(1)+" tons) to deliver — "+Math.max(1,Math.ceil(tons/20))+" load"+(Math.ceil(tons/20)>1?"s":"")+" at 20 t; check length / permits":"no weight yet"},
       detailing: {likely:nSheets>0, qty:nSheets||null, why:nSheets?nSheets+" drawing"+(nSheets===1?"":"s")+" on this take-off — shop drawings done outside, or in house (Labor tab)?":"no drawings"},
       inspection: (ex.code||Number(ex.tests)>0) ? {likely:true, why:(ex.code?"weld code "+ex.code:"")+(ex.code&&ex.tests?" · ":"")+(Number(ex.tests)>0?ex.tests+" pressure / leak tests":"")+" — third-party inspection or NDE?"}

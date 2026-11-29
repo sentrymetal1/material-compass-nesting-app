@@ -14,13 +14,13 @@
 // =============================================================================
 
 const COST_CATS = [
-  ['galvanize', 'Galvanizing', 'lb'], ['blast_paint', 'Blast / paint', 'lb'], ['fasteners', 'Fasteners & anchors', 'ea'],
+  ['galvanize', 'Galvanizing', 'lb'], ['blast_paint', 'Blast / paint', 'sq ft'], ['fasteners', 'Fasteners (bolts, nuts, screws)', 'ea'], ['anchors', 'Anchors (anchor bolts, adhesive anchors)', 'ea'],
   ['trucking', 'Trucking / delivery', 'load'], ['detailing', 'Detailing (shop drawings)', 'drawing'], ['inspection', 'Inspection / testing', 'lot'],
   ['installation', 'Installation / rigging', 'lot'], ['grating', 'Grating', 'sq ft'], ['decking', 'Decking', 'sq ft'],
   ['machining', 'Machining', 'lot'], ['fittings', 'Fittings (bought in)', 'ea'], ['other', 'Other / buyout', 'lot'],
 ];
 const PROJ_CAT = {
-  galvanize: 'Galvanize', blast_paint: 'Blast / Paint', fasteners: 'Fasteners', trucking: 'Trucking', detailing: 'Detailing',
+  galvanize: 'Galvanize', blast_paint: 'Blast / Paint', fasteners: 'Fasteners', anchors: 'Fasteners', trucking: 'Trucking', detailing: 'Detailing',
   inspection: 'Inspection', installation: 'Installation / Rigging', grating: 'Grating', decking: 'Decking', machining: 'Machining',
   fittings: 'Fittings', other: 'Miscellaneous',
 };

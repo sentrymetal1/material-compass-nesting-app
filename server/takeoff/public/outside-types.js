@@ -36,6 +36,7 @@
     ["plating", "Plating", "Paint & Coatings", "lot", 0],
     ["passivate", "Passivation", "Paint & Coatings", "lot", 0],
     ["fasteners", "Fasteners", "Fasteners & Hardware", "ea", 1],
+    ["anchors", "Anchors", "Fasteners & Hardware", "ea", 1],   // anchor bolts, adhesive anchors: separate from fasteners (Mark 2026-11-29)
     ["fittings", "Fittings", "Fittings & Valves", "ea", 1],
     ["valves", "Valves", "Fittings & Valves", "ea", 1],
     ["grating", "Grating", "Grating", "sq ft", 1],
@@ -72,7 +73,7 @@
     [/drill|tap/i, "drill_tap"], [/machin|cnc|mill|turn/i, "machining"], [/heat ?treat|stress ?relie|normaliz/i, "heat_treat"],
     [/galv/i, "galvanize"], [/powder/i, "powder_coat"], [/anodiz/i, "anodize"], [/plat(ing|ed)\b/i, "plating"], [/passivat/i, "passivate"],
     [/blast|paint|prime|coat/i, "blast_paint"], [/valve/i, "valves"], [/fitting|flange|elbow/i, "fittings"],
-    [/bolt|anchor|fastener|nut|washer/i, "fasteners"], [/grating|tread/i, "grating"], [/deck/i, "decking"],
+    [/anchor/i, "anchors"], [/bolt|fastener|nut|washer|screw/i, "fasteners"], [/grating|tread/i, "grating"], [/deck/i, "decking"],
     [/detail|shop draw/i, "detailing"], [/engineer|\bpe\b|stamp|calc/i, "engineering"], [/hydro|pressure test|leak test/i, "hydro_test"],
     [/inspect|nde|\bndt|\bcwi|x-?ray|\but\b|\bmt\b/i, "inspection"], [/install|erect/i, "installation"], [/crane|rigg/i, "rigging"],
     [/truck|freight|deliver|ship/i, "trucking"], [/weld/i, "outside_weld"], [/fab/i, "outside_fab"]
