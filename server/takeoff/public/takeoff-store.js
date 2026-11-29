@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {

@@ -187,6 +187,8 @@
     .comp .xbtn:hover { background:#fdeeee; color:#c0392b; }
     /* The drawing "+" buttons, red so they stand out (Mark 2026-11-22). */
     .comp .addd.plus { color:#c62828 !important; font-weight:700; }
+    .pfread { margin:0 0 8px; font-size:12.5px; } .pfread summary { cursor:pointer; } .pfread ul { margin:4px 0 0 18px; padding:0; }
+    .pfread li { margin:1px 0; } .pfread .rdout { color:#6b7280; }
     .comp .cfinrow { margin:4px 0 2px 26px; }
     .comp .cfin { display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap; }
     .comp .cfin select { font-size:11.5px; padding:2px 4px; border:1px dashed #cbd5e1; border-radius:6px; background:#fff; color:#6b7280; }
@@ -3929,6 +3931,38 @@
     // read from the PDF against the components and drawings selected — and waits for a second,
     // deliberate click. Everything stays on this screen so anything wrong can be fixed in place.
     let unitsAsk = false;   // the pre-flight is waiting on "yes, one of each" before Start unlocks
+    // WHAT THIS RUN WILL READ, and roughly what it costs, before anything is spent (Mark 2026-11-29:
+    // two Tonawanda runs went wrong on inputs nobody could see — sheets marked not-our-scope, and
+    // whole addenda read as drawings). Built from the same functions the run uses.
+    function runReadHtml() {
+      if (!docs.length) return "";
+      const run = runDocList(), rep = addendaReissues();
+      let drawPages = 0;
+      const rows = docs.map((d, i) => {
+        const own = sheets.filter((s) => Number(s.doc) === i + 1);
+        const pages = d.pages || own.reduce((a, s) => a + ((s.pageList && s.pageList.length) || 1), 0) || 0;
+        if (run.indexOf(d) < 0) {
+          const why = own.length && own.every((s) => rep.replaced[_norm(s.number)]) ? "replaced by an addendum's reissue" : "every sheet is not our scope";
+          return '<li class="rdout">' + escHtml(d.name) + " — <b>left out</b>: " + why + "</li>";
+        }
+        if (d.is_image) { drawPages += 1; return "<li>" + escHtml(d.name) + " — image</li>"; }
+        if (isAddendumDoc(d) && sheets.length) {
+          const kp = rep.keepPages[i] || [];
+          drawPages += kp.length;
+          return "<li>" + escHtml(d.name) + " — " + (kp.length ? "<b>" + kp.length + " reissued sheet page" + (kp.length === 1 ? "" : "s") + "</b> (p. " + kp.join(", ") + ") as drawings, " : "") +
+            "the rest as text" + "</li>";
+        }
+        const text = d.read_as === "text" || (own.length && own.every(isDoc));
+        if (!text) drawPages += pages;
+        return "<li>" + escHtml(d.name) + " — " + (text ? "text" : "<b>drawing</b>" + (pages ? ", " + pages + " page" + (pages === 1 ? "" : "s") : "")) + "</li>";
+      });
+      // ~20 drawing pages per part; the first part writes the cache (dearer), the rest read it.
+      const parts = Math.max(1, Math.ceil(drawPages / 20));
+      const est = 0.8 + 0.35 * (parts - 1);
+      return '<details class="pfread"' + (parts > 2 ? " open" : "") + "><summary><b>What this run reads:</b> " + drawPages + " drawing page" + (drawPages === 1 ? "" : "s") +
+        " in <b>" + parts + " part" + (parts === 1 ? "" : "s") + "</b> · roughly <b>$" + est.toFixed(2) + "</b>" +
+        (parts > 2 ? ' <span style="color:#b45309">— more than usual: check the list</span>' : "") + "</summary><ul>" + rows.join("") + "</ul></details>";
+    }
     function preflightHtml() {
       const tree = buildScopeTree();
       const pages = docs.reduce((s, d) => s + (d.pages || 0), 0);
@@ -3954,6 +3988,14 @@
       if (empties.length) warn.push(escHtml(empties.slice(0, 5).join(", ")) +
         (empties.length > 5 ? " and others" : "") + " have no drawings selected");
       if (!tree.length) warn.push("<b>No components are selected</b> — the AI will have nothing to tag its rows to.");
+      // A component the AI can't take material off: every drawing on it is a spec / document,
+      // reference only, or not our scope (Tonawanda's Pump Supports: S-02504 was "not our scope").
+      tree.forEach((c) => {
+        const real = c.drawings.filter((n) => { const s = sheets.find((x) => _norm(x.number) === _norm(n));
+          return !(s && isDoc(s)) && !isReference(n) && !isOut(n) && !/addend/i.test(n); });
+        if (c.drawings.length && !real.length) warn.push("<b>" + escHtml(c.component) + "</b> has no drawing to take material from — " +
+          "only specs, addenda or reference-only sheets are on it. Add the sheet its material is drawn on, or it will come back empty.");
+      });
 
       // Each component with its unit count, editable right here. Every BOM row is multiplied by it,
       // and a count left at 1 by mistake prices the whole job as a single unit, so it is asked
@@ -3972,7 +4014,8 @@
       const atOne = tree.filter((c) => c.units === 1);
       unitsAsk = atOne.length > 0 && !blockers.length;
 
-      return '<div class="preflight">' +
+      const readHtml = runReadHtml();
+      return '<div class="preflight">' + readHtml +
         '<div class="pfhd">' + (blockers.length ? "Not ready yet" : "Ready to run") +
           " — check this before it reads the drawings</div>" +
         '<div class="pfrow">' +

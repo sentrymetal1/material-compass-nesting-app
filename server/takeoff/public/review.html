@@ -446,7 +446,7 @@
                 weld_rules:R.weld_rules||[], drawing_counts:R.drawing_counts||{}, labels_at:R.labels_at||null, labor_methods:R.labor_methods||null, cost_summary:R.cost_summary||null,
                 material_confirm:R.material_confirm||null, scales:R.scales||null, work:R.work||null,
                 addenda_status:R.addenda_status||null, addenda_found_at:R.addenda_found_at||null, addenda_applied:R.addenda_applied||[],
-                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
+                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
     const body=JSON.stringify({project_id:params.project_id, package:pkg});
     const sig=pkgSig(body);
     let last=null; try{ last=localStorage.getItem(savedSigKey()); }catch(e){}
@@ -3964,6 +3964,10 @@
         (editable?'<td><button class="applybtn" style="background:var(--red);padding:1px 8px" title="Remove row" onclick="removeRow('+idx+')">✕</button></td>':'')+
         '</tr>';
     };
+    // Components on the project that got NO lines still get a heading, so "nothing was taken off for
+    // Pump Supports" is on the page instead of being noticed by its absence.
+    const emptyComps=arr(PROJECT_SCOPE&&PROJECT_SCOPE.components).map(function(c){ return gKey(c&&c.name); })
+      .filter(function(n){ return n && !compOrder.some(function(x){ return x.toLowerCase()===n.toLowerCase(); }); });
     const bomRows = compOrder.map(function(cN){
       const g=compMap[cN];
       const cIds=[].concat.apply([], g.dOrder.map(function(d){ return g.dMap[d]; }));
@@ -3980,7 +3984,7 @@
         ' <span class="grp-meta">'+cIds.length+' line'+(cIds.length===1?'':'s')+' · '+
         (cU>1 ? sumQty(cIds)+' pcs per unit · <b>'+sumTot(cIds)+' pcs total</b>' : sumQty(cIds)+' pcs')+wtMeta(cIds)+
         (function(){ const a=asmCount(cIds.map(function(i){ return rows[i]; })); return a.drawings?' · '+asmText(a):''; })()+
-        '</span></td></tr>';
+        '</span></td></tr>'+partsCheckRow(R,cN,cIds.map(function(i){ return rows[i]; }),NC);
       g.dOrder.forEach(function(dN){
         const ids=g.dMap[dN];
         html+='<tr class="grp-draw"><td colspan="'+NC+'">📄 '+esc(dN)+' <span class="ondraw" title="Open drawing '+escAttr(dN)+' in the Drawings tab" data-s="'+escAttr(dN)+'" onclick="showSheetOnDrawing(this)">Open drawing ↗</span>'+
@@ -4085,7 +4089,7 @@
       // BOM
       '<div class="card"><h2>▸ Bill of Materials <span class="lt">— '+fab.length+' rows, grouped by component → drawing</span></h2><div class="body" style="padding:0;">'+
         '<table><thead><tr><th>Conf</th><th>Form</th><th>Material</th><th>Spec</th><th>'+(anyMulti?'Qty / unit → total':'Qty')+'</th><th>Dimensions</th><th class="num">Unit wt (lb)</th><th class="num">Total wt (lb)</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
-        (bomRows||'<tr><td colspan="'+NC+'" style="padding:14px;color:var(--mut)">No quantified rows.</td></tr>')+
+        ((bomRows||'')+emptyComps.map(function(n){ return '<tr class="grp-comp"><td colspan="'+NC+'">▸ '+esc(n)+' <span class="grp-meta" style="color:#b45309;font-weight:700">nothing taken off for this component</span></td></tr>'+partsCheckRow(R,n,[],NC); }).join('')||'<tr><td colspan="'+NC+'" style="padding:14px;color:var(--mut)">No quantified rows.</td></tr>')+
         (fab.length?'<tr class="wt-total"><td colspan="6">Total — '+fab.length+' row'+(fab.length===1?'':'s')+
           (WT.miss?' <span class="src">('+WT.miss+' without a weight — not in the total)</span>':'')+'</td><td></td><td class="num">'+fmtLb(WT.lb)+' lb</td>'+(editable?'<td></td>':'')+'</tr>':'')+
         '</tbody></table>'+
@@ -5247,6 +5251,59 @@
       '. Update the affected BOM rows accordingly. Do not change anything else.', { removeConflict:i });
   }
   // Deterministic dismiss — just remove the gap/conflict note locally (no AI, no BOM change). Instant + reliable.
+  /* TYPICAL PARTS PER COMPONENT (Mark 2026-11-29: "any other thoughts on how to make the take-offs more
+     accurate?" -> a checklist, checked after the run). Tonawanda's stairs came back with stringers and
+     columns but no treads, landing frame or grating, and nothing said so. Each kind of component lists
+     what one usually includes; what this take-off has none of is named under the component, with
+     "Not needed" to clear it (kept with the take-off). Informational: nothing is added to the BOM. */
+  const PART_KITS=[
+    {kind:"stair", name:/^(?!.*(rail|guard)).*stair/i, parts:[   // "Stair & Landing Railings" is a railing
+      ["stringers",/stringer|\bchannel\b|\bc\s?\d/],["treads",/tread|grating|nosing|plank/,null,1],["landing / platform frame",/landing|platform|frame|\bbeam\b|\bw\s?\d|\bi\s?\d/],
+      ["landing surface (grating or plate)",/grating|checker|floor ?plate|diamond|plank/,null,1],["posts or columns",/post|column|tube|\bhss\b|\bpipe\b/],
+      ["base plates",/base ?plate|\bplate\b/],["railings",/rail|guard/,"rail|guard|handrail"]]},
+    {kind:"railing", name:/rail|guard/i, parts:[
+      ["posts",/post/],["top rail",/top ?rail|handrail|guardrail|\brail\b|pipe/],["mid rail",/mid ?rail|intermediate|\brail\b|pipe/],
+      ["kick plate / toe board",/kick|toe/],["brackets or fittings",/bracket|fitting|elbow|flange|socket|connector/],["post bases or sockets",/base|socket|flange|plate/]]},
+    {kind:"ladder", name:/ladder/i, parts:[
+      ["side rails",/side ?rail|stringer|\brail\b|channel|\bc\s?\d|bar|pipe/],["rungs",/rung|step/],["wall brackets / standoffs",/bracket|standoff|clip/],
+      ["fasteners or anchors",/anchor|bolt|fastener/]]},
+    {kind:"platform", name:/platform|catwalk|walkway|mezzanine/i, parts:[
+      ["framing beams",/beam|channel|\bw\s?\d|\bc\s?\d|frame/],["deck (grating or plate)",/grating|checker|floor ?plate|deck|plank/,null,1],
+      ["posts or columns",/post|column|tube|\bhss\b|pipe/],["base plates",/base ?plate|\bplate\b/],["railings",/rail|guard/,"rail|guard|handrail"]]},
+    {kind:"door jamb", name:/jamb|door frame|frame/i, parts:[
+      ["jamb members",/channel|angle|\bc\s?\d|\bl\s?\d|tube/],["head member",/head|lintel/],["anchors, studs or clips",/anchor|stud|clip|bolt|base/]]},
+    {kind:"support", name:/support|pump|equipment|skid|stand/i, parts:[
+      ["frame members",/beam|channel|tube|angle|\bhss\b|\bw\s?\d|\bc\s?\d|\bl\s?\d/],["base plates",/base ?plate|\bplate\b/],
+      ["top / cap plate or bearing",/cap|top ?plate|bearing|\bplate\b/],["anchor holes or anchors",/hole|anchor/]]},
+    {kind:"bollard", name:/bollard/i, parts:[["pipe",/pipe/],["cap",/cap/],["base plate or embed",/base|embed|plate/]]},
+    {kind:"embed", name:/embed/i, parts:[["plates",/plate/],["studs or anchors",/stud|anchor|rebar|bar/]]},
+  ];
+  function partsCheckRow(R,comp,list,NC){
+    const kit=PART_KITS.find(function(k){ return k.name.test(String(comp||"")); }); if(!kit) return "";
+    const text=list.filter(function(r){ return r && !r.deleted; }).map(function(r){
+      return [r.form_type,r.size,r.member_mark,r.note,r.specification].join(" ").toLowerCase(); }).join(" | ");
+    // Treads and decking are judged on the line itself (form and size), never on a note's words:
+    // "T/GRATING EL 577'-8"" is an elevation, not grating.
+    const formText=list.filter(function(r){ return r && !r.deleted; }).map(function(r){ return [r.form_type,r.size,r.member_mark].join(" ").toLowerCase(); }).join(" | ");
+    const feats=arr(R.features).filter(function(f){ return f && !f.deleted && String(f.component||"").trim().toLowerCase()===String(comp).trim().toLowerCase(); })
+      .map(function(f){ return String(f.feature||"").toLowerCase(); }).join(" ");
+    const otherComps=arr(PROJECT_SCOPE&&PROJECT_SCOPE.components).map(function(c){ return String(c&&c.name||""); })
+      .concat(arr(R.rows).map(function(r){ return String(r&&r.component||""); })).filter(function(n){ return n.toLowerCase()!==String(comp).toLowerCase(); }).join(" | ");
+    const ok=(R.parts_ok&&R.parts_ok[comp])||{};
+    const missing=kit.parts.filter(function(p){
+      if(ok[p[0]]) return false;
+      if(p[3] ? p[1].test(formText) : (p[1].test(text)||p[1].test(feats))) return false;
+      if(p[2] && new RegExp(p[2],"i").test(otherComps)) return false;   // e.g. railings taken off as their own component
+      return true; });
+    if(!missing.length) return "";
+    return '<tr class="grp-chk"><td colspan="'+NC+'" style="padding:4px 10px 6px 26px;font-size:12px;color:#7a4b00;background:#fffaf0">'+
+      '<b>Usually part of a '+esc(kit.kind)+', not in this take-off:</b> '+
+      missing.map(function(p){ return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:1px 6px;border:1px dashed #e0b25c;border-radius:10px;background:#fff">'+esc(p[0])+
+        ' <a href="#" style="font-size:11px;color:#6b7280" title="This component doesn\u2019t need it (or it is taken off elsewhere). Clears it from this list." data-c="'+escAttr(comp)+'" data-p="'+escAttr(p[0])+'" onclick="partNotNeeded(this);return false">not needed</a></span>'; }).join("")+
+      '<span style="color:#9a6b1d"> · check the drawings, or add the lines</span></td></tr>';
+  }
+  function partNotNeeded(el){ const R=loadResult(); const c=el.getAttribute("data-c"), p=el.getAttribute("data-p");
+    R.parts_ok=R.parts_ok&&typeof R.parts_ok==="object"?R.parts_ok:{}; R.parts_ok[c]=R.parts_ok[c]||{}; R.parts_ok[c][p]=true; saveResult(R); render(); }
   function dismissGap(i){ const R=loadResult(); if(!R.synopsis||!Array.isArray(R.synopsis.gaps)) return; R.synopsis.gaps.splice(i,1); saveResult(R); render(); }
   function dismissConflict(i){ const R=loadResult(); if(!R.synopsis||!Array.isArray(R.synopsis.conflicts)) return; R.synopsis.conflicts.splice(i,1); saveResult(R); render(); }
 
