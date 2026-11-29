@@ -541,7 +541,28 @@ function matchWords(words,m){
   const ic=words._ic===undefined?(words._ic=itemCol(words)):words._ic;
   const hits=words.filter(w=>NUMW.test(String(w[0]).trim())&&normMark(w[0])===m&&w[2]>0.03&&w[2]+w[4]<0.97&&standsAlone(words,w)&&!(ic&&ic.onRow(w)));
   return ic?hits.filter(ic.inCol).concat(hits.filter(w=>!ic.inCol(w))):hits}
-function hitsOn(k,m){const e=S.marks[k];if(!e||!e.words||!m)return[];
+/* FIND A LINE BY ITS SIZE (Mark 2026-11-29, Tonawanda: "there is no line item or reference on these? if I
+   click on them, it does not show where it is located"). Design drawings carry no piece marks, so a line
+   with no mark is found by the size callout printed on the sheet: "C 12 x 8.274" finds CS12x8.27,
+   "C8 x 11.5" finds C8X11.5, "L3 x 3 x 5/16" finds L3x3x5/16. Neighbouring words on one printed line
+   are joined first, because a callout often comes out of the text layer in pieces ("C8", "x", "11.5"). */
+const FAM={c:"c",cs:"c",mc:"c",w:"w",wf:"w",s:"i",i:"i",l:"l",hss:"hss",ts:"hss"};
+function fracNum(t){t=String(t);let m=t.match(/^(\d+)-(\d+)\/(\d+)$/);if(m)return +m[1]+m[2]/m[3];m=t.match(/^(\d+)\/(\d+)$/);if(m)return m[1]/m[2];return parseFloat(t)}
+function parseSize(s){const t=String(s||"").toLowerCase().replace(/[×*]/g,"x").replace(/["”″]/g,"").replace(/\s+/g,"");
+  const m=t.match(/^(hss|mc|cs|wf|ts|c|w|s|i|l)(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?)x(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?)(?:x(\d+(?:\.\d+)?(?:-\d+\/\d+)?(?:\/\d+)?))?/);
+  if(!m)return null;const nums=[m[2],m[3],m[4]].filter(Boolean).map(fracNum);if(nums.some(n=>!isFinite(n)))return null;return{fam:FAM[m[1]],nums}}
+function sameSize(a,b){if(!a||!b||a.fam!==b.fam||a.nums.length<2||b.nums.length<2)return false;
+  const n=Math.min(a.nums.length,b.nums.length);for(let i=0;i<n;i++){const x=a.nums[i],y=b.nums[i];if(Math.abs(x-y)>Math.max(0.02,0.015*Math.max(x,y)))return false}return true}
+function sizeHits(k,size){const e=S.marks[k],want=parseSize(size);if(!e||!e.words||!want)return[];
+  const W=e.words,out=[],seen=new Set();
+  for(let i=0;i<W.length;i++){let txt="",x0=W[i][1],y0=W[i][2],x1=W[i][1]+W[i][3],y1=W[i][2]+W[i][4],last=W[i];
+    for(let j=i;j<Math.min(W.length,i+6);j++){const w=W[j];
+      if(j>i){const cy=last[2]+last[4]/2,cw=last[3]/Math.max(1,String(last[0]).trim().length);
+        if(Math.abs(w[2]+w[4]/2-cy)>last[4]*0.6||w[1]<last[1]||w[1]-(last[1]+last[3])>cw*2.5)break}
+      txt+=String(w[0]);x0=Math.min(x0,w[1]);y0=Math.min(y0,w[2]);x1=Math.max(x1,w[1]+w[3]);y1=Math.max(y1,w[2]+w[4]);last=w;
+      if(sameSize(parseSize(txt),want)){const key=i;if(!seen.has(key)){seen.add(key);out.push([txt,x0,y0,x1-x0,y1-y0])}break}}}
+  return out}
+function hitsOn(k,m){if(!m&&S.selSize)return sizeHits(k,S.selSize);const e=S.marks[k];if(!e||!e.words||!m)return[];
   const exact=matchWords(e.words,m);if(exact.length)return exact;
   // The take-off sometimes adds a letter to tell two lengths of one mark apart ("p285b"); the
   // drawing prints the mark itself ("p285"). Fall back to it, and say so in the panel.
@@ -649,6 +670,8 @@ class Pane{
   // "p512 · on 12 drawings · ‹ 3 of 12 ›" — step through every drawing the part is on.
   renderFollow(){
     const m=S.selMark,D=drawingsFor(m);
+    if(!m&&S.selSize){const n=sizeHits(this.pageKey,S.selSize).length;this.followEl.hidden=false;
+      this.followEl.innerHTML=`<b>${esc(S.selSize)}</b><span class="k">${n?"found by its size · "+n+" place"+(n===1?"":"s")+" on this drawing":"size not found printed on this drawing"}</span><button data-f="x" title="Clear" aria-label="Clear">✕</button>`;return}
     if(!m||!D.length){this.followEl.hidden=true;return}
     const k=D.indexOf(this.cur);this.followEl.hidden=false;
     this.followEl.innerHTML=`<b>${esc(markLabel(m))}</b><span class="k">on ${D.length} drawing${D.length===1?"":"s"}</span>`+
@@ -825,7 +848,7 @@ function setSplit(on){
 }
 const visiblePanes=()=>S.panes.filter(p=>!p.el.hidden);
 function refreshMarks(){visiblePanes().forEach(p=>{p.drawBoxes();p.renderFollow()});renderUsed()}
-function clearPart(){S.selMark=null;S.sel=-1;S.selG=-1;visiblePanes().forEach(p=>{p.boxI=-1;p.drawBoxes();p.renderFollow()});renderList();renderUsed()}
+function clearPart(){S.selSize=null;S.selMark=null;S.sel=-1;S.selG=-1;visiblePanes().forEach(p=>{p.boxI=-1;p.drawBoxes();p.renderFollow()});renderList();renderUsed()}
 
 /* ---- where used: the selected part across the whole job ---- */
 function renderUsed(){
@@ -892,6 +915,7 @@ async function startOcr(firstKey,onlyFirst){
 // A line in the list: select its part, open its drawing in the active pane, box it in both panes.
 function selectRow(gi,ri){
   const g=S.sheets[gi],r=g&&g.rows[ri];S.selG=gi;S.sel=ri;S.selMark=r?normMark(r.member_mark):null;
+  S.selSize=(r&&!S.selMark&&parseSize(r.size))?String(r.size):null;   // no mark: find it by its size
   visiblePanes().forEach(p=>{if(p!==act()){p.boxI=-1;p.drawBoxes();if(hitsOn(p.pageKey,S.selMark).length)p.focusBox(0);p.renderFollow()}});
   openFor(act(),gi);renderList();renderUsed();visiblePanes().forEach(p=>p.renderMbox());
   document.querySelector(`.row[data-g="${gi}"][data-r="${ri}"],.cl[data-r="${ri}"]`)?.scrollIntoView({block:"nearest"});
@@ -1044,7 +1068,7 @@ $("measBtn").onclick=()=>setTool(S.tool==="measure"||S.tool==="cal"?"pan":"measu
 $("boxBtn").onclick=()=>setTool(S.tool==="box"?"pan":"box");
 // The Confirm material panel: a line or a flag selects it (its fix box opens below); a part printed
 // with no line selects the part on this drawing (the "Add a line" box opens below).
-function selectMark(m){S.selMark=m;S.sel=-1;S.selG=-1;
+function selectMark(m){S.selSize=null;S.selMark=m;S.sel=-1;S.selG=-1;
   visiblePanes().forEach(p=>{p.boxI=-1;p.drawBoxes();if(hitsOn(p.pageKey,m).length)p.focusBox(0);p.renderFollow();p.renderMbox()});renderList();renderUsed()}
 function confClick(e){
   const cf=e.target.closest("[data-cf]");
