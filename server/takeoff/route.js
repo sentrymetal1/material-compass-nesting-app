@@ -697,11 +697,17 @@ async function addendaHandler(req, res) {
       return r && r.buf ? r.buf.toString("base64") : null;
     };
     const pairs = [], missing = [];
-    (Array.isArray(body.pairs) ? body.pairs : []).forEach(function (p) {
-      const o = read(p && p.old), n = read(p && p.new);
+    for (const p of (Array.isArray(body.pairs) ? body.pairs : [])) {
+      const o = read(p && p.old);
+      let n = read(p && p.new);
+      // A reissue inside an addendum bundle: compare against just its pages, not the whole addendum.
+      if (n && p.new && Array.isArray(p.new.pages) && p.new.pages.length) {
+        const cut = await require("./docprep").pagesOnly(n, p.new.pages).catch(function () { return null; });
+        if (cut) n = cut.b64;
+      }
       if (o && n) pairs.push({ sheet: p.sheet, issue: p.issue, old: { name: p.old.name, b64: o }, new: { name: p.new.name, b64: n } });
       else missing.push(p && p.sheet);
-    });
+    }
     const notices = [];
     for (const f of (Array.isArray(body.notices) ? body.notices : [])) {
       const b = read(f);

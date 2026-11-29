@@ -1271,16 +1271,63 @@
     // The run leaves out any file whose every sheet is "not our scope" (the preview still reads all of
     // them, so the sheet stays listed and can be put back).
     function runDocList() {
-      if (!outScope.length || !sheets.length) return docs;
+      const rep = addendaReissues();
       return docs.filter((d, i) => {
         const own = sheets.filter((s) => Number(s.doc) === i + 1);
+        if (own.length && own.every((s) => rep.replaced[_norm(s.number)] && !rep.inAddendum[i])) return false;   // replaced by an addendum page
+        if (!outScope.length || !sheets.length) return true;
         return !own.length || own.some((s) => !isOut(s.number));
       });
     }
+    // ADDENDA BUNDLES (Mark 2026-11-29: "the addendum gives you a few drawings and mostly just text —
+    // can this be managed or separate the drawings from the addendum?"). From the sheet read: an
+    // addendum's pages carrying a sheet this take-off uses (on a component card, or reference-only)
+    // are its reissued drawings; the newest addendum wins a sheet issued twice. Everything else in the
+    // file is read as text. The original sheet a page replaces is left out of the run.
+    const isAddendumDoc = (d) => /addend|bulletin|\basi\b/i.test(String((d && d.name) || ""));
+    function addendaReissues() {
+      const used = {};
+      (typeof scope !== "undefined" && Array.isArray(scope) ? scope : []).forEach((c) => (c.drawings || []).forEach((d) => { if (d && d.number) used[_norm(d.number)] = 1; }));
+      referenceSheets.forEach((x) => { used[_norm(x.number)] = 1; });
+      const best = {};   // sheet -> { i, issue, pages }
+      docs.forEach((d, i) => {
+        if (!isAddendumDoc(d) || d.is_image) return;
+        const issue = issueOf(d.name) || 1;
+        sheets.filter((s) => Number(s.doc) === i + 1 && s.number && used[_norm(s.number)] && !isOut(s.number)).forEach((s) => {
+          const k = _norm(s.number), pages = (s.pageList && s.pageList.length) ? s.pageList : (s.pages && s.pages.length ? [s.pages[0]] : []);
+          if (!pages.length) return;
+          if (!best[k] || issue > best[k].issue) best[k] = { i: i, issue: issue, pages: pages, number: s.number };
+        });
+      });
+      const keepPages = {}, replaced = {}, inAddendum = {};
+      Object.keys(best).forEach((k) => { const b = best[k]; (keepPages[b.i] = keepPages[b.i] || []).push(...b.pages); replaced[k] = b; inAddendum[b.i] = 1; });
+      return { keepPages, replaced, inAddendum };
+    }
     function payloadDocs(list) {
-      return (list || docs).map((d) => d.is_image ? { media_type: d.media_type, data: d.b64, name: d.name }
-        : (d.read_as === "text" && d.text) ? { kind: "text", name: d.name, text: d.text, pages: d.pages || 0 }
-        : { data: d.b64, media_type: "application/pdf", name: d.name, read_as: d.read_as === "drawing" ? "drawing" : "" });
+      const rep = addendaReissues();
+      return (list || docs).map((d) => {
+        if (d.is_image) return { media_type: d.media_type, data: d.b64, name: d.name };
+        if (d.read_as === "text" && d.text) return { kind: "text", name: d.name, text: d.text, pages: d.pages || 0 };
+        const i = docs.indexOf(d);
+        if (isAddendumDoc(d) && sheets.length && i > -1)
+          return { data: d.b64, media_type: "application/pdf", name: d.name, split: { drawing_pages: rep.keepPages[i] || [] } };
+        return { data: d.b64, media_type: "application/pdf", name: d.name, read_as: d.read_as === "drawing" ? "drawing" : "" };
+      });
+    }
+    // The originals an addendum page replaced, for the review page's Addenda tab: old file beside the
+    // reissued pages of the addendum.
+    function addendaSuperseded() {
+      const rep = addendaReissues(), out = [];
+      Object.keys(rep.replaced).forEach((k) => {
+        const b = rep.replaced[k], nd = docs[b.i];
+        docs.forEach((d, i) => {
+          if (i === b.i || isAddendumDoc(d)) return;
+          if (!sheets.some((s) => Number(s.doc) === i + 1 && _norm(s.number) === k)) return;
+          out.push({ sheet: b.number, issue: issueLabelOf(nd.name), old: { name: d.name, file_id: d.fileId || null },
+                     new: { name: nd.name, file_id: nd.fileId || null, pages: b.pages } });
+        });
+      });
+      return out;
     }
 
     // ---- SHEETS AN ADDENDUM REPLACED ---------------------------------------
@@ -1530,7 +1577,12 @@
     // Sheets the estimator said are NOT this shop's scope ("we only want the handrail"): not placed on
     // any component, not taken off, and listed as an exclusion on the quote. Always undoable.
     let outScope = [];                                // [{number,title,doc,file}]
-    const isOut = (num) => outScope.some((x) => _norm(x.number) === _norm(num));
+    // A drawing filed on a component card is in scope, whatever the sheet read guessed: the card is the
+    // estimator's decision (Tonawanda 2026-11-29: S-02504, the pump supports sheet, sat on the Pump
+    // Supports card AND in "Not our scope", and the run was told to take nothing off it).
+    const onCard = (num) => (typeof scope !== "undefined" && Array.isArray(scope) ? scope : [])
+      .some((c) => (c.drawings || []).some((d) => d && _norm(d.number) === _norm(num)));
+    const isOut = (num) => outScope.some((x) => _norm(x.number) === _norm(num)) && !onCard(num);
     let separate = {};                                // near-miss numbers the user confirmed are their own drawing
     let aliases = {};                                 // PDF number (normalized) → the drawing number to use instead
     let readMeta = null;                              // when the sheet list was read, and at what depth
@@ -4119,7 +4171,7 @@
             manufacturer_id: params.manufacturer_id,
             pdfs: payloadDocs(runDocList()), names: runDocList().map((d) => d.name),
             // Not this shop's scope: never taken off, and listed as quote exclusions on the review page.
-            out_of_scope: outScope.map((x) => ({ number: x.number, title: x.title })),
+            out_of_scope: outScope.filter((x) => isOut(x.number)).map((x) => ({ number: x.number, title: x.title })),
             // Which sheets an addendum replaced, by stored file id, so the review page's Addenda tab
             // can put each original beside its reissue. Plus any addendum notice read as text.
             superseded: setAside.map((x) => {
@@ -4127,8 +4179,8 @@
               return { sheet: x.sheet, issue: issueLabelOf(x.by),
                        old: { name: x.doc.name, file_id: x.doc.fileId || null },
                        new: { name: x.by, file_id: (nd && nd.fileId) || null } };
-            }),
-            addendum_notices: docs.filter((d) => /addend|bulletin/i.test(d.name) && d.read_as === "text")
+            }).concat(addendaSuperseded()),
+            addendum_notices: docs.filter((d) => isAddendumDoc(d) && (d.read_as === "text" || sheets.length))
               .map((d) => ({ name: d.name, file_id: d.fileId || null })),
             model: document.getElementById("model").value,
             scope_tree: buildScopeTree(),   // user-arranged components → drawings (authoritative; [] ⇒ server falls back)
@@ -4137,7 +4189,7 @@
             // Everything the estimator decided about coverage travels with the run: which sheets to
             // skip and why, and any sheet whose number on the drawing differs from the project's.
             reference_drawings: referenceSheets.map((x) => ({ number: x.number, title: x.title, reason: x.reason }))
-              .concat(outScope.map((x) => ({ number: x.number, title: x.title,
+              .concat(outScope.filter((x) => isOut(x.number)).map((x) => ({ number: x.number, title: x.title,
                 reason: "NOT IN THIS SHOP'S SCOPE: take nothing off this sheet; list it in drawing_scope as excluded (not in our scope)" }))),
             // Every uploaded file that isn't a drawing set — named, classified and tied to a component
             // so a parts list is read AS a parts list instead of as unlabelled pages.

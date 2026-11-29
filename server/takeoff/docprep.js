@@ -118,15 +118,59 @@ async function prepareOne(raw, name) {
   return { name: nm, kind: "drawing", b64: data, media_type: "application/pdf", pages: pages, bytes: b64Bytes(data), why: why };
 }
 
+// A PDF cut down to the given 1-based pages (in their own order). null when nothing is left.
+async function pagesOnly(b64, pages) {
+  const { PDFDocument } = require("pdf-lib");
+  const src = await PDFDocument.load(Buffer.from(String(b64), "base64"), { ignoreEncryption: true });
+  const n = src.getPageCount();
+  const want = Array.from(new Set((pages || []).map(Number).filter(function (p) { return p >= 1 && p <= n; }))).sort(function (a, b) { return a - b; });
+  if (!want.length) return null;
+  const out = await PDFDocument.create();
+  const copied = await out.copyPages(src, want.map(function (p) { return p - 1; }));
+  copied.forEach(function (p) { out.addPage(p); });
+  return { b64: Buffer.from(await out.save()).toString("base64"), pages: want.length, kept: want, total: n };
+}
+
+// AN ADDENDUM IS MOSTLY TEXT WITH A FEW DRAWINGS IN IT (Mark 2026-11-29, Tonawanda: four addenda,
+// 152 pages of asbestos specs, civil and electrical, and four reissued structural sheets). Read
+// whole as drawings it was 9 of 10 parts of the run. With `split.drawing_pages` the file becomes two
+// items: those pages as a drawing, everything else as text (the change notices).
+async function prepareSplit(raw, name) {
+  const nm = (raw && raw.name) || name || "document";
+  const data = String((raw && raw.data) || "");
+  const keep = (raw.split && Array.isArray(raw.split.drawing_pages)) ? raw.split.drawing_pages : [];
+  const out = [];
+  try {
+    const { PDFDocument } = require("pdf-lib");
+    const total = (await PDFDocument.load(Buffer.from(data, "base64"), { ignoreEncryption: true })).getPageCount();
+    const dr = keep.length ? await pagesOnly(data, keep) : null;
+    if (dr) out.push({ name: nm + " (reissued sheets, pp. " + dr.kept.join(", ") + ")", kind: "drawing", b64: dr.b64,
+      media_type: "application/pdf", pages: dr.pages, bytes: b64Bytes(dr.b64), why: "the addendum's reissued drawings only" });
+    const rest = [];
+    for (let p = 1; p <= total; p++) if (!dr || dr.kept.indexOf(p) < 0) rest.push(p);
+    if (rest.length) {
+      const tx = await pagesOnly(data, rest);
+      const t = tx ? await pdfkind.extractText(tx.b64).catch(function () { return null; }) : null;
+      if (t && t.text && t.text.length >= 40) out.push({ name: nm + " (notice text)", kind: "text", text: t.text, chars: t.text.length,
+        pages: rest.length, why: "the addendum's written changes, read as text" });
+    }
+    if (out.length) return out;
+  } catch (e) { /* fall back to reading the file the ordinary way */ }
+  return [await prepareOne(raw, name)];
+}
+
 async function prepareDocs(raws, names) {
   const list = Array.isArray(raws) ? raws : [];
   const nm = Array.isArray(names) ? names : [];
   const out = [];
   for (let i = 0; i < list.length; i++) {
-    const it = await prepareOne(list[i], nm[i]);
-    it.index = i;
-    if (it.kind === "drawing" && !it.pages) it.pages = await countPages(it.b64);
-    out.push(it);
+    const raw = list[i];
+    const items = (raw && typeof raw === "object" && raw.split && raw.data) ? await prepareSplit(raw, nm[i]) : [await prepareOne(raw, nm[i])];
+    for (const it of items) {
+      it.index = i;
+      if (it.kind === "drawing" && !it.pages) it.pages = await countPages(it.b64);
+      out.push(it);
+    }
   }
   return out;
 }
@@ -274,7 +318,7 @@ function summary(items, plan) {
   };
 }
 
-module.exports = {
+module.exports = { pagesOnly,
   prepareDocs, prepareOne, fitText, planBatches, splitPdf, partBlock, partLabel, textBlock, summary,
   splitSections, sectionMatters, b64Bytes,
   MAX_BATCH_B64, MAX_BATCH_PAGES, TEXT_BUDGET_CHARS, MAX_TAKEOFF_SHEETS,
