@@ -1249,7 +1249,7 @@ $("used").addEventListener("click",e=>{
   const tr=e.target.closest("tr.go");if(!tr)return;const gi=+tr.dataset.g,ri=+tr.dataset.r;
   if(ri>-1)selectRow(gi,ri);else openFor(act(),gi)});
 function setTab(tb){S.tab=tb;$("tabConfirm").classList.toggle("on",tb==="confirm");$("tabLines").classList.toggle("on",tb==="lines");$("srow").hidden=tb!=="lines";renderList()}
-$("tabConfirm").onclick=()=>setTab("confirm");$("tabLines").onclick=()=>setTab("lines");
+$("tabConfirm").onclick=()=>setTab("confirm");$("tabLines").onclick=()=>{S.onlyFlags=false;setTab("lines")};   // the tab itself always opens on every line
 $("prog").onclick=()=>{setTab("confirm");const A=act(),n=nextTodo(A.cur);if(n>-1&&n!==A.cur){clearPart();A.open(n)}};
 $("measBtn").onclick=()=>setTool(S.tool==="measure"||S.tool==="cal"?"pan":"measure");
 $("boxBtn").onclick=()=>setTool(S.tool==="box"?"pan":"box");
