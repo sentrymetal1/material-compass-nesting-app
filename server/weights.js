@@ -93,7 +93,9 @@ function toNumber(text) {
 //
 // Angles (L4 x 4 x 1/4) and tubes (4 x 4 x 1/4) state DIMENSIONS in the same
 // position, so they must not come through here. The leading letter decides.
-const SHAPE_STATES_ITS_WEIGHT = /^(W|S|HP|M|C|MC|WT|ST|MT)\s*\d/i;
+// I and CS: Aluminum Association I-beams and channels state theirs too ("I 8 x 6.18" is 6.18 lb/ft of
+// aluminum). Tonawanda 2026-11-29: the Labor tab said "weight unknown" for I8x6.18.
+const SHAPE_STATES_ITS_WEIGHT = /^(W|S|HP|M|C|MC|CS|WT|ST|MT|I)\s*\d/i;
 
 function rolledShapeLbPerFt(description) {
   const s = String(description || '').trim();
