@@ -206,6 +206,16 @@ button:disabled{opacity:.5;cursor:default}
 .ptabs button{flex:1;border:0;background:transparent;min-height:32px;font-size:13.5px;font-weight:600;color:var(--mute);border-radius:7px}
 .ptabs button.on{background:#fff;color:#1d4670;box-shadow:0 1px 3px #0002}
 .cf{padding:12px 14px}
+.rgl{position:absolute;inset:0;pointer-events:none;z-index:3}
+.rgbox{position:absolute;border:2px solid #7c3aed;background:#7c3aed14;pointer-events:auto;cursor:move;box-sizing:border-box}
+.rgbox i{position:absolute;width:11px;height:11px;background:#fff;border:2px solid #7c3aed;border-radius:2px}
+.rgbox i[data-rb=nw]{left:-7px;top:-7px;cursor:nwse-resize}.rgbox i[data-rb=se]{right:-7px;bottom:-7px;cursor:nwse-resize}
+.rgbox i[data-rb=ne]{right:-7px;top:-7px;cursor:nesw-resize}.rgbox i[data-rb=sw]{left:-7px;bottom:-7px;cursor:nesw-resize}
+.rgbox b{position:absolute;right:-11px;top:-26px;width:20px;height:20px;line-height:18px;text-align:center;background:#7c3aed;color:#fff;border-radius:50%;cursor:pointer;font-size:14px}
+.rgpop{position:absolute;z-index:5;width:380px;max-width:calc(100% - 12px);max-height:calc(100% - 12px);overflow:auto;background:#fff;border:1px solid #b9cfe8;border-radius:12px;box-shadow:0 14px 34px -12px #0007}
+.rgpop .rgn{margin:0;border:0;border-radius:0 0 12px 12px}
+.rgtop{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:#eaf2fc;border-bottom:1px solid #d3e2f3;border-radius:12px 12px 0 0;cursor:move;font-weight:700;font-size:13px;position:sticky;top:0;z-index:1}
+.rgtop button{border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:#475569}
 .rgn{margin:10px 0;padding:9px 10px;border:1px solid #b9cfe8;border-radius:10px;background:#f3f8fe;font-size:12.5px}
 .rgh{font-weight:700;font-size:13px;margin-bottom:4px;display:flex;align-items:center;gap:8px}.rgsub{color:var(--mute);font-size:11px;margin-top:4px}
 .rgq input{width:100%;box-sizing:border-box;margin:2px 0 6px;padding:5px 7px;border:1px solid #c9d3dc;border-radius:6px;font-size:12px}
@@ -395,7 +405,21 @@ function buildSheets(){
   order.sort((a,b)=>pos(a)-pos(b)||a.localeCompare(b,undefined,{numeric:true}));
   S.sheets=order.map(n=>{const g=by[n];g.loc=locate(n);g.title=(S.map&&(arr(S.map.sheets).find(x=>key(x.number)===key(n))||{}).title)||"";
     g.lb=g.rows.reduce((a,r)=>a+(rowWeight(r)||0),0);return g});
+  // EVERY DRAWING IN THE SET, not only the ones with lines (Mark 2026-11-29: "only 2 drawings are
+  // showing again?"). A drawing the take-off took nothing off is exactly the one to look at — and to box
+  // with "ask AI about this area". Listed after the drawings with lines, marked, and left out of the
+  // "Material confirmed" count. Addenda are listed whole, with a page picker.
+  const have=new Set(S.sheets.map(g=>key(g.number)));
+  arr(S.files).forEach(f=>{const nm=String(f.name||"").replace(/\.pdf$/i,"");
+    const dn=nm.match(/^([A-Z]{1,3}-?\d{3,}[A-Z]?(?:\.\d+)?)(?=[_\s-]|$)/i);
+    let num="",title="";
+    if(dn){num=dn[1].toUpperCase();title=nm.slice(dn[1].length).replace(/^[_\s-]+/,"").replace(/_+/g," ").replace(/\s+-\s+/g," ").trim()}
+    else if(/addend|bulletin/i.test(nm)){num=nm;title="Addendum: written changes and reissued sheets"}
+    if(!num||have.has(key(num)))return;have.add(key(num));
+    const n=S.npages[f.id]||1,more=n>1?Array.from({length:n},(_,i)=>({file_id:f.id,page:i+1,name:f.name+" · page "+(i+1)})):undefined;
+    S.sheets.push({number:num,title,rows:[],lb:0,noLines:true,loc:{file_id:f.id,page:1,how:"file",more}})});
 }
+const matSheets=()=>S.sheets.filter(g=>g.rows.length);
 
 /* ---- panel ---- */
 function renderCheck(){
@@ -473,14 +497,17 @@ function sheetIssues(g){
 // Was this line's mark found printed on its drawing? null = the drawing hasn't been read.
 function printedOnSheet(g,r){const m=normMark(r.member_mark);if(!m)return null;let read=0,n=0;
   partsOf(g).forEach(p=>{const e=S.marks[keyOf(p)];if(e&&e.words){read++;n+=hitsOn(keyOf(p),m).length}});return read?n>0:null}
-function nextTodo(from){const n=S.sheets.length;for(let k=1;k<=n;k++){const gi=(from+k+n)%n;if(confOf(S.sheets[gi]).state!=="done")return gi}return -1}
-function renderProg(){renderStatus();const b=$("prog");if(!b)return;const n=S.sheets.length;if(!n){b.hidden=true;return}
-  const d=S.sheets.filter(g=>confOf(g).state==="done").length;b.hidden=false;b.classList.toggle("all",d===n);
+function nextTodo(from){const n=S.sheets.length;for(let k=1;k<=n;k++){const gi=(from+k+n)%n;if(S.sheets[gi].rows.length&&confOf(S.sheets[gi]).state!=="done")return gi}return -1}
+function renderProg(){renderStatus();const b=$("prog");if(!b)return;const n=matSheets().length;if(!n){b.hidden=true;return}
+  const d=matSheets().filter(g=>confOf(g).state==="done").length;b.hidden=false;b.classList.toggle("all",d===n);
   b.innerHTML=`<span>Material confirmed</span><span class="pb"><i style="width:${Math.round(d/n*100)}%"></i></span><b>${d} of ${n}</b>`;
   b.title=d===n?"Every drawing's material is confirmed.":"Go to the next drawing not confirmed yet"}
 function renderConfirm(){
   const A=act(),gi=A?A.cur:-1,g=S.sheets[gi];
   if(!g){$("list").innerHTML='<div class="cf" style="color:var(--mute)">Open a drawing to confirm its material.</div>';renderProg();return}
+  if(g.noLines){$("list").innerHTML=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t">${esc(g.title||"")}</span><span class="pill todo">No take-off lines</span></div>
+    <div class="cfhow">The take-off took nothing off this drawing. If something here is ours, draw a box around it with the box tool (B) and press <b>Ask AI about this area</b>, or add a line by hand.</div>
+    ${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     <span class="pill ${c.state}">${c.state==="done"?"✓ Confirmed":c.state==="changed"?"Changed since confirmed":"Not confirmed"}</span></div>`;
@@ -503,7 +530,7 @@ function renderConfirm(){
     const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
     h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
-  h+=regionHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
+  h+=newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Material confirmed${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to confirm ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Confirm when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Confirm again":"Material confirmed"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
@@ -529,7 +556,7 @@ function confirmAndNext(){const A=act(),gi=A.cur,g=S.sheets[gi];if(!g)return;
 
 function renderNav(){
   const cur=act()?act().cur:-1;
-  $("sheet").innerHTML=S.sheets.map((g,i)=>`<option value="${i}">${esc(g.number)}${g.title?" · "+esc(g.title):""}${g.loc?"":" (page not found)"}</option>`).join("");
+  $("sheet").innerHTML=S.sheets.map((g,i)=>`<option value="${i}">${esc(g.number)}${g.noLines?" · no lines":g.title?" · "+esc(g.title):""}${g.loc?"":" (page not found)"}</option>`).join("");
   $("sheet").value=cur<0?0:cur;$("of").textContent=S.sheets.length?`${Math.max(0,cur)+1} of ${S.sheets.length}`:"";
   const missing=S.sheets.filter(g=>!g.loc).length;
   $("mapnote").innerHTML=S.files.length&&(S.stale||missing)?`<span class="mapnote">${S.stale?"Drawings changed since their pages were found.":missing+" drawing"+(missing>1?"s":"")+" not matched to a page."} <button id="build">Find drawing pages</button></span>`:"";
@@ -633,7 +660,7 @@ function markLabel(m){for(const g of S.sheets){const r=g.rows.find(x=>normMark(x
 /* ---- a drawing pane ---- */
 const PANE_HTML=`<div class="phd"></div><div class="stage"><div class="paper"></div>
   <div class="topctl"><div class="follow" hidden></div><div class="parts" hidden></div></div>
-  <svg class="mv"></svg><div class="mbox" hidden></div>
+  <svg class="mv"></svg><div class="mbox" hidden></div><div class="rgl"></div><div class="rgpop" hidden></div>
   <div class="msg" hidden></div><div class="zoomtag" hidden></div></div>`;
 class Pane{
   constructor(idx){
@@ -641,7 +668,7 @@ class Pane{
     $("stages").appendChild(el);
     Object.assign(this,{el,idx,cur:-1,part:0,page:null,view:{s:1,tx:0,ty:0},rs:0,task:null,fitS:0,pageKey:"",boxI:-1,rTimer:null,drag:null});
     const q=c=>el.querySelector(c);
-    Object.assign(this,{stage:q(".stage"),paper:q(".paper"),msgEl:q(".msg"),zoomtag:q(".zoomtag"),partsEl:q(".parts"),followEl:q(".follow"),hd:q(".phd"),mv:q(".mv"),mbox:q(".mbox"),pts:null,hover:null,calSeg:null,calS:0});
+    Object.assign(this,{stage:q(".stage"),paper:q(".paper"),msgEl:q(".msg"),zoomtag:q(".zoomtag"),partsEl:q(".parts"),followEl:q(".follow"),hd:q(".phd"),mv:q(".mv"),mbox:q(".mbox"),rgl:q(".rgl"),rgpop:q(".rgpop"),pts:null,hover:null,calSeg:null,calS:0});
     this.stage.classList.toggle("meas",S.tool!=="pan");
     this.bind();
   }
@@ -659,14 +686,17 @@ class Pane{
     this.pageKey=pk;renderUsed();
     if(!S.marks[pk])startOcr(pk,true);
     this.partsEl.hidden=!ps;
-    if(ps)this.partsEl.innerHTML=ps.map((p,i)=>`<button data-part="${i}" class="${i===this.part?"on":""}" title="${esc(p.name)}">Sheet ${i+1} of ${ps.length}</button>`).join("");
+    if(ps)this.partsEl.innerHTML=ps.length>8
+      ?`<select data-partsel="1">${ps.map((p,i)=>`<option value="${i}"${i===this.part?" selected":""}>Page ${i+1} of ${ps.length}</option>`).join("")}</select>`
+      :ps.map((p,i)=>`<button data-part="${i}" class="${i===this.part?"on":""}" title="${esc(p.name)}">Sheet ${i+1} of ${ps.length}</button>`).join("");
     this.msg('<span class="spin"></span>Opening '+esc(g.number)+"…");
     try{
       const doc=await getDoc(loc.file_id);
       // First time this file is opened: learn its page count, and if the drawing has more sheets
       // than we knew of, re-open with the full Sheet 1…n switcher.
       if(S.npages[loc.file_id]==null){S.npages[loc.file_id]=doc.numPages;
-        if(doc.numPages>1&&g.loc.how==="name"){g.loc=locate(g.number);if(this.cur===gi)return this.open(gi,keepView,this.part)}}
+        if(doc.numPages>1&&g.loc.how==="name"){g.loc=locate(g.number);if(this.cur===gi)return this.open(gi,keepView,this.part)}
+        if(doc.numPages>1&&g.loc.how==="file"){g.loc.more=Array.from({length:doc.numPages},(_,i)=>({file_id:loc.file_id,page:i+1,name:"page "+(i+1)}));if(this.cur===gi)return this.open(gi,keepView,this.part)}}
       const page=await doc.getPage(Math.min(loc.page,doc.numPages));
       if(this.cur!==gi||this.pageKey!==pk)return;
       this.page=page;this.rs=0;this.msg("");this.zoomtag.hidden=false;
@@ -683,8 +713,25 @@ class Pane{
     if(!this.rs||V.s>this.rs*1.25||V.s<this.rs/2){clearTimeout(this.rTimer);this.rTimer=setTimeout(()=>this.rasterize(),this.rs?180:0)}
     const k=this.rs?V.s/this.rs:1;this.paper.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${k})`;
     this.zoomtag.textContent=Math.round(V.s/(this.fitS||V.s)*100)+"%";
-    this.drawMeas();
+    this.drawMeas();this.placeRegion();
   }
+  // THE AREA BOX stays on the drawing: drag a corner to resize, drag inside to move, × to remove.
+  // Its answer floats beside it (Mark 2026-11-29: "you can not resize it or remove it ... can the
+  // information be a pop up ... the left panel seems busy").
+  regionHere(){const R0=S.region;return R0&&R0.pane===this.idx&&R0.gi===this.cur&&R0.pk===this.pageKey&&this.page?R0:null}
+  placeRegion(){const R0=this.regionHere();
+    if(!R0){this.rgl.innerHTML="";this.rgpop.hidden=true;return}
+    const v1=this.page.getViewport({scale:1}),V=this.view,b=R0.box;
+    const L=V.tx+b.x0*v1.width*V.s,T=V.ty+b.y0*v1.height*V.s,W=(b.x1-b.x0)*v1.width*V.s,H=(b.y1-b.y0)*v1.height*V.s;
+    if(!this.rgl.firstChild)this.rgl.innerHTML='<div class="rgbox" data-rb="move"><i data-rb="nw"></i><i data-rb="ne"></i><i data-rb="sw"></i><i data-rb="se"></i><b data-rb="x" title="Remove the box">×</b></div>';
+    const bx=this.rgl.firstChild;Object.assign(bx.style,{left:L+"px",top:T+"px",width:Math.max(8,W)+"px",height:Math.max(8,H)+"px"});
+    const p=this.rgpop;p.hidden=false;
+    if(R0.popXY){p.style.left=R0.popXY[0]+"px";p.style.top=R0.popXY[1]+"px";return}
+    const sw=this.stage.clientWidth,sh=this.stage.clientHeight,pw=Math.min(380,sw-20);
+    let x=L+W+12;if(x+pw>sw-6)x=Math.max(6,L-pw-12);
+    p.style.left=Math.max(6,Math.min(x,sw-pw-6))+"px";p.style.top=Math.max(6,Math.min(T,sh-140))+"px"}
+  renderRegionPop(){const R0=this.regionHere();if(!R0){this.rgpop.hidden=true;return}
+    const g=S.sheets[this.cur];this.rgpop.innerHTML=regionHtml(g);this.placeRegion()}
   async rasterize(){
     const page=this.page;if(!page)return;const V=this.view,dpr=window.devicePixelRatio||1,v1=page.getViewport({scale:1});
     // Cap the canvas: a 36×24 in sheet at full zoom would be hundreds of megapixels.
@@ -769,7 +816,7 @@ class Pane{
     if(this.boxDraw)h+=rect(this.boxDraw.a,this.boxDraw.b,"bx");
     const sr=this===act()&&selRow(),v1=this.page.getViewport({scale:1});
     if(sr&&sr.box&&sr.box.pk===this.pageKey){const x=sr.box;h+=rect([x.x*v1.width,x.y*v1.height],[(x.x+x.w)*v1.width,(x.y+x.h)*v1.height],"bx kept")}
-    if(S.addLine&&S.addLine.box&&S.addLine.box.pk===this.pageKey){const x=S.addLine.box;h+=rect([x.x*v1.width,x.y*v1.height],[(x.x+x.w)*v1.width,(x.y+x.h)*v1.height],"bx kept")}
+    if(S.addLine&&S.addLine.box&&S.addLine.box.pk===this.pageKey&&!this.regionHere()){const x=S.addLine.box;h+=rect([x.x*v1.width,x.y*v1.height],[(x.x+x.w)*v1.width,(x.y+x.h)*v1.height],"bx kept")}
     sv.innerHTML=h}
   renderMbox(){
     const b=this.mbox;if(!b)return;
@@ -837,7 +884,10 @@ class Pane{
     st.addEventListener("wheel",e=>{e.preventDefault();const r=st.getBoundingClientRect();this.zoomAt(e.deltaY>0?1/1.15:1.15,e.clientX-r.left,e.clientY-r.top)},{passive:false});
     st.addEventListener("pointerdown",e=>{
       setActive(this.idx);
-      if(e.target.closest(".mbox"))return;
+      if(e.target.closest(".mbox,.rgpop"))return;
+      const rb=e.target.closest("[data-rb]");
+      if(rb&&S.region){const k=rb.dataset.rb;if(k==="x"){clearRegion();return}
+        this.rgDrag={k,p0:this.toPage(e),b0:Object.assign({},S.region.box)};st.setPointerCapture(e.pointerId);e.stopPropagation();return}
       const bx=S.tool==="pan"&&e.target.closest(".ov i");
       if(bx){this.boxI=+bx.dataset.box;this.drawBoxes();const g=S.sheets[this.cur],ri=g?g.rows.findIndex(r=>normMark(r.member_mark)===S.selMark):-1;
         if(ri>-1){S.selG=this.cur;S.sel=ri;renderList()}renderUsed();return}
@@ -847,10 +897,17 @@ class Pane{
     // With the ruler on, a click places a point and a drag still pans.
     st.addEventListener("pointermove",e=>{const d=this.drag;
       if(this.boxDraw){this.boxDraw.b=this.toPage(e);this.drawMeas();return}
+      if(this.rgDrag&&S.region){const d=this.rgDrag,p=this.toPage(e),v1=this.page.getViewport({scale:1}),dx=(p[0]-d.p0[0])/v1.width,dy=(p[1]-d.p0[1])/v1.height,b=Object.assign({},d.b0);
+        if(d.k==="move"){b.x0+=dx;b.x1+=dx;b.y0+=dy;b.y1+=dy}
+        else{if(d.k.indexOf("w")>-1)b.x0=Math.min(b.x1-0.004,b.x0+dx);if(d.k.indexOf("e")>-1)b.x1=Math.max(b.x0+0.004,b.x1+dx);
+          if(d.k.indexOf("n")>-1)b.y0=Math.min(b.y1-0.004,b.y0+dy);if(d.k.indexOf("s")>-1)b.y1=Math.max(b.y0+0.004,b.y1+dy)}
+        b.x0=Math.max(0,b.x0);b.y0=Math.max(0,b.y0);b.x1=Math.min(1,b.x1);b.y1=Math.min(1,b.y1);S.region.box=b;this.placeRegion();return}
       if(!d){if(S.tool!=="pan"&&this.pts&&!e.target.closest(".mbox")){this.hover=this.lock(this.toPage(e),e.shiftKey);this.drawMeas()}return}
       if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>4)d.moved=true;
       this.view.tx=d.tx+e.clientX-d.x;this.view.ty=d.ty+e.clientY-d.y;this.draw()});
-    const end=e=>{if(this.boxDraw){const bd=this.boxDraw;this.boxDraw=null;this.drawMeas();if(e&&e.type==="pointerup")boxDone(this,bd.a,bd.b);return}
+    const end=e=>{if(this.rgDrag){const moved=JSON.stringify(this.rgDrag.b0)!==JSON.stringify(S.region&&S.region.box);this.rgDrag=null;
+        if(moved&&S.region){S.region.changed=!!S.region.res;regionBoxChanged(this)}return}
+      if(this.boxDraw){const bd=this.boxDraw;this.boxDraw=null;this.drawMeas();if(e&&e.type==="pointerup")boxDone(this,bd.a,bd.b);return}
       const d=this.drag;this.drag=null;st.classList.remove("drag");
       if(d&&!d.moved&&e&&e.type==="pointerup"&&S.tool!=="pan"){this.view.tx=d.tx;this.view.ty=d.ty;this.draw();this.measClick(this.toPage(e),e.shiftKey)}};
     st.addEventListener("pointerup",end);st.addEventListener("pointercancel",end);
@@ -859,6 +916,8 @@ class Pane{
       if(m){e.preventDefault();this.mbox.querySelector('[data-m="'+m+'"]')?.click()}});
     this.mbox.addEventListener("pointerdown",e=>e.stopPropagation());
     this.partsEl.addEventListener("click",e=>{const b=e.target.closest("[data-part]");if(b)this.open(this.cur,false,+b.dataset.part)});
+    this.partsEl.addEventListener("change",e=>{const sl=e.target.closest("[data-partsel]");if(sl)this.open(this.cur,false,+sl.value)});
+    this.partsEl.addEventListener("pointerdown",e=>e.stopPropagation());
     this.followEl.addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;
       if(b.dataset.f==="x"){clearPart();return}this.follow(+b.dataset.f)});
     this.hd.addEventListener("click",e=>{if(e.target.closest("[data-close]"))setSplit(false);else setActive(this.idx)});
@@ -1222,11 +1281,16 @@ function boxDone(pane,a,b){
     box:{pk:pane.pageKey,x:+x0.toFixed(5),y:+y0.toFixed(5),w:+(x1-x0).toFixed(5),h:+(y1-y0).toFixed(5)},boxText:ws?text:null};
   const L=catLists();if(S.addLine.form&&!L[S.addLine.form])S.addLine.form="";
   if(S.addLine.form&&!(L[S.addLine.form]||{})[S.addLine.mat])S.addLine.mat=Object.keys(L[S.addLine.form]||{}).sort()[0]||"";
-  S.region={gi:pane.cur,pane:pane.idx,box:{x0,y0,x1,y1},res:null,busy:false,err:""};
-  S.also=null;setTool("pan");
-  if(S.panelOff){S.panelOff=false;layout()}
-  setTab("confirm");pane.drawMeas();
-  setTimeout(()=>{const e=$(S.addLine&&S.addLine.size?"nlQty":"nlSize");if(e)e.focus()},0)}
+  // The form for typing a line by hand is kept ready but not opened: the box's pop-up offers it.
+  const prefill=S.addLine;S.addLine=null;
+  S.region={gi:pane.cur,pane:pane.idx,pk:pane.pageKey,box:{x0,y0,x1,y1},res:null,busy:false,err:"",prefill};
+  S.also=null;setTool("pan");pane.drawMeas();pane.renderRegionPop();renderList()}
+function clearRegion(){const P0=S.region&&S.panes[S.region.pane];S.region=null;if(P0){P0.placeRegion()}renderList()}
+// The box moved or was resized: the read text and the hand-entry prefill follow it; an earlier answer is marked out of date.
+function regionBoxChanged(pane){const R0=S.region;if(!R0)return;const b=R0.box,ws=wordsIn(pane.pageKey,b.x0,b.y0,b.x1,b.y1);
+  if(R0.prefill){R0.prefill.box={pk:pane.pageKey,x:+b.x0.toFixed(5),y:+b.y0.toFixed(5),w:+(b.x1-b.x0).toFixed(5),h:+(b.y1-b.y0).toFixed(5)};R0.prefill.boxText=ws?ws.map(w=>w[0]).join(" "):null}
+  pane.renderRegionPop()}
+function renderRegion(){const R0=S.region;if(!R0)return;const p=S.panes[R0.pane];if(p)p.renderRegionPop()}
 // After a boxed line is added: every other drawing where its mark (or the size text) is printed with no line.
 function textHits(g,needle){let n=0;partsOf(g).forEach(p=>{const e=S.marks[keyOf(p)];if(!e||!e.words)return;
   const all=e.words.map(w=>_wn(w[0]).replace(/×/g,"x")).join("");let i=all.indexOf(needle);while(i>-1){n++;i=all.indexOf(needle,i+needle.length)}});return n}
@@ -1246,13 +1310,15 @@ function alsoHtml(){const a=S.also;if(!a)return"";
    can't make out are legible — and sent with the job's components and this sheet's lines. The answer
    is shown here: what it is, in scope or not and why, and its material as lines to tick, edit and add. */
 const REG_SCOPE={in_scope:["In scope","ok"],partly:["Partly in scope","part"],not_in_scope:["Not our scope","no"],unclear:["Not sure","part"]};
-function regionHtml(g){const R0=S.region;if(!R0||R0.gi!==act().cur)return"";
-  if(R0.busy)return'<div class="rgn"><span class="spin"></span>Reading the boxed area at full resolution…</div>';
-  if(!R0.res)return`<div class="rgn"><div class="rgh">Your box</div><div class="rgq"><input id="rgNote" placeholder="Optional: what do you want to know? e.g. is the landing grating ours?" value="${esc(R0.note||"")}"></div>
-    <button class="pri" data-rg="ask">Ask AI about this area</button> <button data-rg="close">Close</button>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}
-    <div class="rgsub">About 2–5¢. Or fill in the line below yourself.</div></div>`;
+function regionHtml(g){const R0=S.region;if(!R0||!g)return"";
+  const head=t=>`<div class="rgtop" data-rgdrag="1" title="Drag to move this window"><span>${t}</span><button data-rg="close" title="Remove the box">×</button></div>`;
+  const rd=R0.prefill&&R0.prefill.boxText?`<div class="rgr">Read in the box: <b>${esc(R0.prefill.boxText.slice(0,120))}</b></div>`:"";
+  if(R0.busy)return head("Your box")+'<div class="rgn"><span class="spin"></span>Reading the boxed area at full resolution…</div>';
+  if(!R0.res)return head("Your box")+`<div class="rgn">${rd}<div class="rgq"><input id="rgNote" placeholder="Optional: what do you want to know? e.g. is the landing grating ours?" value="${esc(R0.note||"")}"></div>
+    <button class="pri" data-rg="ask">Ask AI about this area</button> <button data-rg="hand">Add a line by hand</button>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}
+    <div class="rgsub">Ask AI: about 2–5¢. Drag the corners to resize the box, drag inside it to move it.</div></div>`;
   const r=R0.res,sc=REG_SCOPE[r.in_scope]||REG_SCOPE.unclear,comps=projComps().map(c=>c.name);
-  let h=`<div class="rgn"><div class="rgh">What's in your box <span class="rgp ${sc[1]}">${sc[0]}</span></div><div class="rgw">${esc(r.what)}</div>`+
+  let h=head("What's in your box")+`<div class="rgn"><div class="rgh"><span class="rgp ${sc[1]}">${sc[0]}</span>${R0.changed?' <span class="rgk">box changed since — ask again</span>':""}</div><div class="rgw">${esc(r.what)}</div>`+
     (r.scope_reason?`<div class="rgr">${esc(r.scope_reason)}</div>`:"")+(r.component?`<div class="rgr">Component: <b>${esc(r.component)}</b></div>`:"");
   if(r.items.length){h+='<div class="rgt">Material in the box — tick what to add, edit anything first</div>';
     r.items.forEach((x,k)=>{const dup=x.already_line>=0&&g.rows[x.already_line];const out=x.disposition==="by-others";
@@ -1265,7 +1331,7 @@ function regionHtml(g){const R0=S.region;if(!R0||R0.gi!==act().cur)return"";
         (x.note?`<div class="rgn2">${esc(x.note)}</div>`:"")+"</div>"});}
   else h+='<div class="rgr">No material of ours in the box.</div>';
   if(r.questions.length)h+='<div class="rgt">To confirm</div>'+r.questions.map(q=>`<div class="rgr">• ${esc(q)}</div>`).join("");
-  h+=`<div class="rgb">${r.items.length?'<button class="pri" data-rg="add">Add ticked lines</button> ':""}<button data-rg="close">Done</button> <button data-rg="again">Ask again</button></div>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}</div>`;
+  h+=`<div class="rgb">${r.items.length?'<button class="pri" data-rg="add">Add ticked lines</button> ':""}<button data-rg="close">Done</button> <button data-rg="again">Ask again</button> <button data-rg="hand">Add a line by hand</button></div>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}</div>`;
   return h}
 async function regionImage(pane,b){
   const page=pane.page,v1=page.getViewport({scale:1});
@@ -1277,7 +1343,7 @@ async function regionImage(pane,b){
   await page.render({canvasContext:ctx,viewport:vp}).promise;
   return c.toDataURL("image/jpeg",0.88).split(",")[1]}
 async function askRegionNow(g){const R0=S.region;if(!R0)return;const pane=S.panes[R0.pane]||act();
-  R0.note=($("rgNote")&&$("rgNote").value)||R0.note||"";R0.busy=true;R0.err="";renderList();
+  const ni=pane.rgpop.querySelector("#rgNote");R0.note=(ni&&ni.value)||R0.note||"";R0.busy=true;R0.err="";R0.changed=false;renderRegion();
   try{
     const img=await regionImage(pane,R0.box);
     const body={project_id:P.project_id,manufacturer_id:P.manufacturer_id,sheet:g.number,title:g.title||"",image:img,media_type:"image/jpeg",note:R0.note,
@@ -1287,11 +1353,11 @@ async function askRegionNow(g){const R0=S.region;if(!R0)return;const pane=S.pane
     d.items.forEach(x=>{x.__on=x.already_line<0&&x.disposition!=="by-others"&&!!x.size&&x.quantity>0});
     R0.res=d}
   catch(e){R0.err="Could not read the area: "+(e.message||e)}
-  R0.busy=false;renderList()}
+  R0.busy=false;renderRegion()}
 function regionRead(){const r=S.region&&S.region.res;if(!r)return;
-  document.querySelectorAll("#list [data-rf]").forEach(el=>{const x=r.items[+el.dataset.ri];if(!x)return;const f=el.dataset.rf;
+  document.querySelectorAll(".rgpop [data-rf]").forEach(el=>{const x=r.items[+el.dataset.ri];if(!x)return;const f=el.dataset.rf;
     if(f==="quantity")x.quantity=Math.round(Number(el.value)||0);else if(f==="len")x.len=el.value;else x[f]=el.value});
-  document.querySelectorAll("#list [data-ri][type=checkbox]").forEach(el=>{const x=r.items[+el.dataset.ri];if(x)x.__on=el.checked})}
+  document.querySelectorAll(".rgpop [data-ri][type=checkbox]").forEach(el=>{const x=r.items[+el.dataset.ri];if(x)x.__on=el.checked})}
 async function addRegionLines(g){regionRead();const R0=S.region,r=R0.res,pick=r.items.filter(x=>x.__on),bad=[];let n=0;
   for(const x of pick){const L=x.len!=null?parseLen(x.len):Number(x.length_ft)||0;
     const row={form_type:x.form_type||"",material_type:x.material_type||"",size:String(x.size||""),quantity:Math.round(Number(x.quantity)||0),length_ft:L||0,
@@ -1300,12 +1366,20 @@ async function addRegionLines(g){regionRead();const R0=S.region,r=R0.res,pick=r.
       box:{pk:(S.panes[R0.pane]||act()).pageKey,x:+R0.box.x0.toFixed(5),y:+R0.box.y0.toFixed(5),w:+(R0.box.x1-R0.box.x0).toFixed(5),h:+(R0.box.y1-R0.box.y0).toFixed(5)}};
     const res=await doEdit("new",{sheet:g.number,row},null);if(res.ok){n++;x.__on=false;x.already_line=999999}else bad.push((x.description||x.size)+": "+res.why)}
   R0.err=bad.length?"Not added — "+bad.join("; "):"";S.lastMsg={id:"nlDone",html:"✓ "+n+" line"+(n===1?"":"s")+" added from the area check",cls:"edmsg ok",until:Date.now()+6000};
-  if(!bad.length){S.region=null;S.addLine=null}renderList()}
-$("list").addEventListener("click",e=>{const b=e.target.closest("[data-rg]");if(!b)return;const g=S.sheets[act().cur];if(!g)return;
-  const k=b.dataset.rg;if(k==="ask"||k==="again"){if(k==="again"&&S.region)S.region.res=null;if(k==="ask")askRegionNow(g);else renderList()}
-  else if(k==="add")addRegionLines(g);else if(k==="close"){S.region=null;renderList()}});
-$("list").addEventListener("change",e=>{if(e.target.closest(".rgn"))regionRead()});
-$("list").addEventListener("input",e=>{if(e.target.closest(".rgn"))regionRead()});
+  if(!bad.length)clearRegion();else renderRegion();renderList()}
+document.addEventListener("click",e=>{const b=e.target.closest(".rgpop [data-rg]");if(!b||!S.region)return;const g=S.sheets[S.region.gi];if(!g)return;
+  const k=b.dataset.rg;if(k==="ask")askRegionNow(g);else if(k==="again"){S.region.res=null;renderRegion()}
+  else if(k==="add")addRegionLines(g);else if(k==="close")clearRegion();
+  else if(k==="hand"){S.addLine=S.region.prefill||null;if(!S.addLine){const P1=S.panes[S.region.pane];if(P1)P1.cur===act().cur&&nlOpen(g)}
+    if(S.panelOff){S.panelOff=false;layout()}setTab("confirm");renderList();setTimeout(()=>{const el=$(S.addLine&&S.addLine.size?"nlQty":"nlSize");if(el)el.focus()},0)}});
+document.addEventListener("change",e=>{if(e.target.closest(".rgpop"))regionRead()});
+document.addEventListener("input",e=>{if(e.target.closest(".rgpop"))regionRead()});
+// Drag the pop-up by its title bar.
+document.addEventListener("pointerdown",e=>{const h=e.target.closest(".rgpop [data-rgdrag]");if(!h||e.target.closest("button")||!S.region)return;
+  const pop=h.closest(".rgpop"),x0=e.clientX,y0=e.clientY,l0=pop.offsetLeft,t0=pop.offsetTop;e.preventDefault();
+  const mv=ev=>{S.region.popXY=[l0+ev.clientX-x0,t0+ev.clientY-y0];pop.style.left=S.region.popXY[0]+"px";pop.style.top=S.region.popXY[1]+"px"};
+  const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up)};
+  document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up)});
 
 function nlRead(){const v=id=>{const e=$(id);return e?e.value:undefined};const d=S.addLine;if(!d)return;
   ["form:nlForm","mat:nlMat","size:nlSize","qty:nlQty","len:nlLen","wid:nlWid","mark:nlMark"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!==undefined)d[k]=x})}
@@ -1472,12 +1546,12 @@ function wtState(){const live=arr(S.R&&S.R.rows).filter(r=>r&&!r.deleted&&Number
   const ew=Number(S.R&&S.R.expected_weight_lb)>0?Number(S.R.expected_weight_lb):null,pw=S.head&&Number(S.head.total_weight)>0?Number(S.head.total_weight):null,ref=ew||pw;
   if(!ref)return null;const p=(lb-ref)/ref*100;return{p,ok:Math.abs(p)<=3}}
 function takeoffState(){
-  const R=S.R,n=S.sheets.length,d=S.sheets.filter(g=>confOf(g).state==="done").length;
+  const R=S.R,n=matSheets().length,d=matSheets().filter(g=>confOf(g).state==="done").length;
   const live=arr(R&&R.rows).filter(r=>r&&!r.deleted&&Number(r.quantity)>0);
   const flagged=live.filter(r=>flagsOf(r).length).length,wt=wtState();
   const labor=!!(R&&R.labor&&arr(R.labor.components).length);
   const left=[n&&d<n,!!flagged,!wt||!wt.ok,!labor].filter(Boolean).length;
-  const sorted=S.sheets.filter(sheetSorted).length;
+  const sorted=matSheets().filter(sheetSorted).length;
   const fits=arr(R&&R.fittings).filter(f=>f&&!f.deleted&&Number(f.quantity)>0).length,fl=(R&&R.cost_summary&&R.cost_summary.lines&&R.cost_summary.lines.fittings)||{};
   const fitPriced=fl.status==="include"&&Number(fl.total)>0;
   return{hard:TakeoffStore.hardSheets(R),ran:!!live.length,n,d,sorted,lines:live.length,flagged,wt,labor,left:left+(fits&&!fitPriced?1:0),fits,fitPriced}}
