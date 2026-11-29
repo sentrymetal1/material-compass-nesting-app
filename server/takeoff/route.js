@@ -740,6 +740,26 @@ function addendaApplyHandler(req, res) {
   }
 }
 
+// POST /api/takeoff/grade-quote — grade a finished take-off against the quote the shop sent.
+// Body: { project_id, takeoff: compact text, quote: { name, data (base64 PDF) } | { name, text } }.
+// Changes nothing; the page shows the grade and offers lessons the shop confirms.
+async function gradeQuoteHandler(req, res) {
+  try {
+    const body = req.body || {};
+    const q = body.quote || {};
+    if (!body.takeoff) return res.status(400).json({ ok: false, error: "takeoff summary required" });
+    if (!q.data && !q.text) return res.status(400).json({ ok: false, error: "Choose your quote file (PDF) first." });
+    const out = await require("./engine").gradeAgainstQuote({ takeoff: String(body.takeoff),
+      quote: { name: q.name || "quote", b64: q.data || null, text: q.text || null }, modelKey: body.model || "sonnet" });
+    ledger.record("grade", out.cost_usd, Object.assign(costMetaOf(body), { detail: "graded against " + (q.name || "quote") }));
+    return res.json({ ok: true, lines: out.lines, extras: out.extras, lessons: out.lessons, overall: out.overall, score: out.score,
+                      cost_usd: out.cost_usd, quote_name: q.name || "quote", at: new Date().toISOString() });
+  } catch (err) {
+    console.error("takeoff grade-quote error", err);
+    return res.status(500).json({ ok: false, error: outward(err) });
+  }
+}
+
 // POST /api/takeoff/label-pieces — name each piece's job and count pipe-to-pipe joints per drawing,
 // for typical-weld rules. Body: { project_id, pieces:[{source_sheet, member_mark, form_type, size,
 // length_in, quantity}] }. Reads the project's stored PDFs; never edits a row. Not metered (like ask).
@@ -874,4 +894,4 @@ function pricingHandler(req, res) {
   }
 }
 
-module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, repairHandler, mergeSynopsis, runBatches };
+module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, repairHandler, mergeSynopsis, runBatches };

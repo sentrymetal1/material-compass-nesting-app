@@ -1692,6 +1692,91 @@ async function proposeAddendaChanges(opts) {
 }
 
 // -----------------------------------------------------------------------------
+//  gradeAgainstQuote — HOW DID THE TAKE-OFF DO AGAINST THE QUOTE THE SHOP ACTUALLY SENT?
+//  Run AFTER a blind take-off, never before: the quote is the answer key, so feeding it in first
+//  would make the take-off look right without it being right (Mark, 2026-11-29). Each quote line is
+//  matched to the take-off's components; differences in scope, make-vs-buy, finish, material and
+//  compliance are listed; and each difference is offered as a GENERAL lesson the shop confirms,
+//  stored like a Teach-page lesson (Takeoff_Correction, Source = history). Nothing in the take-off
+//  is changed. opts: { takeoff: compact text, quote: {name, b64|text} }.
+// -----------------------------------------------------------------------------
+const GRADE_TOOL = {
+  name: "submit_grade",
+  description: "Grade the AI take-off against the fabricator's own quote for the same job.",
+  input_schema: {
+    type: "object",
+    properties: {
+      lines: { type: "array", description: "ONE entry per priced or scoped line of the QUOTE, in the quote's order (include 'Not included' lines and detailing).",
+        items: { type: "object", properties: {
+          quote_line: { type: "string", description: "The quote line, short (e.g. '2 Stairways with landings, mill aluminum w/ 1-3/4\" grating')." },
+          price:      { type: "string", description: "The quote's price for it as printed, or '' / 'Not included'." },
+          status:     { type: "string", enum: ["matched", "partial", "missed", "excluded_both", "excluded_quote_only"],
+                        description: "matched = the take-off has this scope; partial = has it but differs materially; missed = quote has it, take-off does not; excluded_both = both leave it out; excluded_quote_only = quote excludes it but the take-off priced it." },
+          takeoff_components: { type: "array", items: { type: "string" }, description: "The take-off component name(s) that cover this line." },
+          differences: { type: "array", items: { type: "object", properties: {
+            kind: { type: "string", enum: ["scope", "grouping", "make_vs_buy", "finish", "material", "compliance", "quantity", "other"] },
+            quote_says: { type: "string" }, takeoff_says: { type: "string" },
+          }, required: ["kind", "quote_says", "takeoff_says"] } },
+        }, required: ["quote_line", "status"] } },
+      extras: { type: "array", description: "Take-off components or significant scope the quote does NOT price at all (and does not mention as excluded).",
+        items: { type: "object", properties: { what: { type: "string" }, takeoff_component: { type: "string" }, note: { type: "string" } }, required: ["what"] } },
+      lessons: { type: "array", description: "GENERAL rules this shop's quote teaches, for FUTURE jobs of this kind. Each must read as a standing rule, not a fact about this job (no job names, no prices, no quantities). E.g. 'Grating under a stair spec belongs in the stair component, not its own component.' Only lessons a difference above supports.",
+        items: { type: "object", properties: {
+          rule: { type: "string", description: "One imperative sentence, max 220 characters." },
+          kind: { type: "string", enum: ["component_grouping", "spec_to_component", "make_vs_buy", "finish", "compliance", "exclusion", "other"] },
+          evidence: { type: "string", description: "What in this quote vs the take-off shows it, one short sentence." },
+        }, required: ["rule", "kind", "evidence"] } },
+      overall: { type: "string", description: "Two or three sentences: how close the take-off came to the shop's quote and the biggest misses." },
+    },
+    required: ["lines", "overall"],
+  },
+};
+const GRADE_SYSTEM =
+  "You are a senior structural steel / miscellaneous metals estimator grading an AI material take-off against the quote " +
+  "the fabricator actually sent for the same job. The QUOTE is the answer key: how this shop splits the job into priced " +
+  "items, what it buys out instead of fabricating, finishes, material, compliance (BABA/AIS), and what it excludes. " +
+  "Match every quote line to the take-off's components by meaning, not wording. Be strict and specific: a quote line " +
+  "the take-off covers under a different grouping is 'matched' with a 'grouping' difference; a buyout the take-off " +
+  "fabricates is a 'make_vs_buy' difference; an item the quote excludes that the take-off prices is 'excluded_quote_only'. " +
+  "Never invent take-off content: only what the take-off summary shows. Lessons must be general standing rules for future " +
+  "jobs of the same kind, each backed by a difference you listed. Return via submit_grade.";
+
+async function gradeAgainstQuote(opts) {
+  opts = opts || {};
+  const q = opts.quote || {};
+  if (!opts.takeoff) throw new Error("gradeAgainstQuote: takeoff summary required");
+  if (!q.b64 && !q.text) throw new Error("gradeAgainstQuote: the quote file is required");
+  const model = MODELS[opts.modelKey] || MODELS.sonnet;
+  const anthropic = opts.client || new Anthropic();
+  const content = [];
+  if (q.b64) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: q.b64 } });
+  content.push({ type: "text", text:
+    (q.text ? "THE SHOP'S QUOTE (" + (q.name || "quote") + "):\n" + String(q.text).slice(0, 60000) + "\n\n"
+            : "The document above is the shop's quote (" + (q.name || "quote") + ").\n\n") +
+    "THE AI TAKE-OFF FOR THE SAME JOB (summary by component):\n" + String(opts.takeoff).slice(0, 120000) +
+    "\n\nGrade the take-off against the quote via submit_grade." });
+  const resp = await anthropic.messages.stream({
+    model: model.id, max_tokens: 8000, system: GRADE_SYSTEM,
+    tools: [GRADE_TOOL], tool_choice: { type: "tool", name: "submit_grade" },
+    messages: [{ role: "user", content: content }],
+  }).finalMessage();
+  const tu = resp.content.find(function (b) { return b.type === "tool_use"; });
+  if (!tu) throw new Error("The AI returned no grade.");
+  const r = tu.input || {};
+  const lines = Array.isArray(unwrap(r.lines, [])) ? unwrap(r.lines, []) : [];
+  const score = { matched: 0, partial: 0, missed: 0, excluded_both: 0, excluded_quote_only: 0 };
+  lines.forEach(function (l) { if (l && score[l.status] != null) score[l.status]++; });
+  return {
+    lines: lines,
+    extras: Array.isArray(unwrap(r.extras, [])) ? unwrap(r.extras, []) : [],
+    lessons: (Array.isArray(unwrap(r.lessons, [])) ? unwrap(r.lessons, []) : []).filter(function (x) { return x && x.rule; })
+      .map(function (x) { return { rule: String(x.rule).slice(0, 240), kind: x.kind || "other", evidence: String(x.evidence || "") }; }),
+    overall: String(r.overall || ""), score: score,
+    cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id,
+  };
+}
+
+// -----------------------------------------------------------------------------
 //  askDocuments — QUESTIONS AT INTAKE. The review page has a conversation about the
 //  finished package; this is the same thing one step earlier, about the DOCUMENTS
 //  themselves, before a take-off is spent: "what's in file 2?", "does the BOM cover
@@ -1849,4 +1934,4 @@ async function labelPieces(opts) {
   return out;
 }
 
-module.exports = { labelPieces, compareAddenda, proposeAddendaChanges, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };
+module.exports = { labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };

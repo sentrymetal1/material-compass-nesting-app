@@ -6,7 +6,7 @@ const zohoMeter = require('./zohoMeter');        // counts every Zoho call by ro
 const path = require('path');
 const zlib = require('zlib');
 const FormData = require('form-data');
-const { takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, repairHandler, labelPiecesHandler } = require('./takeoff/route');
+const { takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, repairHandler, labelPiecesHandler } = require('./takeoff/route');
 const takeoffSnap = require('./takeoff/snap');   // size matching shared with the post-run snapper
 const filestore = require('./filestore');        // the project's own copy of the drawings
 const projectOutside = require('./takeoff/projectOutside');   // take-off outside costs → project page
@@ -1688,6 +1688,7 @@ app.post('/api/takeoff/inspect', (req, res) => inspectHandler(req, res)); // int
 app.post('/api/takeoff/addenda', (req, res) => addendaHandler(req, res)); // review: what each addendum changed
 app.post('/api/takeoff/addenda-propose', (req, res) => addendaProposeHandler(req, res)); // review: those changes as edits to tick
 app.post('/api/takeoff/addenda-apply', (req, res) => addendaApplyHandler(req, res));     // review: apply the ticked edits (no AI)
+app.post('/api/takeoff/grade-quote', (req, res) => gradeQuoteHandler(req, res));         // review: grade the take-off against the shop's own quote
 app.post('/api/takeoff/label-pieces', (req, res) => labelPiecesHandler(req, res)); // review: piece roles + pipe joints for typical welds
 app.post('/api/takeoff/repair', (req, res) => repairHandler(req, res));   // review: metric + duplicate checks on an older take-off
 require('./takeoff/sheetMap').registerSheetMap(app, { ledger: require('./costLedger') }); // drawing workspace: number → file + page

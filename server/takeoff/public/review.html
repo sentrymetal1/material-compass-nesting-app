@@ -215,6 +215,12 @@
   /* Subcontractors: the outside-costs card first, the work under it (Mark 11-24) */
   html.pm-subs #wrap{display:flex;flex-direction:column;}
   html.pm-subs #wrap > .tabpane[data-tab="summary"]{order:-1;}
+  html.pm-subs .gradecard{display:none;}
+  .grtbl{width:100%;border-collapse:collapse;font-size:12.5px;} .grtbl td,.grtbl th{padding:6px 8px;border-bottom:1px solid #eceff3;vertical-align:top;text-align:left;}
+  .grtbl th{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;}
+  .grst{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:700;white-space:nowrap;}
+  .grst.ok{background:#e8f5e9;color:#2e7d32;} .grst.part{background:#fff4e0;color:#9a5b00;} .grst.miss{background:#fdeeee;color:#b91c1c;} .grst.ex{background:#eef1f5;color:#556;}
+  .grles{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed #eef1f4;font-size:13px;}
   table.wk{table-layout:fixed;width:100%;}
   table.wk th{font-size:11px;padding:6px 6px 4px;}
   tr.wk-h td{padding:8px 6px 1px;font-size:12.5px;border-bottom:0;}
@@ -438,7 +444,9 @@
                 superseded:R.superseded||[], addendum_notices:R.addendum_notices||[], addenda:R.addenda||null, out_of_scope:R.out_of_scope||[], check:R.check||null, checked_v1:!!R.checked_v1,
                 fittings_written:R.fittings_written||[], welds:R.welds||[], features:R.features||[], labor_extras:R.labor_extras||null,
                 weld_rules:R.weld_rules||[], drawing_counts:R.drawing_counts||{}, labels_at:R.labels_at||null, labor_methods:R.labor_methods||null, cost_summary:R.cost_summary||null,
-                material_confirm:R.material_confirm||null, scales:R.scales||null, work:R.work||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
+                material_confirm:R.material_confirm||null, scales:R.scales||null, work:R.work||null,
+                addenda_status:R.addenda_status||null, addenda_found_at:R.addenda_found_at||null, addenda_applied:R.addenda_applied||[],
+                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
     const body=JSON.stringify({project_id:params.project_id, package:pkg});
     const sig=pkgSig(body);
     let last=null; try{ last=localStorage.getItem(savedSigKey()); }catch(e){}
@@ -2670,6 +2678,107 @@
     }catch(e){ mcAlert("Couldn't apply the edits: "+e.message,{title:"Addenda"}); }
   }
 
+  // ---- COMPARE WITH MY QUOTE: grade the finished take-off against the quote the shop sent ------
+  // After a blind run only: the quote is the answer key. Lessons the estimator ticks are saved like
+  // Teach-page lessons (Takeoff_Correction, Source = history), tagged with the project type, so the
+  // NEXT job of this kind starts with them. Nothing in this take-off changes.
+  let GRADE_BUSY=false;
+  function gradeTakeoffText(R){
+    const by={};
+    arr(R.rows).filter(function(r){ return !r.deleted; }).forEach(function(r){
+      const c=String(r.component||"(no component)").trim(); (by[c]=by[c]||[]).push(r); });
+    arr(R.fittings).forEach(function(f){ const c=String(f.component||"(no component)").trim(); (by[c]=by[c]||[]).push({__fit:f}); });
+    const s=R.synopsis||{}, lines=[];
+    Object.keys(by).forEach(function(c){
+      const L=by[c], sheets={}, disp={}, mats={}; let galv=0;
+      L.forEach(function(r){ if(r.__fit) return; if(r.source_sheet) sheets[r.source_sheet]=1; disp[r.disposition||"fabricate"]=1; if(r.material_type) mats[r.material_type]=1; if(r.galvanized) galv++; });
+      lines.push("COMPONENT: "+c+" | sheets: "+Object.keys(sheets).join(", ")+" | material: "+Object.keys(mats).join(", ")+
+        " | disposition: "+Object.keys(disp).join(", ")+(galv?" | galvanized rows: "+galv:""));
+      L.slice(0,40).forEach(function(r){
+        if(r.__fit){ const f=r.__fit; lines.push("  fitting: "+[f.fitting_type,f.size,f.schedule_or_class,f.end_type].filter(Boolean).join(" ")+" x"+(f.quantity||"")); return; }
+        lines.push("  "+[r.form_type,r.size,r.specification].filter(Boolean).join(" ")+(Number(r.length_ft)>0?" "+r.length_ft+" ft":"")+" x"+(r.quantity||0)+(r.disposition&&r.disposition!=="fabricate"?" ["+r.disposition+"]":"")+(r.note?" ("+String(r.note).slice(0,80)+")":""));
+      });
+      if(L.length>40) lines.push("  … "+(L.length-40)+" more rows");
+    });
+    const sow=s.scope_of_work||{};
+    return lines.join("\n")+
+      (Object.keys(sow).length?"\n\nSCOPE OF WORK (AI): "+JSON.stringify(sow).slice(0,6000):"")+
+      (arr(s.gaps).length?"\n\nGAPS the take-off flagged: "+arr(s.gaps).map(function(g){ return g.item; }).join("; "):"")+
+      (arr(s.compliance).length?"\n\nCOMPLIANCE (AI): "+JSON.stringify(s.compliance).slice(0,3000):"")+
+      (arr(R.out_of_scope).length?"\n\nSHEETS LEFT OUT AS NOT OUR SCOPE: "+arr(R.out_of_scope).map(function(x){ return x.number+(x.title?" "+x.title:""); }).join("; "):"")+
+      "\n\nQUOTE CLARIFICATIONS THE TAKE-OFF WROTE:\n"+quoteNotesText(R);
+  }
+  function gradeCardHtml(R){
+    if(R.__demo) return "";
+    const G=R.quote_grade||null;
+    const head='<div class="card gradecard"><h2>🎯 Compare with my quote <span class="lt">— grade this take-off against the quote you actually sent</span></h2><div class="body" style="font-size:13px">';
+    const pick='<div style="margin:0 0 10px"><input type="file" id="gradeFile" accept="application/pdf,.pdf" style="display:none" onchange="runGrade(this.files[0])">'+
+      '<button class="applybtn" '+(GRADE_BUSY?'disabled ':'')+'onclick="document.getElementById(&#39;gradeFile&#39;).click()">'+
+      (GRADE_BUSY?'<span class="spin"></span> Grading…':(G?'↻ Grade against another quote':'📄 Choose my quote (PDF)'))+'</button> '+
+      '<span class="src">Use it after the take-off, never before: your quote is the answer key. It changes nothing in this take-off · about $0.10</span></div>';
+    if(!G) return head+pick+'</div></div>';
+    const sc=G.score||{}, tot=arr(G.lines).filter(function(l){ return l.status!=="excluded_both"; }).length;
+    const st=function(s){ return s==="matched"?'<span class="grst ok">matched</span>':s==="partial"?'<span class="grst part">partly</span>':s==="missed"?'<span class="grst miss">missed</span>':
+      s==="excluded_quote_only"?'<span class="grst miss">priced, you exclude</span>':'<span class="grst ex">both exclude</span>'; };
+    const saved=G.saved||{};
+    return head+pick+
+      '<div class="aovr"><b>'+(sc.matched||0)+' of '+tot+' quote lines matched</b>'+(sc.partial?' · '+sc.partial+' partly':'')+(sc.missed?' · <b style="color:var(--red)">'+sc.missed+' missed</b>':'')+
+        (sc.excluded_quote_only?' · '+sc.excluded_quote_only+' priced that you exclude':'')+' <span class="src">· against '+esc(G.quote_name||"quote")+'</span><br>'+esc(G.overall||"")+'</div>'+
+      '<table class="grtbl"><thead><tr><th>Your quote</th><th></th><th>Take-off</th><th>Differences</th></tr></thead><tbody>'+
+      arr(G.lines).map(function(l){
+        return '<tr><td><b>'+esc(l.quote_line||"")+'</b>'+(l.price?'<div class="src">'+esc(l.price)+'</div>':'')+'</td><td>'+st(l.status)+'</td>'+
+          '<td>'+esc(arr(l.takeoff_components).join(", ")||"—")+'</td>'+
+          '<td>'+(arr(l.differences).map(function(d){ return '<div><b>'+esc(String(d.kind||"").replace(/_/g," "))+':</b> you: '+esc(d.quote_says||"")+' · AI: '+esc(d.takeoff_says||"")+'</div>'; }).join("")||'<span class="src">—</span>')+'</td></tr>';
+      }).join("")+'</tbody></table>'+
+      (arr(G.extras).length?'<div style="margin-top:10px"><b>In the take-off, not on your quote:</b><ul class="adch">'+arr(G.extras).map(function(x){ return '<li>'+esc(x.what)+(x.takeoff_component?' <span class="src">('+esc(x.takeoff_component)+')</span>':'')+(x.note?' — '+esc(x.note):'')+'</li>'; }).join("")+'</ul></div>':'')+
+      (arr(G.lessons).length?'<div style="margin-top:14px"><div class="qnh">Lessons for the next job like this <span class="src">· tick the ones that are true for your shop; they are used on future take-offs of type <b>'+esc(gradeProjectType(R)||"(any)")+'</b></span></div>'+
+        arr(G.lessons).map(function(x,i){
+          const done=!!saved[i];
+          return '<label class="grles"><input type="checkbox" '+(done?'checked disabled ':(x.__off?'':'checked '))+'onchange="toggleGradeLesson('+i+',this.checked)" style="margin-top:3px">'+
+            '<div>'+esc(x.rule)+(done?' <span class="grst ok">saved</span>':'')+'<div class="src">'+esc(String(x.kind||"").replace(/_/g," "))+' · '+esc(x.evidence||"")+'</div></div></label>';
+        }).join("")+
+        (arr(G.lessons).some(function(_,i){ return !saved[i]; })?'<div style="margin-top:8px"><button class="applybtn" onclick="saveGradeLessons()">✓ Save ticked lessons</button></div>':'')+
+      '</div>':'')+
+    '</div></div>';
+  }
+  function gradeProjectType(R){ const s=R.synopsis||{}; return String((s.project&&s.project.type)||"").trim(); }
+  function toggleGradeLesson(i,on){ const R=loadResult(); const x=arr((R.quote_grade||{}).lessons)[i]; if(!x) return; x.__off=!on; saveResult(R); }
+  async function runGrade(file){
+    if(!file || GRADE_BUSY) return;
+    if(!/\.pdf$/i.test(file.name||"") && file.type!=="application/pdf"){ mcAlert("Choose the quote as a PDF.",{title:"Compare with my quote"}); return; }
+    if(file.size>20*1024*1024){ mcAlert("That file is over 20 MB. Choose the quote letter itself.",{title:"Compare with my quote"}); return; }
+    const R=loadResult();
+    const b64=await new Promise(function(ok,no){ const fr=new FileReader(); fr.onload=function(){ ok(String(fr.result).split(",")[1]||""); }; fr.onerror=no; fr.readAsDataURL(file); });
+    GRADE_BUSY=true; render();
+    try{
+      const r=await fetch(RAILWAY_URL+"/api/takeoff/grade-quote",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({project_id:params.project_id,manufacturer_id:params.manufacturer_id,takeoff:gradeTakeoffText(R),quote:{name:file.name,data:b64}})});
+      const d=await r.json();
+      if(!d.ok) throw new Error(d.error||("HTTP "+r.status));
+      const R2=loadResult();
+      R2.quote_grade={lines:d.lines,extras:d.extras,lessons:d.lessons,overall:d.overall,score:d.score,quote_name:d.quote_name,at:d.at,cost_usd:d.cost_usd,saved:{}};
+      saveResult(R2);
+    }catch(e){ mcAlert("Couldn't grade the take-off: "+e.message,{title:"Compare with my quote"}); }
+    GRADE_BUSY=false; render();
+  }
+  async function saveGradeLessons(){
+    const R=loadResult(), G=R.quote_grade; if(!G) return;
+    if(!params.manufacturer_id){ mcAlert("Open this page from the project so the lessons are saved to your shop.",{title:"Compare with my quote"}); return; }
+    const pick=arr(G.lessons).map(function(x,i){ return {x:x,i:i}; }).filter(function(o){ return !o.x.__off && !(G.saved||{})[o.i]; });
+    if(!pick.length) return;
+    try{
+      const r=await fetch(RAILWAY_URL+"/api/takeoff/learn",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({manufacturer_id:params.manufacturer_id,project_type:gradeProjectType(R),
+          corrections:pick.map(function(o){ return {context:o.x.rule,ai_value:("Graded against "+(G.quote_name||"quote")+": "+(o.x.evidence||"")).slice(0,250),human_value:"confirmed",source:"history"}; })})});
+      const d=await r.json();
+      if(!d.ok) throw new Error(d.error||("HTTP "+r.status));
+      const R2=loadResult(); R2.quote_grade.saved=R2.quote_grade.saved||{};
+      if(d.stored===pick.length) pick.forEach(function(o){ R2.quote_grade.saved[o.i]=1; });
+      saveResult(R2); render();
+      setBusy("✓ "+d.stored+" lesson"+(d.stored===1?"":"s")+" saved for future take-offs"+(d.stored<pick.length?" ("+(pick.length-d.stored)+" not saved; try again)":""),d.stored===pick.length?"ok":"err"); clearBusy(8000);
+    }catch(e){ mcAlert("Couldn't save the lessons: "+e.message,{title:"Compare with my quote"}); }
+  }
+
   function fittingsCardHtml(list){
     const f = arr(list);
     if(!f.length) return "";
@@ -4003,7 +4112,7 @@
       '</div>'+
 
       // every cost on the job: material, labor $, and the outside costs it is easy to forget
-      '<div class="tabpane" data-tab="summary">'+summaryCardHtml(R)+'</div>'+
+      '<div class="tabpane" data-tab="summary">'+summaryCardHtml(R)+gradeCardHtml(R)+'</div>'+
 
       // tell-the-AI — conversational thread (3c)
       '<div class="tabpane" data-tab="ai">'+
