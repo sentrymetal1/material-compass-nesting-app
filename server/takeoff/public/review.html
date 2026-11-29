@@ -4516,7 +4516,7 @@
       const w=ix.exact[_wn(r.form_type)+"|"+_wn(r.material_type)+"|"+_wn(r.size)] || ix.anyMat[_wn(r.form_type)+"|"+_wn(r.size)];
       if(w>0) return {per:w, area:area, how:"catalog"};
     }
-    const sh=String(r.size||"").match(/^\s*(W|S|HP|M|C|MC|WT|ST|MT)\s*\d+(?:\.\d+)?\s*[xX×]\s*(\d+(?:\.\d+)?)/);
+    const sh=String(r.size||"").match(/^\s*(W|S|HP|M|C|MC|CS|WT|ST|MT|I)\s*\d+(?:\.\d+)?\s*[xX×]\s*(\d+(?:\.\d+)?)/);
     if(sh && !area) return {per:Number(sh[2]), area:false, how:"from the shape name"};
     if(area){ const t=thicknessIn(r.size); if(t>0) return {per:t*144*densityOf(r.material_type), area:true, how:"thickness × density"}; }
     return null;

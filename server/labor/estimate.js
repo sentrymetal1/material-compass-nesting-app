@@ -441,7 +441,7 @@ const has = (P, k) => P.capabilities.indexOf(k) > -1;
 const mineOp = (P, op) => Object.values(P.ops[op] || {}).some((v) => v && v.source === 'yours');
 // 'Beam - W W12 x 26' -> 12; 'Channel C10 x 15.3' -> 10.
 function depthOf(member) {
-  const m = String(member || '').match(/\b(W|S|HP|M|C|MC|WT|ST|MT)\s*(\d+(?:\.\d+)?)\s*[xX×]/);
+  const m = String(member || '').match(/\b(W|S|HP|M|C|MC|CS|WT|ST|MT|I)\s*(\d+(?:\.\d+)?)\s*[xX×]/);
   return m ? Number(m[2]) : null;
 }
 // OD of a pipe, tube or bar, in inches, for bending.
