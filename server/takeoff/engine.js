@@ -592,6 +592,13 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "NEVER DOUBLE-COUNT: a member that is both listed and drawn is ONE row, never two. If the package has " +
     "no list of any kind, set reconciliation.performed=false and use cross_check 'no_list' — do not " +
     "pretend a check happened.\n\n" +
+    "ADDENDA IN THE PACKAGE: a file named Addendum/Bulletin/ASI/Revision, or pages marked with a later revision, " +
+    "can REISSUE a sheet that is also in the package in its original issue (same sheet number). Take off that sheet " +
+    "from the LATEST issue only (highest addendum number, latest revision date or delta) and never from both. Say " +
+    "so in that sheet's drawing_scope notes ('S-201 taken from Addendum 2; original superseded'). An addendum's " +
+    "written items ('delete stair 2', 'rail changed to galvanized', 'add 3 bollards') change the take-off the same " +
+    "way: apply each one that touches steel and cite it in the row's note; one you cannot apply goes in gaps. " +
+    "(Tonawanda WTP 2026-11-29: four addendum bundles named only 'Addendum No. N' arrived with the original set.)\n" +
     "TWO PARTS LISTS? COMPARE THEM TO EACH OTHER. When a package carries more than one bill of material, " +
     "do NOT assume one supersedes the other and quietly take off from the bigger one. Work them against " +
     "each other line by line and fill in synopsis.reconciliation.lists_compared: what is on both, what is " +
