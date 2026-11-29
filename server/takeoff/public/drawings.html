@@ -206,6 +206,11 @@ button:disabled{opacity:.5;cursor:default}
 .ptabs button{flex:1;border:0;background:transparent;min-height:32px;font-size:13.5px;font-weight:600;color:var(--mute);border-radius:7px}
 .ptabs button.on{background:#fff;color:#1d4670;box-shadow:0 1px 3px #0002}
 .cf{padding:12px 14px}
+.ncw{margin:12px 0 4px;padding:8px 9px;border:1px dashed #e0b25c;border-radius:10px;background:#fffaf0}
+.nch{font-weight:700;font-size:12.5px;color:#7a4b00}.nch span{font-weight:400;color:#9a6b1d;font-size:11.5px}
+.ncr{padding:6px 0;border-top:1px solid #f1dfb8;font-size:12.5px}.ncr:first-of-type{border-top:0}.ncl .k{color:var(--mute);font-size:11.5px}
+.ncn{font-size:11px;color:#6b7280;margin:2px 0}.ncf{display:flex;gap:4px;align-items:center;margin-top:3px}
+.ncf input{width:64px;padding:3px 5px;border:1px solid #c9d3dc;border-radius:5px;font-size:12px}.ncf button{font-size:12px;padding:3px 10px}
 .rgl{position:absolute;inset:0;pointer-events:none;z-index:3}
 .rgbox{position:absolute;border:2px solid #7c3aed;background:#7c3aed14;pointer-events:auto;cursor:move;box-sizing:border-box}
 .rgbox i{position:absolute;width:11px;height:11px;background:#fff;border:2px solid #7c3aed;border-radius:2px}
@@ -409,6 +414,13 @@ function buildSheets(){
   // showing again?"). A drawing the take-off took nothing off is exactly the one to look at — and to box
   // with "ask AI about this area". Listed after the drawings with lines, marked, and left out of the
   // "Material confirmed" count. Addenda are listed whole, with a page picker.
+  // NEEDS A COUNT: lines the take-off sized but could not count ("4x4x3/8 post, count by stair
+  // manufacturer"). They were hidden here because they have no quantity — and they are exactly the
+  // lines that need the estimator (Mark 2026-11-29).
+  const zero={};arr(S.R&&S.R.rows).forEach(r=>{if(!r||r.deleted||Number(r.quantity)>0)return;const k=key(r.source_sheet);if(!k)return;(zero[k]=zero[k]||[]).push(r)});
+  S.sheets.forEach(g=>{g.zero=zero[key(g.number)]||[];delete zero[key(g.number)]});
+  Object.keys(zero).forEach(k=>{const r0=zero[k][0],n=String(r0.source_sheet).trim();
+    S.sheets.push({number:n,title:"",rows:[],zero:zero[k],lb:0,loc:locate(n)})});
   const have=new Set(S.sheets.map(g=>key(g.number)));
   arr(S.files).forEach(f=>{const nm=String(f.name||"").replace(/\.pdf$/i,"");
     const dn=nm.match(/^([A-Z]{1,3}-?\d{3,}[A-Z]?(?:\.\d+)?)(?=[_\s-]|$)/i);
@@ -417,7 +429,7 @@ function buildSheets(){
     else if(/addend|bulletin/i.test(nm)){num=nm;title="Addendum: written changes and reissued sheets"}
     if(!num||have.has(key(num)))return;have.add(key(num));
     const n=S.npages[f.id]||1,more=n>1?Array.from({length:n},(_,i)=>({file_id:f.id,page:i+1,name:f.name+" · page "+(i+1)})):undefined;
-    S.sheets.push({number:num,title,rows:[],lb:0,noLines:true,loc:{file_id:f.id,page:1,how:"file",more}})});
+    S.sheets.push({number:num,title,rows:[],zero:[],lb:0,noLines:true,loc:{file_id:f.id,page:1,how:"file",more}})});
 }
 const matSheets=()=>S.sheets.filter(g=>g.rows.length);
 
@@ -507,7 +519,7 @@ function renderConfirm(){
   if(!g){$("list").innerHTML='<div class="cf" style="color:var(--mute)">Open a drawing to confirm its material.</div>';renderProg();return}
   if(g.noLines){$("list").innerHTML=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t">${esc(g.title||"")}</span><span class="pill todo">No take-off lines</span></div>
     <div class="cfhow">The take-off took nothing off this drawing. If something here is ours, draw a box around it with the box tool (B) and press <b>Ask AI about this area</b>, or add a line by hand.</div>
-    ${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
+    ${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     <span class="pill ${c.state}">${c.state==="done"?"✓ Confirmed":c.state==="changed"?"Changed since confirmed":"Not confirmed"}</span></div>`;
@@ -530,7 +542,7 @@ function renderConfirm(){
     const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
     h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
-  h+=newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
+  h+=needCountHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Material confirmed${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to confirm ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Confirm when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Confirm again":"Material confirmed"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
@@ -1389,6 +1401,22 @@ document.addEventListener("pointerdown",e=>{const h=e.target.closest(".rgpop [da
   const mv=ev=>{S.region.popXY=[l0+ev.clientX-x0,t0+ev.clientY-y0];pop.style.left=S.region.popXY[0]+"px";pop.style.top=S.region.popXY[1]+"px"};
   const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up)};
   document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up)});
+
+function needCountHtml(g){const z=arr(g&&g.zero);if(!z.length)return"";
+  return`<div class="ncw"><div class="nch">Needs a count (${z.length}) <span>sized on the drawing, but the take-off could not count them: type the quantity per unit</span></div>`+
+    z.map(r=>{const i=rowIdx(r),why=String(r.note||"").replace(/^GAP\s*[—-]\s*/i,"");
+      return`<div class="ncr" data-nc="${i}"><div class="ncl"><b>${esc(r.size||"")}</b> ${esc(r.form_type||"")} <span class="k">· ${esc(cname(r.component)||"no component")}</span></div>`+
+        (why?`<div class="ncn">${esc(why.slice(0,180))}</div>`:"")+
+        `<div class="ncf"><input data-ncq="${i}" type="number" min="1" step="1" placeholder="qty"> × <input data-ncl="${i}" placeholder="length" value="${Number(r.length_ft)>0?esc(inStr(r.length_ft)):""}">`+
+        `<button data-ncs="${i}">Save</button></div></div>`}).join("")+'<div class="edmsg" id="ncMsg"></div></div>'}
+async function saveNeedCount(i){const R=S.R,r=arr(R&&R.rows)[i],m=$("ncMsg");if(!r)return;
+  const q=Math.round(Number((document.querySelector('[data-ncq="'+i+'"]')||{}).value)||0),Ls=(document.querySelector('[data-ncl="'+i+'"]')||{}).value||"",L=parseLen(Ls);
+  if(!(q>0)){m.className="edmsg bad";m.textContent="Type how many (per unit of the component).";return}
+  if(!(L>0)&&!(Number(r.length_ft)>0)){m.className="edmsg bad";m.textContent="Type the length too, e.g. 4'-0\".";return}
+  if(L>0&&Math.abs(L-Number(r.length_ft))>1e-4){const a=await doEdit("length",{i,fp:fpOf(r),value:L,how:"typed in Needs a count"},null);if(!a.ok){m.className="edmsg bad";m.textContent=a.why;return}}
+  const r2=arr(S.R.rows)[i];const b=await doEdit("qty",{i,fp:fpOf(r2),value:q},null);
+  S.lastMsg={id:"nlDone",html:b.ok?"✓ Counted and saved":"Not saved: "+esc(b.why),cls:"edmsg "+(b.ok?"ok":"bad"),until:Date.now()+5000};renderList()}
+$("list").addEventListener("click",e=>{const b=e.target.closest("[data-ncs]");if(b)saveNeedCount(+b.dataset.ncs)});
 
 function nlRead(){const v=id=>{const e=$(id);return e?e.value:undefined};const d=S.addLine;if(!d)return;
   ["form:nlForm","mat:nlMat","size:nlSize","qty:nlQty","len:nlLen","wid:nlWid","mark:nlMark"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!==undefined)d[k]=x})}
