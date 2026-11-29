@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -138,8 +138,9 @@
     // A sheet the run did not have (left out, not our scope) is not "hard to read": the AI sometimes marks
     // it poor with "not included in the package" (Tonawanda S-02501, 2026-11-29), and it can't be opened.
     const absent = /not (?:included|provided|attached|in (?:the|this) (?:document )?package)|missing from|was not (?:read|supplied)/i;
+    const ok = (R && R.legibility_ok && typeof R.legibility_ok === "object") ? R.legibility_ok : {};
     return arr(R && R.synopsis && R.synopsis.drawing_scope).filter((d) => d && d.legibility && /^(fair|poor)$/i.test(String(d.legibility.quality || ""))
-        && !absent.test(String(d.legibility.problems || "")))
+        && !absent.test(String(d.legibility.problems || "")) && !ok[String(d.sheet || "").toUpperCase().replace(/[^A-Z0-9]/g, "")])
       .map((d) => ({ sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(), problems: String(d.legibility.problems || ""),
         unreadable: arr(d.legibility.unreadable).map(String) }));
   }

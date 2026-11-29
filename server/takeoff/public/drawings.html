@@ -567,7 +567,7 @@ function renderConfirm(){
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Press when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Checked again":"Checked"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
 `;
-  if(lg)h+=`<details class="legd ${lg.quality}"><summary>⚠ ${lg.quality==="poor"?"Poor-quality drawing: check every line":"Hard to read in places"} <span>details</span></summary>${esc(lg.problems||"")}${lg.unreadable.length?"<br><b>Not sure of:</b> "+esc(lg.unreadable.join(", ")):""}</details>`;
+  if(lg)h+=`<details class="legd ${lg.quality}"><summary>⚠ ${lg.quality==="poor"?"Poor-quality drawing: check every line":"Hard to read in places"} <span>details</span></summary>${esc(lg.problems||"")}${lg.unreadable.length?"<br><b>Not sure of:</b> "+esc(lg.unreadable.join(", ")):""}<div style="margin-top:6px"><button data-legok="${esc(g.number)}" title="You have checked this drawing's lines against the sheet: it stops counting as hard to read">✓ Checked against the drawing</button></div></details>`;
   // Components this drawing is filed under: folded to one line, opened when something needs doing
   // (lines here on a component the drawing isn't filed under, or no component chosen).
   {const fl=fileCompsHtml(g),filed=projComps().filter(x=>filedIds(g).has(String(x.id))).map(x=>x.name);
@@ -1680,7 +1680,8 @@ function renderStatus(){renderATabs();const el=$("stat");if(!el)return;if(!S.R){
     (t.n?c(t.sorted===t.n?"ok":"warn",(t.sorted===t.n?"✓ ":"")+"Drawings on a component "+t.sorted+" of "+t.n,"unsorted","Each drawing is on a component on the project"):"")+
     (t.n?c(t.d===t.n?"ok":"warn",(t.d===t.n?"✓ ":"")+"Drawings checked "+t.d+" of "+t.n,"next"):"")+
     (t.flagged?c("bad",t.flagged+" line"+(t.flagged===1?"":"s")+" to check","flags"):"")+
-    (t.hard.length?c(t.hard.some(h=>h.quality==="poor")?"bad":"warn",t.hard.length+" drawing"+(t.hard.length===1?"":"s")+" hard to read","flags",
+    (S.R&&S.R.legibility_ok&&Object.keys(S.R.legibility_ok).length&&!t.hard.length?c("ok","✓ Hard-to-read drawings checked","next"):"")+
+    (t.hard.length?c(t.hard.some(h=>h.quality==="poor")?"bad":"warn",t.hard.length+" drawing"+(t.hard.length===1?"":"s")+" hard to read","hard",
       "The AI said it had trouble reading: "+t.hard.map(h=>h.sheet+" ("+h.quality+(h.problems?", "+h.problems:"")+")").join("; ")):"")+
     (t.wt?c(t.wt.ok?"ok":"bad",t.wt.ok?"✓ Weight matches the project BOM":"Weight "+(t.wt.p>=0?"+":"")+t.wt.p.toFixed(1)+"% vs project BOM","material","Within 3% of the project BOM is a match")
       :c("warn","No project weight to check against","material"))+
@@ -1715,7 +1716,13 @@ function layout(){
 function setATab(t){if(!ATABS.some(a=>a[0]===t))return;S.atab=t;S.ai=false;layout()}
 $("atabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.id==="askBtn"){S.ai=!S.ai;layout();return}setATab(b.dataset.at)});
+// "Checked against the drawing" on a hard-to-read drawing (Mark 2026-11-29: "how can I make the 1 drawing hard
+// to read green?"): kept with the take-off; the chip goes green when every one is checked.
+$("list").addEventListener("click",e=>{const b=e.target.closest("[data-legok]");if(!b)return;const k=key(b.dataset.legok);
+  const why=applyChange(R=>{R.legibility_ok=R.legibility_ok&&typeof R.legibility_ok==="object"?R.legibility_ok:{};R.legibility_ok[k]=true});
+  if(why){alert(why);return}reloadTakeoff();renderList();renderStatus()});
 $("stat").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(!b)return;const g=b.dataset.go;
+  if(g==="hard"){setATab("drawings");setTab("confirm");const H=TakeoffStore.hardSheets(S.R);const n=H.length?S.sheets.findIndex(x=>key(x.number)===key(H[0].sheet)):-1;if(n>-1){clearPart();act().open(n)}return}
   if(g==="save"){if(STORE)STORE.saveNow().then(renderSaveChip);renderSaveChip();return}
   if(g==="next"){setATab("drawings");setTab("confirm");const n=nextTodo(act().cur);if(n>-1&&n!==act().cur){clearPart();act().open(n)}return}
   if(g==="unsorted"){setATab("drawings");setTab("confirm");const n=S.sheets.findIndex(x=>!sheetSorted(x));if(n>-1&&n!==act().cur){clearPart();act().open(n)}return}
