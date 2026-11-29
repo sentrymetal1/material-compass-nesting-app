@@ -556,7 +556,10 @@ function sameSize(a,b){if(!a||!b||a.fam!==b.fam||a.nums.length<2||b.nums.length<
 // OCR on a whole sheet reads small callouts loosely: "11.5" as "115" or "11,5". So a callout also
 // matches when its shape letter agrees and its digits are the same digits in the same order.
 const digitsOf=t=>String(t||"").replace(/[^0-9]/g,"");
-function looseSize(txt,want,wantDigits){const t=String(txt||"").toLowerCase().replace(/[×*]/g,"x").replace(/\s+/g,"");
+function looseSize(txt,want,wantDigits){const t=String(txt||"").toLowerCase().replace(/[×*]/g,"x").replace(/["”″']/g,"").replace(/\s+/g,"").replace(/^[^0-9a-z|]+/,"");
+  // An angle is drawn with the ∠ symbol, which OCR drops or reads as "?" / junk: "∠3"x3"x5/16"" comes
+  // out "3"x3"x 5/16"" (Tonawanda S-02502). So for an angle, three numbers with no letter also count.
+  if(want.fam==="l"){const g=t.match(/^(\d[\d.\/-]*)x(\d[\d.\/-]*)x(\d[\d.\/-]*)/);if(g&&digitsOf(g[0])===wantDigits)return true}
   // OCR reads a capital I or L as a 1 ("I8x6.18" comes out "18x6.18" on Tonawanda S-02503).
   if((want.fam==="i"||want.fam==="l")&&/^[1|]\d/.test(t)){const g=t.slice(1).match(/^(\d[\d.,\/x-]*)/);if(g&&/x/.test(g[1])&&digitsOf(g[1])===wantDigits)return true}
   const m=t.match(/^(hss|mc|cs|wf|ts|c|w|s|i|l)(\d[\d.,\/x-]*)/);if(!m||FAM[m[1]]!==want.fam)return false;
