@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="/takeoff/takeoff-store.js?v=1.14"></script>
+<script src="mc-dialog.js"></script>
 <!--
   DRAWING WORKSPACE (read-only). v0.4: two panes side by side, a part followed across every drawing
   it is on, and drawings where it is printed but not taken off. Step 1: The project's own drawings in the middle, the take-off
@@ -220,6 +221,12 @@ button:disabled{opacity:.5;cursor:default}
 .cfbtn{width:100%;margin-top:14px;min-height:44px;font-weight:700;font-size:15px;border:0;border-radius:10px;background:var(--grn);color:#fff}
 .cfbtn.warn{background:#b45309}.cmp{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:#f8fafc}
 .cmp.todo{border-color:#f0cf94;background:var(--ylwbg)}.cmp.ok{border-color:#b7dfc4;background:var(--grnbg)}
+.fcp{margin-top:8px;padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:#f8fafc}.fcp.todo{border-color:#e0b25c;background:#fffaf0}
+.fch{font-weight:700;font-size:12px;margin-bottom:4px}.fch span{font-weight:400;color:var(--mute);font-size:11px}
+.fcr{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 2px;font-size:12px;cursor:pointer;border-radius:5px}.fcr:hover{background:#eef2f6}
+.fcr input{margin:0}.fcr .k{color:var(--mute);font-size:11px}.fcr .w{color:var(--mute);font-size:11px}.fcr.on b{color:#1d4f86}
+.fcr .fl{font-size:10.5px;font-weight:700;color:#8a5a00;background:#fff1d6;border-radius:8px;padding:0 6px}
+.clg{margin:8px 0 2px;font-size:11.5px;font-weight:700;color:#1d4f86;border-bottom:1px solid var(--line)}.clg span{font-weight:400;color:var(--mute)}
 .cmp label{font-weight:700;font-size:12px}.cmp select{flex:1;min-width:0;min-height:30px;border:1px solid #c9d3dc;border-radius:6px;font-size:12.5px;background:#fff}.cmp .k{font-size:12px;color:var(--mute);white-space:nowrap}
 .cmpnote{font-size:12px;color:#8a4b00;margin-top:4px}.cmpnote button{min-height:26px;font-size:12px;margin-left:4px}
 .cmpnew{margin-top:6px;padding:8px;border:1px dashed var(--brand);border-radius:8px;background:var(--soft);font-size:12.5px}
@@ -464,7 +471,7 @@ function renderConfirm(){
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     <span class="pill ${c.state}">${c.state==="done"?"✓ Confirmed":c.state==="changed"?"Changed since confirmed":"Not confirmed"}</span></div>`;
-  h+=compPickerHtml(g);
+  h+=fileCompsHtml(g)+compPickerHtml(g);
   const lg=TakeoffStore.sheetLegibility(S.R,g.number);
   if(lg)h+=`<div class="legw ${lg.quality}"><b>⚠ ${lg.quality==="poor"?"Poor-quality drawing":"Hard to read in places"}:</b> the AI said it had trouble reading this drawing${lg.problems?" — "+esc(lg.problems):""}.${lg.unreadable.length?" Not sure of: "+esc(lg.unreadable.join(", "))+".":""} Check ${lg.quality==="poor"?"every line":"those values"} against the drawing before confirming.</div>`;
   if(is.n){h+=`<div class="cfs">To check (${is.n})</div>`;
@@ -474,7 +481,11 @@ function renderConfirm(){
   if(is.reading)h+=`<div style="font-size:12.5px;color:var(--mute);margin-top:8px"><span class="spin"></span>Still reading this drawing for part marks; more may show up.</div>`;
   else if(is.unread)h+=`<div style="font-size:12.5px;color:var(--ylw);margin-top:8px">This drawing couldn't be read for part marks, so missed parts can't be found automatically. Check it by eye.</div>`;
   h+=`<div class="cfs">Lines on this drawing</div>`;
-  g.rows.forEach((r,i)=>{const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
+  const multiC=sheetComps(g).length>1;let lastC=null;
+  g.rows.map((r,i)=>({r,i})).sort((a,b)=>multiC?cname(a.r.component).localeCompare(cname(b.r.component))||a.i-b.i:a.i-b.i).forEach(({r,i})=>{
+    if(multiC&&cname(r.component)!==lastC){lastC=cname(r.component);const cr=g.rows.filter(x=>cname(x.component)===lastC);
+      h+=`<div class="clg">${esc(lastC||"No component")} <span>${cr.length} line${cr.length===1?"":"s"} · ${fmtLb(cr.reduce((a,x)=>a+(rowWeight(x)||0),0))} lb</span></div>`}
+    const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
     h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
   h+=newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
@@ -1198,7 +1209,7 @@ function compPickerHtml(g){
   if(sugg.length)o+=`<optgroup label="Suggested by the take-off, not on the project yet">${sugg.map(n=>`<option value="s:${esc(n)}"${sel==="s:"+n?" selected":""}>${esc(n)}</option>`).join("")}</optgroup>`;
   o+='<option value="__new">+ New component…</option>';
   const u=pc?pc.quantity:Math.max(1,Math.round(Number(g.rows[0]&&g.rows[0].units)||1));
-  let h=`<div class="cmp ${sheetSorted(g)?"ok":"todo"}"><label for="cmpSel">Component</label><select id="cmpSel" aria-label="Component for this drawing">${o}</select><span class="k">× ${u} built</span></div>`;
+  let h=`<div class="cmp ${sheetSorted(g)?"ok":"todo"}"><label for="cmpSel" title="Re-tags every line on this drawing to one component">All lines to</label><select id="cmpSel" aria-label="Component for this drawing">${o}</select><span class="k">× ${u} built</span></div>`;
   if(cur&&!pc&&!S.cmpNew)h+=`<div class="cmpnote">“${esc(cur)}” is the take-off's name; it isn't on the project yet. <button data-cm="addSugg">Add it to the project</button></div>`;
   if(S.cmpNew){const types=arr(S.ptypes),need=!ptypeId();
     h+=`<div class="cmpnew"><div class="edrow"><label>Name <input id="cmpName" value="${esc(S.cmpNew.name||"")}" style="width:150px"></label><label>Built <input id="cmpQty" type="number" min="1" step="1" value="${esc(S.cmpNew.qty||u)}" style="width:56px"></label></div>`+
@@ -1217,10 +1228,69 @@ async function assignComp(g,comp){
   try{
     if(!comp.id)throw new Error("the component has no project record");
     const ds=arr(S.scope&&S.scope.drawings),d=ds.find(x=>key(x.number)===key(g.number));
-    if(d){if(String(d.component_id)!==String(comp.id)){await scopePost("update",{kind:"drawing",id:d.id,value:d.number,component_id:comp.id});d.component_id=String(comp.id)}}
-    else{const r=await scopePost("add",{kind:"drawing",value:g.number,component_id:comp.id,description:g.title||""});ds.push({id:r.id,number:g.number,component_id:String(comp.id)});if(S.scope)S.scope.drawings=ds}
-    cmpMsg("✓ "+esc(g.number)+" is filed under "+esc(comp.name)+" on the project.","ok")}
+    // FILE, never move: a drawing can serve several components (a plan, a shared detail sheet), so it
+    // keeps the components it is already under and is added under this one if it isn't yet.
+    if(!filedIds(g).has(String(comp.id)))await fileUnder(g,comp.id);
+    cmpMsg("✓ Every line on "+esc(g.number)+" is on "+esc(comp.name)+", and the drawing is filed under it on the project.","ok")}
   catch(e){cmpMsg("The lines are re-tagged, but the drawing couldn't be filed on the project: "+esc(e.message||e),"bad")}}
+/* ---- COMPONENTS PER DRAWING (Mark 2026-11-29: "can the components be shown per drawing and the user
+   choose or confirm while reviewing each drawing what components the drawing is referenced?")
+   A drawing can be filed under any number of components: a plan or a shared detail sheet serves
+   several. Ticked = the drawing is filed under that component on the project. Each component shows
+   what of THIS drawing's material is on it, and why it is suggested: lines here tagged to it, or one
+   of its drawings refers to this one ("SEE DWG ..."). The material is never moved by ticking: every
+   line keeps its own component. */
+const recsOf=g=>arr(S.scope&&S.scope.drawings).filter(d=>key(d.number)===key(g.number));
+const filedIds=g=>new Set(recsOf(g).map(d=>String(d.component_id||"")).filter(Boolean));
+function sheetRefs(){if(S._refs)return S._refs;const m={};
+  try{const st=JSON.parse(localStorage.getItem("mc_sheets_"+P.project_id)||"{}");arr(st.sheets).forEach(s=>{if(s&&s.number)m[key(s.number)]=arr(s.refs)})}catch(e){}
+  return(S._refs=m)}
+const digits=x=>String(x||"").replace(/[^0-9]/g,"");
+const refHits=(list,num)=>list.some(r=>key(r)===key(num)||(digits(r).length>=3&&digits(r)===digits(num)));
+function compRefs(g,c){   // this component's drawings that point at g, and g's own pointers at them
+  const mine=arr(S.scope&&S.scope.drawings).filter(d=>String(d.component_id)===String(c.id)&&key(d.number)!==key(g.number)).map(d=>d.number);
+  const R=sheetRefs(),out=[];mine.forEach(n=>{if(refHits(R[key(n)]||[],g.number)||refHits(R[key(g.number)]||[],n))out.push(n)});return[...new Set(out)]}
+function fileCompsHtml(g){
+  const comps=projComps();if(!comps.length)return"";
+  const filed=filedIds(g);
+  const info=comps.map(c=>{const rs=g.rows.filter(r=>cname(r.component).toLowerCase()===cname(c.name).toLowerCase());
+    return{c,on:filed.has(String(c.id)),n:rs.length,lb:rs.reduce((a,r)=>a+(rowWeight(r)||0),0),refs:compRefs(g,c)}});
+  info.sort((a,b)=>(b.on-a.on)||(b.n-a.n)||(b.refs.length-a.refs.length)||cname(a.c.name).localeCompare(cname(b.c.name)));
+  const gap=info.filter(x=>x.n&&!x.on).length;
+  let h=`<div class="fcp${gap?" todo":""}"><div class="fch">Filed under <span>tick each component this drawing serves · the lines keep their own component</span></div>`;
+  info.forEach(x=>{const why=[];
+    if(x.n)why.push(x.n+" line"+(x.n===1?"":"s")+(x.lb?" · "+fmtLb(x.lb)+" lb":"")+" here");
+    if(x.refs.length)why.push("referenced with "+x.refs.join(", "));
+    h+=`<label class="fcr${x.on?" on":""}${x.n&&!x.on?" gap":""}"><input type="checkbox" data-fc="${esc(x.c.id)}"${x.on?" checked":""}><b>${esc(x.c.name)}</b><span class="k">× ${x.c.quantity}</span>`+
+      (why.length?`<span class="w">${esc(why.join(" · "))}</span>`:"")+(x.n&&!x.on?'<span class="fl">lines here, not filed</span>':"")+"</label>"});
+  return h+'<div class="edmsg" id="fcMsg"></div></div>'}
+function fcMsg(html,cls){S.lastMsg={id:"fcMsg",html,cls:"edmsg "+(cls||""),until:Date.now()+6000};const el=$("fcMsg");if(el){el.className="edmsg "+(cls||"");el.innerHTML=html}}
+async function refreshScope(){try{const s=await getJSON("/api/takeoff/project-scope/"+encodeURIComponent(P.project_id)+"?fresh=1");if(s&&s.ok)S.scope=s}catch(e){}}
+// A record with no component is linked; otherwise a new record with the same number is added.
+async function fileUnder(g,cid){
+  const free=recsOf(g).find(d=>!d.component_id);
+  if(free)await scopePost("update",{kind:"drawing",id:free.id,value:free.number,component_id:cid});
+  else await scopePost("add",{kind:"drawing",value:g.number,component_id:cid,description:g.title||""});
+  await refreshScope()}
+async function toggleFiled(g,cid,on){
+  const c=projComps().find(x=>String(x.id)===String(cid));if(!c)return;
+  try{
+    if(on){fcMsg('<span class="spin"></span>Filing '+esc(g.number)+" under "+esc(c.name)+"…");await fileUnder(g,cid);
+      fcMsg("✓ "+esc(g.number)+" is filed under "+esc(c.name)+" too.","ok")}
+    else{
+      const n=g.rows.filter(r=>cname(r.component).toLowerCase()===cname(c.name).toLowerCase()).length;
+      if(n){fcMsg(n+" line"+(n===1?"":"s")+" on this drawing "+(n===1?"is":"are")+" on "+esc(c.name)+". Move "+(n===1?"it":"them")+" to another component first, so the material and the drawing agree.","bad");renderList();return}
+      const recs=recsOf(g),mine=recs.filter(d=>String(d.component_id)===String(cid));
+      if(recs.filter(d=>d.component_id).length<=mine.length){fcMsg("A drawing stays filed under at least one component. Tick the one it belongs under first.","bad");renderList();return}
+      if(!(await mcConfirm("Take "+g.number+" off “"+c.name+"” on the project?\n\nIt stays filed under its other components. If a BOM was already imported for "+c.name+" against this drawing, check those rows on the project.",{title:"AI Take-off Assistant",okText:"Take it off"}))){renderList();return}
+      fcMsg('<span class="spin"></span>Taking '+esc(g.number)+" off "+esc(c.name)+"…");
+      for(const d of mine)await scopePost("delete",{kind:"drawing",id:d.id});
+      await refreshScope();fcMsg(esc(g.number)+" is no longer filed under "+esc(c.name)+".","ok")}
+  }catch(e){fcMsg("Not changed: "+esc(e.message||e),"bad")}
+  renderList()}
+$("list").addEventListener("change",e=>{const fc=e.target.closest&&e.target.closest("[data-fc]");if(!fc)return;
+  const g=S.sheets[act().cur];if(g)toggleFiled(g,fc.dataset.fc,fc.checked)});
+
 async function newComp(g){
   const name=cname($("cmpName")&&$("cmpName").value),qty=Math.round(Number($("cmpQty")&&$("cmpQty").value)||0);
   const type=ptypeId()||($("cmpType")&&$("cmpType").value)||"";
