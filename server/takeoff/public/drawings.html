@@ -476,7 +476,7 @@ function renderList(){
     const rows=g.rows.filter(rowMatch);if((S.q||S.onlyFlags)&&!rows.length&&(S.onlyFlags||key(g.number).indexOf(key(S.q))<0))return;
     const nf=g.rows.filter(r=>flagsOf(r).length).length;
     const cs=confOf(g).state;
-    h+=`<div class="grp ${gi===cur?"on":""}" data-g="${gi}"><span>${cs==="done"?'<span class="ok" title="Material confirmed">✓</span> ':""}${esc(g.number)}</span><span class="t">${esc(g.title)}</span>${nf?`<span class="nf" title="Lines flagged by the weight check">⚠ ${nf}</span>`:""}${g.loc?"":'<span class="nf">page not found</span>'}<span class="w">${g.lb?fmtLb(g.lb)+" lb":""}</span></div>`;
+    h+=`<div class="grp ${gi===cur?"on":""}" data-g="${gi}"><span>${cs==="done"?'<span class="ok" title="Checked">✓</span> ':""}${esc(g.number)}</span><span class="t">${esc(g.title)}</span>${nf?`<span class="nf" title="Lines flagged by the weight check">⚠ ${nf}</span>`:""}${g.loc?"":'<span class="nf">page not found</span>'}<span class="w">${g.lb?fmtLb(g.lb)+" lb":""}</span></div>`;
     rows.forEach(r=>{const i=g.rows.indexOf(r),w=rowWeight(r),fl=flagsOf(r);
       h+=`<div class="row ${gi===S.selG&&i===S.sel?"sel":""} ${fl.length?"flag":""}" data-g="${gi}" data-r="${i}" tabindex="0" role="button"><span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(r.size||"")} <span style="color:var(--mute)">${esc(r.form_type||"")}</span></span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><span class="meta">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}${r.component?" · "+esc(r.component):""}</span>${fl.map(t=>`<span class="fl">⚠ ${esc(t)}</span>`).join("")}</div>`});
   });
@@ -512,7 +512,7 @@ function printedOnSheet(g,r){const m=normMark(r.member_mark);if(!m)return null;l
 function nextTodo(from){const n=S.sheets.length;for(let k=1;k<=n;k++){const gi=(from+k+n)%n;if(S.sheets[gi].rows.length&&confOf(S.sheets[gi]).state!=="done")return gi}return -1}
 function renderProg(){renderStatus();const b=$("prog");if(!b)return;const n=matSheets().length;if(!n){b.hidden=true;return}
   const d=matSheets().filter(g=>confOf(g).state==="done").length;b.hidden=false;b.classList.toggle("all",d===n);
-  b.innerHTML=`<span>Material confirmed</span><span class="pb"><i style="width:${Math.round(d/n*100)}%"></i></span><b>${d} of ${n}</b>`;
+  b.innerHTML=`<span>Drawings checked</span><span class="pb"><i style="width:${Math.round(d/n*100)}%"></i></span><b>${d} of ${n}</b>`;
   b.title=d===n?"Every drawing's material is confirmed.":"Go to the next drawing not confirmed yet"}
 function renderConfirm(){
   const A=act(),gi=A?A.cur:-1,g=S.sheets[gi];
@@ -522,11 +522,11 @@ function renderConfirm(){
     ${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
-    <span class="pill ${c.state}">${c.state==="done"?"✓ Confirmed":c.state==="changed"?"Changed since confirmed":"Not confirmed"}</span></div>`;
+    <span class="pill ${c.state}">${c.state==="done"?"✓ Checked":c.state==="changed"?"Changed since checked":"Not checked"}</span></div>`;
   // HOW TO USE THIS PANEL, in one line (Mark 2026-11-29: "this all seems a bit confusing — how do I
   // confirm material?"). The lines and the Confirm button come first; the reading warning and the
   // components this drawing is filed under are folded away below them.
-  if(c.state!=="done")h+=`<div class="cfhow">Check each line against the drawing (click a line to see it on the sheet), fix or add what's wrong, then press <b>Material confirmed</b> below the lines.</div>`;
+  if(c.state!=="done")h+=`<div class="cfhow">Check each line against the drawing (click a line to see it on the sheet), fix or add what's wrong, then press <b>Checked</b> below the lines.</div>`;
   const lg=TakeoffStore.sheetLegibility(S.R,g.number);
   if(is.n){h+=`<div class="cfs">To check (${is.n})</div>`;
     is.flagged.forEach(x=>{h+=`<div class="iss bad" data-r="${x.i}" role="button" tabindex="0"><b>⚠ ${esc(x.r.member_mark||"–")}</b><span>${esc(x.f.join(" · "))}</span></div>`});
@@ -543,9 +543,9 @@ function renderConfirm(){
     const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
     h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||"–")}</span><span class="s">${esc(String(r.size||"").replace(/\s*\([^)]*\)/g,""))}</span><span class="q">${orderQtyOf(r)} × ${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span></div>`});
   h+=needCountHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
-  if(c.state==="done")h+=`<div class="cfdone">✓ Material confirmed${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to confirm ›</button>':""}</div>`;
+  if(c.state==="done")h+=`<div class="cfdone">✓ Checked${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to check ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
-  else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Confirm when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Confirm again":"Material confirmed"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
+  else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Press when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Checked again":"Checked"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
 `;
   if(lg)h+=`<details class="legd ${lg.quality}"><summary>⚠ ${lg.quality==="poor"?"Poor-quality drawing: check every line":"Hard to read in places"} <span>details</span></summary>${esc(lg.problems||"")}${lg.unreadable.length?"<br><b>Not sure of:</b> "+esc(lg.unreadable.join(", ")):""}</details>`;
   // Components this drawing is filed under: folded to one line, opened when something needs doing
@@ -1601,8 +1601,8 @@ function renderStatus(){renderATabs();const el=$("stat");if(!el)return;if(!S.R){
   const c=(kind,text,go,title)=>`<button class="${kind}" data-go="${go}"${title?` title="${esc(title)}"`:""}>${esc(text)}</button>`;
   el.innerHTML="<b>This take-off:</b>"+
     c(t.ran?"ok":"warn",t.ran?"✓ Take-off run":"Not run yet","setup")+
-    (t.n?c(t.sorted===t.n?"ok":"warn",(t.sorted===t.n?"✓ ":"")+"Drawings sorted into components "+t.sorted+" of "+t.n,"unsorted","Each drawing filed under a component on the project"):"")+
-    (t.n?c(t.d===t.n?"ok":"warn",(t.d===t.n?"✓ ":"")+"Material confirmed "+t.d+" of "+t.n,"next"):"")+
+    (t.n?c(t.sorted===t.n?"ok":"warn",(t.sorted===t.n?"✓ ":"")+"Drawings on a component "+t.sorted+" of "+t.n,"unsorted","Each drawing is on a component on the project"):"")+
+    (t.n?c(t.d===t.n?"ok":"warn",(t.d===t.n?"✓ ":"")+"Drawings checked "+t.d+" of "+t.n,"next"):"")+
     (t.flagged?c("bad",t.flagged+" line"+(t.flagged===1?"":"s")+" to check","flags"):"")+
     (t.hard.length?c(t.hard.some(h=>h.quality==="poor")?"bad":"warn",t.hard.length+" drawing"+(t.hard.length===1?"":"s")+" hard to read","flags",
       "The AI said it had trouble reading: "+t.hard.map(h=>h.sheet+" ("+h.quality+(h.problems?", "+h.problems:"")+")").join("; ")):"")+

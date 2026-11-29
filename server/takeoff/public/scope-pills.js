@@ -141,8 +141,9 @@
       root.innerHTML =
         '<div class="mcs-head">What this quote includes <span>· carried from triage · click a pill to change it</span></div>' +
         '<div class="mcs-row">' + defs.items.map(itemPill).join("") + finishSelects() + "</div>" +
-        '<div class="mcs-head">How it gets made <span>· optional · open a group to choose · the AI reads these with your notes</span></div>' +
-        '<div class="mcs-groups">' + groups + "</div>" +
+        // Folded away by default (Mark 2026-11-29 revamp): optional detail, not a step.
+        '<details class="mcs-more"' + (Object.keys(scope.ops).length || Object.keys(scope.picks).length ? " open" : "") + '><summary class="mcs-head" style="cursor:pointer">More: how it gets made <span>· optional · cutting, welding, prep, inspection · the AI reads these with your notes</span></summary>' +
+        '<div class="mcs-groups">' + groups + "</div></details>" +
         '<div class="mcs-saved" id="mcsSaved"></div>';
     }
 

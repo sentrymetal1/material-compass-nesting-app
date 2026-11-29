@@ -722,6 +722,8 @@
         ".stp .ss{flex:1;min-width:0;font-size:12.5px;color:#5b6b7a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
         ".stp .sx{font-size:12px;color:#2f6a9e;font-weight:600;white-space:nowrap}" +
         ".stp>.sb{padding:12px 14px}" +
+        ".stp4{display:flex;gap:12px;align-items:center;border:1px dashed #c9d6e3;border-radius:10px;margin:0 0 10px;padding:11px 14px;font-size:13px;color:#334155;background:#f8fbff}" +
+        ".stp4 .sn{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:#e3e9ef;color:#44525f;flex:none}" +
         ".runbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid #dfe6ee;box-shadow:0 -8px 24px -16px #0005;" +
         "display:flex;align-items:flex-start;gap:16px;padding:10px 18px;flex-wrap:wrap}" +
         ".runbar .rb{display:flex;flex-direction:column;gap:3px;min-width:200px}" +
@@ -746,7 +748,7 @@
       const cols = document.querySelector(".cols");
       const toprow = document.querySelector(".toprow");
       const S1 = step(1, "Documents"), S2 = step(2, "What to quote"),
-            S3 = step(3, "Components &amp; drawings" + opt), S4 = step(4, "Ask about the documents" + opt);
+            S3 = step(3, "Components &amp; drawings"), S4 = step("…", "More options" + opt);
       [S1, S2, S3, S4].forEach((s) => card.insertBefore(s, toprow));
       const b = (s) => s.querySelector(".sb");
       [$id("fromRfq"), docPanel].forEach((n) => { if (n) b(S1).appendChild(n); });
@@ -755,7 +757,13 @@
       const pf = $id("preflight");
       if (pf) { card.insertBefore(pf, toprow); pf.style.scrollMarginBottom = "110px"; }
       b(S2).appendChild(scopeBox); scopeBox.style.margin = "0";
-      b(S3).innerHTML = '<div style="font-size:12.5px;color:#5b6b7a;margin-bottom:10px">Optional here: you can also put each drawing under its component while you confirm material on the <b>Drawings</b> tab.</div>';
+      b(S3).innerHTML = '<div style="font-size:12.5px;color:#5b6b7a;margin-bottom:10px">One card per thing you are pricing. Put each drawing on the component(s) its material is drawn for — a plan or notes sheet can be on several. ' +
+        'A sheet with nothing of yours: mark it <b>reference only</b> or <b>not our scope</b> under <b>Still to resolve</b>. ✕ takes a drawing off a component; 🗑 deletes a component.</div>';
+      // Step 4 is the bar along the bottom: check the box Run opens, then Start. Afterwards, review on the Drawings tab.
+      const S4run = document.createElement("div"); S4run.className = "stp4";
+      S4run.innerHTML = '<span class="sn">4</span><span><b>Run</b> — press <b>Run take-off</b> below, check the box it opens (what it reads, the price), then <b>Start</b>. ' +
+        'Afterwards, review it drawing by drawing on the <b>Drawings</b> tab.</span>';
+      card.insertBefore(S4run, S4);
       if (cols) b(S3).appendChild(cols);
       b(S4).appendChild($id("askBox")); $id("askBox").style.margin = "0";
 
@@ -788,8 +796,9 @@
         const onp = (txt($id("scopeSum")).match(/On the project:\s*([^.]*?components?[^.]*?take-off)/) || [])[1] || "";
         S3.querySelector(".ss").textContent = [onp, cov].filter(Boolean).join(" · ") || "Optional";
         const q = $id("askThread") ? $id("askThread").children.length : 0;
-        S4.querySelector(".ss").textContent = q ? q + " message" + (q === 1 ? "" : "s") : "Ask what is in a file, or whether something is covered, before you run";
+        S4.querySelector(".ss").textContent = q ? "Ask about the documents · " + q + " message" + (q === 1 ? "" : "s") : "Ask about the documents before you run";
         S4.style.display = $id("askBox").style.display === "none" ? "none" : "";
+        S3.classList.toggle("done", !/still to resolve|still to place/i.test(txt($id("scopeSum")) + " " + txt($id("coverage"))) && !!onp);
       }
       let t = null;
       const later = () => { clearTimeout(t); t = setTimeout(summarize, 250); };
@@ -797,7 +806,7 @@
       $id("quoteBrief").addEventListener("input", later);
       summarize();
       // Open what needs doing: the documents when there are none. The summaries say the rest.
-      setTimeout(() => { if (!txt($id("fileList")) && !rfqBusy()) S1.open = true; summarize(); }, 3000);
+      setTimeout(() => { summarize(); if (!txt($id("fileList")) && !rfqBusy()) S1.open = true; else if (!S3.classList.contains("done")) S3.open = true; }, 3000);   // open what needs doing next
     }
     if (IN_ASSISTANT) setupAsSteps();
 
@@ -1963,9 +1972,9 @@
         const bits = [];
         if (cov) {
           bits.push("<b>From the PDF:</b> " + sheets.length + " read · " +
-            (cov.assigned - cov.reference) + " placed" +
+            (cov.assigned - cov.reference) + " on a component" +
             (cov.reference ? " · " + cov.reference + " reference-only" : "") +
-            (cov.open.length ? " · <b style=\"color:#b45309\">" + cov.open.length + " still to place</b>" : " · none outstanding"));
+            (cov.open.length ? " · <b style=\"color:#b45309\">" + cov.open.length + " still to resolve</b>" : " · none outstanding"));
         }
         const nComp = scope.filter((c) => c.cid).length;
         let proj = "<b>On the project:</b> " + rows + " drawing" + (rows === 1 ? "" : "s") + " across " +
