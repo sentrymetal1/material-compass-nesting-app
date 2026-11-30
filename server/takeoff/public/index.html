@@ -1218,8 +1218,10 @@
 
     // The page tally belongs to the exact set of files that were read. Change the files and
     // it's stale — throw it away rather than show a count that no longer matches the PDFs.
+    let prevRead = null;   // the audit + document list of the last read, kept for a read of only the files added since
     function invalidateScan() {
       if (!audit && !detected.length) return;
+      if (audit) prevRead = { audit: audit, docList: docList.slice() };
       audit = null; detected = []; docList = [];
       // An image is one sheet, always; a document read as text keeps the page count its check found
       // (zeroing it is what showed Division 05 as "1 page" and priced the run low).
@@ -2730,23 +2732,38 @@
         setScopeStatus("Using the read from " + escHtml(readMeta.at || "earlier") + " — ↻ Re-read if the documents changed.");
         return;
       }
+      const inc = newFilesOnly();
       clearTimeout(autoTimer);
       autoTimer = setTimeout(() => {
         if (scanning || autoDone[fileSig()]) return;
-        scanPdf();
+        scanPdf(inc);
       }, 1200);
     }
+    // READ ONLY THE FILES ADDED SINCE THE LAST READ (Mark 2026-11-30: "only read new ones, unless it is an addendum
+    // or change to an existing file/drawing"). Adding two Harness Lug files re-read all 256 pages, came back with
+    // 63 missing and offered every S drawing to the wrong component. Everything is read again instead when: the last
+    // read was incomplete, a file was taken away or reordered, a new file is an addendum / bulletin / ASI, or it has
+    // the name of a file already read (a changed version).
+    function newFilesOnly() {
+      if (!sheets.length || !readMeta || readMeta.complete !== true || !Array.isArray(readMeta.files) || !prevRead || !prevRead.audit) return null;
+      const old = readMeta.files, names = docs.map((d) => d.name);
+      if (names.length <= old.length || !old.every((n, i) => names[i] === n)) return null;
+      const fresh = docs.slice(old.length);
+      if (fresh.some((d) => isAddendumDoc(d) || old.indexOf(d.name) > -1)) return null;
+      return { only: fresh, offset: old.length };
+    }
 
-    async function scanPdf() {
+    async function scanPdf(inc) {
       if (!docs.length || scanning) return;
+      if (inc && !(inc.only && inc.only.length)) inc = null;
       scanning = true;
       autoDone[fileSig()] = 1;
       const btn = document.getElementById("scanPdf");
       btn.disabled = true;
       setScopeStatus('<span class="spin"></span>Reading drawing numbers from the PDF…');
       const abort = new AbortController();
-      showBusy("Reading your documents…",
-        filesLine() + "<br>Finding the drawing number on every page, and working out which files are drawings and which are parts lists.",
+      showBusy(inc ? "Reading the new file" + (inc.only.length === 1 ? "" : "s") + "…" : "Reading your documents…",
+        (inc ? "<b>" + inc.only.length + "</b> new file" + (inc.only.length === 1 ? "" : "s") + ": " + escHtml(inc.only.map((d) => d.name).join(", ")) + "<br>The earlier read of the other files is kept." : filesLine() + "<br>Finding the drawing number on every page, and working out which files are drawings and which are parts lists."),
         "This is the quick read — it costs pennies, not a take-off.", () => abort.abort());
       try {
         const r = await fetch(RAILWAY_URL + "/api/takeoff/index", {
@@ -2755,7 +2772,7 @@
           // Follow the chosen reading depth. The cheap tier misreads continuation pages — it groups
           // two sheets into one drawing — and this read is what every later count is measured
           // against, so it's the wrong place to save a few cents.
-          body: JSON.stringify({ pdfs: payloadDocs(), names: docs.map((d) => d.name),
+          body: JSON.stringify({ pdfs: payloadDocs(inc ? inc.only : null), names: (inc ? inc.only : docs).map((d) => d.name),
                                  project_id: params.project_id, manufacturer_id: params.manufacturer_id,   // cost ledger
                                  // so it proposes YOUR components rather than variants of them
                                  components: project.components.map((c) => c.name),
@@ -2765,6 +2782,7 @@
         });
         const d = await r.json();
         if (!r.ok || d.ok === false) throw new Error((d && d.error) || ("HTTP " + r.status));
+        if (inc) { addNewFilesRead(d, inc); return; }
         const readSheets = Array.isArray(d.sheets) ? d.sheets : [];
         // Set before renderFiles() below — the file list labels each file from this.
         docList = Array.isArray(d.documents) ? d.documents : [];
@@ -2827,6 +2845,39 @@
         else setScopeStatus("Couldn’t read the PDF (" + (e.message || e) + "). Use ↻ to try again, or pick the " +
           "components and drawings yourself below.");
       } finally { hideBusy(); scanning = false; btn.disabled = false; updateScanBtn(); }
+    }
+
+    function addNewFilesRead(d, inc) {
+      const off = inc.offset, mv = (x) => Object.assign({}, x, { doc: (Number(x && x.doc) || 1) + off });
+      const a = d.audit || {}, pa = prevRead.audit || {};
+      audit = Object.assign({}, pa, {
+        docs: (pa.docs || []).concat((a.docs || []).map(mv)),
+        pages_missing: (pa.pages_missing || []).concat((a.pages_missing || []).map(mv)),
+        page_count: (pa.page_count || 0) + (a.page_count || 0),
+        ok: !!(pa.ok && a.ok),
+      });
+      docList = (prevRead.docList || []).concat((Array.isArray(d.documents) ? d.documents : []).map(mv));
+      audit.docs.forEach((x) => { const dd = docs[(x.doc || 1) - 1]; if (dd && !dd.is_image) dd.pages = x.pages || 0; });
+      renderFiles();
+      const added = dedupeSheets((Array.isArray(d.sheets) ? d.sheets : []).map((s0) => { const s = mv(s0); return {
+        doc: s.doc, number: String(s.number || "").trim(), title: String(s.title || "").trim(),
+        pages: Array.isArray(s.pages) ? s.pages : [], pageList: Array.isArray(s.page_list) ? s.page_list.map(Number) : null,
+        confidence: (s.confidence == null ? null : Number(s.confidence)), suggestion: String(s.suggested_component || "").trim(),
+        inScope: s.in_scope !== false, qty: Math.max(1, Number(s.qty) || 1), qtyWhy: String(s.qty_evidence || "").trim(),
+        refs: Array.isArray(s.references) ? s.references.map((x) => String(x || "").trim()).filter(Boolean) : [],
+        kind: s.kind === "document" ? "document" : "drawing", docKind: String(s.doc_kind || "").trim(),
+        file: String(s.file || "").trim(), summary: String(s.summary || "").trim(), compIdx: guessComp(String(s.number || "")) }; })
+        .filter((s) => s.number));
+      sheets = sheets.concat(added);
+      seedDrawQty(added);
+      readMeta = Object.assign({}, readMeta, { at: new Date().toISOString().slice(0, 16).replace("T", " "),
+        files: docs.map((x) => x.name), complete: !!audit.ok });
+      prevRead = null; detected = [];
+      saveSheets(); renderAlloc(); renderScope();
+      const nD = added.filter((s) => s.kind !== "document").length, nO = added.length - nD;
+      setScopeStatus("Read the new file" + (inc.only.length === 1 ? "" : "s") + " only — found " + nD + " drawing" + (nD === 1 ? "" : "s") +
+        (nO ? " + " + nO + " other document" + (nO === 1 ? "" : "s") : "") + (added.length ? " (" + escHtml(added.slice(0, 5).map((s) => s.number).join(", ")) + (added.length > 5 ? " …" : "") + ")" : "") +
+        (d.cost_usd != null ? " ($" + d.cost_usd + ")" : "") + ". The earlier read and your allocations are unchanged — put the new ones on a component with + drawing.");
     }
 
     // What "Use this allocation" is about to do to the project, spelled out before it does it.
