@@ -1651,7 +1651,7 @@ $("list").addEventListener("change",e=>{if(e.target.id!=="cmpSel")return;const g
    Subcontractors and Quote show the review page's own sections (review.html?panel=…) in ONE frame,
    switched by postMessage, so the review page loads once. Both pages share the take-off's browser copy
    and save it themselves; a change on either is passed over the "mc-drawings-<project>" channel. */
-const ATABS=[["setup","Setup"],["drawings","Drawings"],["material","Material list"],["labor","Labor"],["subs","Subcontractors"],["quote","Quote"]];
+const ATABS=[["setup","Setup"],["drawings","Drawings"],["material","Material list"],["labor","Labor"],["subs","Subcontractors"],["components","Components"],["quote","Quote"]];
 S.atab="drawings";S.ai=false;
 try{S.panelOff=localStorage.getItem("mc_dw_panel_off")==="1"}catch(e){}
 const withQ=extra=>{const u=new URLSearchParams(location.search);for(const k in extra)u.set(k,extra[k]);return "?"+u.toString()};
