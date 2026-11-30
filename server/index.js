@@ -1641,15 +1641,15 @@ app.post('/api/takeoff/bom-preview', async (req, res) => {
     if (!pid) return res.status(400).json({ ok: false, error: 'project_id required' });
 
     const token = await getAccessToken();
-    const [formTypes, matTypes, specs, materials, comps, draws, tables] = await Promise.all([
+    let [formTypes, matTypes, specs, materials, comps, draws, tables] = await Promise.all([
       cachedLookup('bom-lookups:form-types', 60 * 60 * 1000, async () => {
         const r = await fetchAllZohoPages('/report/Form_Types_Report?criteria=(Active==true)');
-        return r.map(x => ({ id: String(x.ID), name: String(x.Form_Type || '').trim(),
-                             measurement: String(x.Measurement || '').trim() }));
+        return r.map(x => { const n = String(x.Form_Type || '').trim(); return { id: String(x.ID), name: n, label: n,
+                             measurement: String(x.Measurement || '').trim() }; });
       }),
       cachedLookup('bom-lookups:material-types', 60 * 60 * 1000, async () => {
         const r = await fetchAllZohoPages('/report/Material_Types_Report');
-        return r.map(x => ({ id: String(x.ID), name: String(x.Material_Type || '').trim() }));
+        return r.map(x => { const n = String(x.Material_Type || '').trim(); return { id: String(x.ID), name: n, label: n }; });
       }),
       cachedLookup('bom-lookups:material-form-detail:*|*', 15 * 60 * 1000, async () => {
         const r = await fetchAllZohoPages('/report/Material_Form_Detail_Report');
@@ -1667,6 +1667,7 @@ app.post('/api/takeoff/bom-preview', async (req, res) => {
         .catch(() => []),
       fetchLookupTables(token),
     ]);
+    formTypes = lkShape(formTypes); matTypes = lkShape(matTypes);
 
     const unresolved = [];
     const note = (i, what, value) => { if (value) unresolved.push({ row: i + 1, field: what, value: String(value) }); };
@@ -2684,17 +2685,27 @@ function sendZohoAwareError(res, err) {
   res.status(500).json({ error: 'Failed', details: typeof details === 'string' ? outward(details) : details });
 }
 
+// THE FORM AND MATERIAL TYPE LISTS SHARE A CACHE between the BOM Editor routes (which read .label) and the
+// take-off's bom-preview (which reads .name). Whichever filled it first decided the shape, and the copy
+// is kept on disk, so after a take-off opened its BOM Editor every Form option was blank ("beam" → No
+// Results Found, Mark 2026-11-30). Every entry carries both, whatever is in the cache.
+function lkShape(a) {
+  return (Array.isArray(a) ? a : []).map(function (x) {
+    const n = String((x && (x.label != null && x.label !== '' ? x.label : x.name)) || '').trim();
+    return Object.assign({}, x, { label: n, name: n });
+  });
+}
 app.get('/api/bom-lookups/form-types', async (req, res) => {
   try {
     const data = await cachedLookup('bom-lookups:form-types', 60 * 60 * 1000, async () => {
       const rows = await fetchAllZohoPages('/report/Form_Types_Report?criteria=(Active==true)');
       return rows.map(r => ({
         id: String(r.ID),
-        label: r.Form_Type || '',
+        label: r.Form_Type || '', name: String(r.Form_Type || '').trim(),
         measurement: r.Measurement || '',  // "Linear" or "Panel" — drives whether width fields are editable
       }));
     });
-    res.json(data);
+    res.json(lkShape(data));
   } catch (err) {
     sendZohoAwareError(res, err);
   }
@@ -2747,9 +2758,9 @@ app.get('/api/bom-lookups/material-types', async (req, res) => {
   try {
     const data = await cachedLookup('bom-lookups:material-types', 60 * 60 * 1000, async () => {
       const rows = await fetchAllZohoPages('/report/Material_Types_Report');
-      return rows.map(r => ({ id: String(r.ID), label: r.Material_Type || '' }));
+      return rows.map(r => ({ id: String(r.ID), label: r.Material_Type || '', name: String(r.Material_Type || '').trim() }));
     });
-    res.json(data);
+    res.json(lkShape(data));
   } catch (err) {
     sendZohoAwareError(res, err);
   }
