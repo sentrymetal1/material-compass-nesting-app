@@ -95,8 +95,16 @@ const SHIM = `
     Material: "Beam_Channel_Tee_Lookup_Report", Component: "Project_Components", Length_INCH: "All_Length_Inch_Lookups",
     Width_FT: "All_Plate_Standard_Sizes", Width_INCH: "All_Length_Inch_Lookups" };
   function withLabel(k, v) {
-    if (!LK[k] || v == null || v === "" || typeof v === "object") return v;
+    if (v == null || v === "" || typeof v === "object") return v;
     var lbl = "";
+    // The Drawing cell: its names come from the per-component drawings list, not a report cache.
+    // Without this a picked drawing came back as a bare record id, which the take-off drops, so lines
+    // added in the editor had no drawing ("1 drawing not matched to a page", Mark 2026-11-30).
+    if (k === "Scope_LU") {
+      try { lbl = (typeof drawingDisplayById !== "undefined") && drawingDisplayById[String(v)]; } catch (e) {}
+      return lbl ? { ID: String(v), display_value: String(lbl) } : v;
+    }
+    if (!LK[k]) return v;
     try { var c = (typeof lookupCache !== "undefined") && lookupCache[LK[k]]; lbl = c && c.byId && c.byId[String(v)]; } catch (e) {}
     return lbl ? { ID: String(v), display_value: String(lbl) } : v;
   }
