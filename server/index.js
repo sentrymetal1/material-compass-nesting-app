@@ -1094,6 +1094,21 @@ async function catalogRows() {
   });
 }
 
+// SURFACE AREA PER FOOT from the catalog (Surface_Area_Per_FT), keyed like the weights. Built from the
+// size rows already cached (no size re-download); its own cache name, so the weight copy is untouched.
+// (Mark 2026-11-29: "add a column in the bill of material for Surface Area ... a standard for any take-off".)
+async function buildCatalogAreas() {
+  return cachedLookup('takeoff:catalog-areas', 12 * 60 * 60 * 1000, async () => {
+    const ftRows = await fetchAllZohoPages('/report/Form_Types_Report?criteria=(Active==true)');
+    const mtRows = await fetchAllZohoPages('/report/Material_Types_Report');
+    const ft = {}, mt = {}, a = {};
+    ftRows.forEach(function (r) { ft[String(r.ID)] = String(r.Form_Type || '').trim(); });
+    mtRows.forEach(function (r) { mt[String(r.ID)] = String(r.Material_Type || '').trim(); });
+    (await catalogSizeRows()).forEach(function (r) { const f = ft[r.ft]; if (f && r.d && r.sa > 0) a[f + '|' + (mt[r.mt] || '') + '|' + r.d] = r.sa; });
+    return a;
+  });
+}
+
 async function buildCatalogGroups() {
   return cachedLookup('takeoff:catalog-groups', 12 * 60 * 60 * 1000, async () => {
     const groups = {};
@@ -1372,7 +1387,9 @@ app.get('/api/takeoff/catalog-index', async (req, res) => {
     const groups = await buildCatalogGroups();
     let weights = {};
     try { weights = await buildCatalogWeights(); } catch (e) { /* sizes still useful without weights */ }
-    res.json({ ok: true, groups: groups, weights: weights });
+    let areas = {};
+    try { areas = await buildCatalogAreas(); } catch (e) { /* the page estimates area from the shape instead */ }
+    res.json({ ok: true, groups: groups, weights: weights, areas: areas });
   } catch (err) {
     res.status(500).json({ ok: false, error: String((err && err.message) || err) });
   }

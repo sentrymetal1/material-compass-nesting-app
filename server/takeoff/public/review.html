@@ -1529,7 +1529,7 @@
       const fin=jobFinish(R.synopsis), w={};
       arr(R.rows).forEach(function(r){ if(!r||r.deleted||!(Number(r.quantity)>0)||!fab(r)||r.galvanized||/alum|stainless/i.test(String(r.material_type||""))) return;
         const t=cf[String(r.component||"").trim().toLowerCase()]; if(t?!(t==="blast_paint"||t==="primer"):fin!=="paint") return;
-        const a=paintSqFt(r); if(a){ const c=String(r.component||"").trim()||"(no component)"; w[c]=(w[c]||0)+a; } });
+        const sa=surfaceArea(r), a=sa?sa.total:0; if(a){ const c=String(r.component||"").trim()||"(no component)"; w[c]=(w[c]||0)+a; } });
       if(Object.keys(w).length) return {basis:"painted surface area", w:w}; }
     return {basis:"fabricated weight", w:outCompWeights(R,fab)};
   }
@@ -1819,7 +1819,7 @@
     const paintComps=Array.from(new Set(paintRows.map(function(r){ return String(r.component||"").trim(); }).filter(Boolean)));
     const paintable=function(r){ return !r.galvanized && !/alum|stainless/i.test(String(r.material_type||"")); };
     const pRows=paintRows.filter(paintable);
-    const pArea=pRows.reduce(function(a,r){ const s=paintSqFt(r); return a+(s||0); },0), pMiss=pRows.filter(function(r){ return paintSqFt(r)==null; }).length;
+    const pArea=pRows.reduce(function(a,r){ const s=surfaceArea(r); return a+(s?s.total:0); },0), pMiss=pRows.filter(function(r){ return !surfaceArea(r); }).length;
     const pl=lbOf(pRows);
     const g=lbOf(galvRows);
     const formRows=function(re){ return rows.filter(function(r){ return re.test(String(r.form_type||"")); }); };
@@ -3943,7 +3943,7 @@
     ].filter(x=>x[2].length);
 
     const editable = BOM_EXPANDED;
-    const NC = editable ? 9 : 8;  // table columns (Sheet now lives in the drawing group header; + unit / total weight)
+    const NC = editable ? 10 : 9;  // table columns (Sheet now lives in the drawing group header; + unit / total weight)
     const fabIdx=[]; rows.forEach(function(r,idx){ if((Number(r.quantity)||0)>0 && live(r)) fabIdx.push(idx); });
 
     // Group fab rows by Component → Drawing (source_sheet), preserving first-seen order.
@@ -4004,6 +4004,8 @@
           if(!w) return '<td class="num src" title="No weight: the size is not in your catalog and cannot be worked out from its name">—</td><td class="num src">—</td>';
           const t=fmtLb(w.basis.per)+(w.basis.area?' lb/sq ft':' lb/ft')+' ('+w.basis.how+')';
           return '<td class="num" title="'+escAttr(t)+'">'+fmtLb(w.unit)+'</td><td class="num"><b>'+fmtLb(w.total)+'</b></td>'; })()+
+        (function(){ const a=surfaceArea(r); if(!a) return '<td class="num src" title="The size is not in your catalog and the shape cannot be worked out">—</td>';
+          return '<td class="num" title="'+escAttr((Math.round(a.per*1000)/1000)+' sq ft per ft ('+a.how+')')+'">'+(a.how==="catalog"?"":'<span class="src">≈</span> ')+fmtLb(a.total)+'</td>'; })()+
         (editable?'<td><button class="applybtn" style="background:var(--red);padding:1px 8px" title="Remove row" onclick="removeRow('+idx+')">✕</button></td>':'')+
         '</tr>';
     };
@@ -4137,10 +4139,11 @@
       legibilityNoticeHtml(R)+weightUnitNoticeHtml(R)+checkNoticeHtml(R)+qtyFixedHtml(R)+
       // BOM
       '<div class="card"><h2>▸ Bill of Materials <span class="lt">— '+fab.length+' rows, grouped by component → drawing</span></h2><div class="body" style="padding:0;">'+
-        '<table><thead><tr><th>Conf</th><th>Form</th><th>Material</th><th>Spec</th><th>'+(anyMulti?'Qty / unit → total':'Qty')+'</th><th>Dimensions</th><th class="num">Unit wt (lb)</th><th class="num">Total wt (lb)</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
+        '<table><thead><tr><th>Conf</th><th>Form</th><th>Material</th><th>Spec</th><th>'+(anyMulti?'Qty / unit → total':'Qty')+'</th><th>Dimensions</th><th class="num">Unit wt (lb)</th><th class="num">Total wt (lb)</th><th class="num" title="Outside surface, all pieces: sq ft per foot from the catalog × length, or worked out from the shape (≈)">Surface (sq ft)</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
         ((bomRows||'')+emptyComps.map(function(n){ return '<tr class="grp-comp"><td colspan="'+NC+'">▸ '+esc(n)+' <span class="grp-meta" style="color:#b45309;font-weight:700">nothing taken off for this component</span></td></tr>'+partsCheckRow(R,n,[],NC); }).join('')||'<tr><td colspan="'+NC+'" style="padding:14px;color:var(--mut)">No quantified rows.</td></tr>')+
         (fab.length?'<tr class="wt-total"><td colspan="6">Total — '+fab.length+' row'+(fab.length===1?'':'s')+
-          (WT.miss?' <span class="src">('+WT.miss+' without a weight — not in the total)</span>':'')+'</td><td></td><td class="num">'+fmtLb(WT.lb)+' lb</td>'+(editable?'<td></td>':'')+'</tr>':'')+
+          (WT.miss?' <span class="src">('+WT.miss+' without a weight — not in the total)</span>':'')+'</td><td></td><td class="num">'+fmtLb(WT.lb)+' lb</td>'+
+          (function(){ let t=0; fab.forEach(function(r){ const a=surfaceArea(r); if(a) t+=a.total; }); return '<td class="num">'+fmtLb(t)+' sq ft</td>'; })()+(editable?'<td></td>':'')+'</tr>':'')+
         '</tbody></table>'+
         ((fab.length>0)?'<div style="padding:10px 18px;font-size:12px;color:var(--mut)">'+
           (editable
@@ -4531,7 +4534,20 @@
   // When a size isn't in the catalog, two fallbacks that can't be wrong for what they cover: a rolled
   // shape states its weight in its name (W8 x 24 = 24 lb/ft), and a plate's weight is its thickness ×
   // the metal's density. Anything else shows "—" and is counted, never guessed as 0.
-  let CAT_WEIGHTS = null, CAT_WNORM = null;
+  let CAT_WEIGHTS = null, CAT_WNORM = null, CAT_AREAS = null, CAT_ANORM = null;
+  // SURFACE AREA, a standard column on every take-off (Mark 2026-11-29). Per line, all pieces, sq ft:
+  // the catalog's surface area per foot × length where the size has one; otherwise worked out from the
+  // shape (outside perimeter × length; plate and sheet both faces) and marked ≈. { total, per, how } | null.
+  function surfaceArea(r){
+    const L=Number(r.length_ft)||0, q=orderQtyOf(r); if(!(L>0)||!(q>0)) return null;
+    if(!(Number(r.width_ft)>0) && CAT_AREAS && Object.keys(CAT_AREAS).length){
+      if(!CAT_ANORM){ const ex={}, any={}; Object.keys(CAT_AREAS).forEach(function(k){ const p=k.split("|"), v=CAT_AREAS[k];
+        ex[_wn(p[0])+"|"+_wn(p[1])+"|"+_wn(p.slice(2).join("|"))]=v; const a=_wn(p[0])+"|"+_wn(p.slice(2).join("|")); if(!(a in any)) any[a]=v; }); CAT_ANORM={ex:ex,any:any}; }
+      const v=CAT_ANORM.ex[_wn(r.form_type)+"|"+_wn(r.material_type)+"|"+_wn(r.size)]||CAT_ANORM.any[_wn(r.form_type)+"|"+_wn(r.size)];
+      if(v>0) return {total:v*L*q, per:v, how:"catalog"};
+    }
+    const est=paintSqFt(r); return est!=null?{total:est, per:est/(L*q), how:"≈ from the shape"}:null;
+  }
   const _wn=function(s){ return String(s==null?"":s).toLowerCase().replace(/[”″]/g,'"').replace(/\s+/g,""); };
   function catWeightIndex(){
     if(CAT_WNORM) return CAT_WNORM;
@@ -4925,7 +4941,7 @@
     try{
       const r=await fetch(RAILWAY_URL+"/api/takeoff/catalog-index");
       const d=await r.json();
-      if(d && d.ok && d.groups && Object.keys(d.groups).length){ CATALOG=d.groups; CAT_WEIGHTS=d.weights||{}; CAT_WNORM=null; }
+      if(d && d.ok && d.groups && Object.keys(d.groups).length){ CATALOG=d.groups; CAT_WEIGHTS=d.weights||{}; CAT_WNORM=null; CAT_AREAS=d.areas||{}; CAT_ANORM=null; }
       else {
         CATALOG={};
         CATALOG_ERR=catalogErrText(d&&d.error);
