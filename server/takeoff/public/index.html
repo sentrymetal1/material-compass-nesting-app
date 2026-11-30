@@ -135,6 +135,8 @@
     .busyttl { font-size:17px; font-weight:700; color:#22303f; margin-bottom:5px; }
     .busysub { font-size:13px; color:#5b6675; line-height:1.55; }
     .busytime { font-size:12px; color:#8893a0; margin-top:12px; font-variant-numeric:tabular-nums; }
+    .busycancel { margin-top:12px; padding:6px 18px; border:1px solid #c9d3de; border-radius:6px; background:#fff; color:#334155; font:inherit; font-size:13px; cursor:pointer; }
+    .busycancel:hover { background:#f3f6f9; }
     .busynote { font-size:12px; color:#8893a0; margin-top:14px; padding-top:12px; border-top:1px solid #eef1f5; }
     .result { margin-top:18px; padding:14px; border-radius:8px; background:#f0f6fc;
               border:1px solid #cfe0f2; font-size:14px; }
@@ -641,6 +643,7 @@
         <div class="busysub" id="busySub"></div>
         <div class="busytime" id="busyTime">0:00</div>
         <div class="busynote" id="busyNote">Keep this tab open — closing it stops the read.</div>
+        <button type="button" class="busycancel" id="busyCancel" hidden>Cancel</button>
       </div>
     </div>
 
@@ -1101,9 +1104,12 @@
 
     // The reading overlay. One place, used by both passes, so they can't drift out of step.
     let busyTimer = null;
-    function showBusy(title, sub, note) {
+    // onCancel: shows a Cancel button (Mark 2026-11-30: "can you add a cancel button to this?").
+    function showBusy(title, sub, note, onCancel) {
       const box = document.getElementById("busy");
       if (!box) return;
+      const cb = document.getElementById("busyCancel");
+      if (cb) { cb.hidden = !onCancel; cb.disabled = false; cb.textContent = "Cancel"; cb.onclick = onCancel ? () => { cb.disabled = true; cb.textContent = "Cancelling…"; onCancel(); } : null; }
       document.getElementById("busyTtl").textContent = title;
       document.getElementById("busySub").innerHTML = sub || "";
       document.getElementById("busyNote").innerHTML = note ||
@@ -1120,6 +1126,7 @@
     }
     function hideBusy() {
       clearInterval(busyTimer); busyTimer = null;
+      const cb = document.getElementById("busyCancel"); if (cb) { cb.hidden = true; cb.onclick = null; }
       const box = document.getElementById("busy");
       if (box) box.hidden = true;
     }
@@ -2737,11 +2744,13 @@
       const btn = document.getElementById("scanPdf");
       btn.disabled = true;
       setScopeStatus('<span class="spin"></span>Reading drawing numbers from the PDF…');
+      const abort = new AbortController();
       showBusy("Reading your documents…",
         filesLine() + "<br>Finding the drawing number on every page, and working out which files are drawings and which are parts lists.",
-        "This is the quick read — it costs pennies, not a take-off.");
+        "This is the quick read — it costs pennies, not a take-off.", () => abort.abort());
       try {
         const r = await fetch(RAILWAY_URL + "/api/takeoff/index", {
+          signal: abort.signal,
           method: "POST", headers: { "Content-Type": "application/json" },
           // Follow the chosen reading depth. The cheap tier misreads continuation pages — it groups
           // two sheets into one drawing — and this read is what every later count is measured
@@ -2813,7 +2822,9 @@
             escHtml(leftOut.slice(0, 4).map((s) => s.number + (s.title ? " " + s.title : "")).join(", ")) +
             (leftOut.length > 4 ? " …" : "") + ") — use put back if that's wrong." : ""));
       } catch (e) {
-        setScopeStatus("Couldn’t read the PDF (" + (e.message || e) + "). Use ↻ to try again, or pick the " +
+        // Cancelled: nothing changes — the earlier read and every allocation stay as they were.
+        if (e && e.name === "AbortError") setScopeStatus("Read cancelled. Nothing changed — the earlier read and your allocations are kept. Use ↻ Re-read when you want a fresh one.");
+        else setScopeStatus("Couldn’t read the PDF (" + (e.message || e) + "). Use ↻ to try again, or pick the " +
           "components and drawings yourself below.");
       } finally { hideBusy(); scanning = false; btn.disabled = false; updateScanBtn(); }
     }
