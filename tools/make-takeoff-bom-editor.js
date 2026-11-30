@@ -71,6 +71,22 @@ const SHIM = `
     resolveReady(true);
   });
   post("takeoff:ready");                      // the parent waits for this before sending rows
+  // Say what Save does here: it saves the take-off, nothing goes to the project until it is approved.
+  document.addEventListener("DOMContentLoaded", function () {
+    var btn = document.getElementById("save-project");
+    if (btn) {
+      var fix = function () { var t = btn.textContent; if (t.indexOf("Save to Project") >= 0) btn.textContent = t.replace("Save to Project", "Save to take-off"); };
+      fix(); new MutationObserver(fix).observe(btn, { childList: true, characterData: true, subtree: true });
+      btn.title = "Keep these edits in the take-off. Nothing is written to the project until the take-off is approved.";
+    }
+    if (typeof window.showToast === "function") {
+      var st = window.showToast;
+      window.showToast = function (msg, kind) {
+        if (msg === "Saved to project. Totals recalculated.") msg = "Saved to the take-off. Nothing goes to the project until the take-off is approved.";
+        return st.apply(this, [msg, kind].concat([].slice.call(arguments, 2)));
+      };
+    }
+  });
 
   // A lookup picked in a cell is saved as its bare record ID. Real records read back as
   // {ID, display_value}; here the row IS the read-back, so it is given its name from the editor's own
@@ -130,6 +146,14 @@ const SHIM = `
           return Promise.resolve({ code: 3000, data: project || {} });
         },
         updateRecord: function (a) {
+          // "Save to Project" pokes the PROJECT record to recalc its totals. A take-off has no project rows yet:
+          // the save is the take-off's own (every edit already went to the parent). Marked-deleted rows leave,
+          // as the project's delete workflow would do. (2026-11-30: it answered "no such row: <project id>".)
+          if (a && a.reportName && a.reportName !== BOM_REPORT) {
+            rows = rows.filter(function (x) { return !(x.DELETE_field === true || x.DELETE_field === "true"); });
+            changed(); post("takeoff:saved");
+            return Promise.resolve(OK);
+          }
           var r = byId(a && a.id), d = (a && a.data && a.data.data) || {};
           if (!r) return Promise.reject(new Error("no such row: " + (a && a.id)));
           for (var k in d) r[k] = withLabel(k, d[k]);
