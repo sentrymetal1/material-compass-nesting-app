@@ -1744,6 +1744,9 @@
       if(parts.length) parts.forEach(function(p){ const c=get(p.component), t=Number(p.total)||0; c.out+=t; c.outBy[label]=(c.outBy[label]||0)+t; }); else jobCost+=tot; });
     const muM=(muPct(S,"material")||0)/100, muO=(muPct(S,"outside")||0)/100;
     const names=order.filter(function(n){ return n!=="(no component)"||C[n].rows.length; });
+    // The order the quote lists them in (Mark 2026-11-30: his letter goes stairs, railing, pump supports, jambs, ladder).
+    const ord=arr(S.quote_comp&&S.quote_comp.order), at=function(n){ const i=ord.indexOf(n); return i<0?1e9:i; };
+    if(ord.length) names.sort(function(a,b){ return at(a)-at(b); });
     const direct=function(c){ return c.mat*(1+muM)+c.lab+c.out*(1+muO); };
     const base=names.reduce(function(a,n){ return a+direct(C[n]); },0);
     const qs=S.quote_comp||{}, step=qs.round!=null?Number(qs.round):50;
@@ -1761,7 +1764,10 @@
     const mats=Array.from(new Set(c.rows.map(function(r){ return /alum/i.test(r.material_type)?"Aluminum":/stainless/i.test(r.material_type)?"Stainless steel":/steel|carbon/i.test(r.material_type)?"Steel":""; }).filter(Boolean)));
     const buy=c.rows.filter(function(r){ return /buy/i.test(String(r.disposition||"")); }).map(function(r){ return [r.size,r.form_type].filter(Boolean).join(" "); });
     const l1=(c.units>1?c.units+" Pcs ":"")+c.name, l2=[mats.join(" / "),F.type?FT[F.type]:"",F.spec||""].filter(Boolean).join(", ");
-    return [l1,l2,buy.length?"Includes "+Array.from(new Set(buy)).slice(0,3).join(", ")+(buy.length>3?" …":"")+" (bought in)":""].filter(Boolean).join("\n");
+    // The main members, heaviest first (Mark's letter: "12\" C x 12' long", "3\" Aluminum channel with bar brackets").
+    const mem={}; c.rows.forEach(function(r){ if(/buy/i.test(String(r.disposition||""))) return; const k=[r.size,String(r.form_type||"").replace(/\s*-\s*.*$/,"").toLowerCase()].filter(Boolean).join(" "); if(!k) return; const w=rowWeight(r); mem[k]=(mem[k]||0)+(w?w.total:0); });
+    const top=Object.keys(mem).sort(function(a,b){ return mem[b]-mem[a]; }).slice(0,3);
+    return [l1,l2,top.length?top.join(", ")+(Object.keys(mem).length>3?" and misc.":""):"",buy.length?"Includes "+Array.from(new Set(buy)).slice(0,3).join(", ")+(buy.length>3?" …":"")+" (bought in)":""].filter(Boolean).join("\n");
   }
   // ---- COMPONENTS TAB (Mark 2026-11-29: "components breakdown to be its separate tab ... material, labor, and hours,
   // weight, surface area, and any other pertinent information"). One row per component with the numbers behind
@@ -1805,44 +1811,93 @@
     return h;
   }
   function quoteCompSet(kind,name,el){ const v=el.value; sumEdit(function(S){ S.quote_comp=S.quote_comp||{}; if(kind==="round"){ S.quote_comp.round=Number(v); return; }
+    if(kind==="title"||kind==="excl"||kind==="tax_rate"||kind==="tax_calc"){ S.quote_comp[kind]=String(v); return; }
     const m=S.quote_comp[kind]=Object.assign({},S.quote_comp[kind]||{}); if(kind==="price"){ const n=String(v).replace(/[$,\s]/g,""); if(n===""||!Number.isFinite(Number(n))) delete m[name]; else m[name]=Number(n); } else { if(String(v).trim()==="") delete m[name]; else m[name]=String(v); } }); }
+  function quoteCompMove(name,dir){ const names=quoteByComponent(loadResult()).lines.map(function(x){ return x.name; }), i=names.indexOf(name), j=i+dir;
+    if(i<0||j<0||j>=names.length) return; names[i]=names[j]; names[j]=name; sumEdit(function(S){ S.quote_comp=S.quote_comp||{}; S.quote_comp.order=names; }); }
+  function quoteCompDefaultExcl(R){ return quoteByComponent(R).notIncl.map(function(n){ return n+" Not included"; }).join("\n"); }
+  // THE QUOTE LETTER (Mark 2026-11-30, with his Tonawanda quote: "create the pricing for components based on this
+  // quote, with the breakdown of what I determined with the AI Take-Off"). Heading, detailing, one block per
+  // component (lines, price, note), the Not included lines, tax. Card, preview, Copy and Print all read this.
+  function quoteLetter(R){
+    const Q=quoteByComponent(R), qs=sumState(R).quote_comp||{}, blocks=[];
+    const pname=(PROJECT_HEAD&&PROJECT_HEAD.name)||"";
+    const title=qs.title!=null?qs.title:"Components for GC installation"+(pname?" at "+pname:"");
+    if(Q.detailing!=null) blocks.push({lines:String((qs.desc||{}).__detailing||"Detailing for items below").split("\n"), price:Q.detailing, note:(qs.note||{}).__detailing||""});
+    Q.lines.forEach(function(x){ blocks.push({lines:String(x.desc||x.name).split("\n"), price:x.price, note:x.note||""}); });
+    const excl=String(qs.excl!=null?qs.excl:quoteCompDefaultExcl(R)).split("\n").map(function(t){ return t.trim(); }).filter(Boolean);
+    const rs=String(qs.tax_rate!=null?qs.tax_rate:"").replace(/[%\s]/g,""); let rate=rs===""?null:Number(rs); if(rate!=null&&!(rate>=0)) rate=null; if(rate!=null&&rate>=1) rate=rate/100;
+    const taxAmt=rate!=null&&qs.tax_calc==="1"?Math.round(Q.total*rate*100)/100:null;
+    return {Q:Q, title:title, blocks:blocks, excl:excl, rate:rate, rateText:rs, tax:rate!=null?{amt:taxAmt}:null, total:Q.total};
+  }
+  function quoteMoney(v){ return v==null?"$ TBD":"$ "+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function quoteRateText(L){ return L.rateText.indexOf(".")===0||Number(L.rateText)<1?L.rateText:(L.rate*100).toFixed(3).replace(/0+$/,"").replace(/\.$/,"")+"%"; }
   function quoteCompText(R){
-    const Q=quoteByComponent(R), money=function(v){ return v==null?"$ TBD":"$ "+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }, out=[];
-    if(Q.detailing!=null) out.push("Detailing for items below\t"+money(Q.detailing),"");
-    Q.lines.forEach(function(x){ const d=String(x.desc||x.name).split("\n"); out.push(d[0]+"\t"+money(x.price)+(x.note?"\t"+x.note:"")); d.slice(1).forEach(function(t){ out.push(t); }); out.push(""); });
-    Q.notIncl.forEach(function(n){ out.push(n+" Not included"); }); if(Q.notIncl.length) out.push("");
-    out.push("Total\t"+money(Q.total)); const cl=quoteNotesText(R); if(cl) out.push("","CLARIFICATIONS:",cl);
+    const L=quoteLetter(R), out=[];
+    if(L.title) out.push(L.title,"");
+    L.blocks.forEach(function(b){ out.push(b.lines[0]+"\t"+quoteMoney(b.price)+(b.note?"\t"+b.note.split("\n")[0]:"")); const nt=b.note.split("\n"); for(let i=1;i<Math.max(b.lines.length,nt.length);i++){ const t=b.lines[i]||"", nl=nt[i]; out.push(t+(nl?"\t\t"+nl:"")); } out.push(""); });
+    L.excl.forEach(function(t){ out.push(t); }); if(L.excl.length) out.push("");
+    if(L.tax) out.push("Tax    "+quoteRateText(L)+" Est.\t"+quoteMoney(L.tax.amt),"");
+    out.push("Total\t"+quoteMoney(L.total)); const cl=quoteNotesText(R); if(cl) out.push("","CLARIFICATIONS:",cl);
     return out.join("\n");
   }
   function copyQuoteComp(){ const t=quoteCompText(loadResult());
     try{ navigator.clipboard.writeText(t).then(function(){ mcAlert("Copied the quote by component. Paste it into your quote letter.",{title:"Quote by component"}); },function(){ window.prompt("Copy this:",t); }); }catch(e){ window.prompt("Copy this:",t); } }
+  // The letter laid out like Mark's: lines on the left, price, then the note beside it.
+  function quoteLetterHtml(R){
+    const L=quoteLetter(R), td='style="vertical-align:top;padding:2px 10px 2px 0"';
+    let h='<div class="qletter" style="font-family:Calibri,Arial,sans-serif;font-size:14px;line-height:1.35;color:#111">'+(L.title?'<div style="text-decoration:underline;margin-bottom:14px">'+esc(L.title)+'</div>':'')+'<table style="border-collapse:collapse;width:100%">';
+    L.blocks.forEach(function(b){ h+='<tr><td '+td+'>'+b.lines.map(esc).join("<br>")+'</td><td style="white-space:nowrap;vertical-align:top;padding:2px 18px 2px 0">'+esc(quoteMoney(b.price))+'</td><td '+td+'>'+esc(b.note).replace(/\n/g,"<br>")+'</td></tr><tr><td colspan="3" style="height:14px"></td></tr>'; });
+    if(L.excl.length) h+='<tr><td colspan="3" '+td+'>'+L.excl.map(esc).join("<br>")+'</td></tr><tr><td colspan="3" style="height:14px"></td></tr>';
+    if(L.tax) h+='<tr><td '+td+'>Tax&nbsp;&nbsp;&nbsp;&nbsp;'+esc(quoteRateText(L))+' Est.</td><td style="white-space:nowrap;vertical-align:top">'+esc(quoteMoney(L.tax.amt))+'</td><td></td></tr>';
+    return h+'</table></div>';
+  }
+  function printQuoteComp(){ const R=loadResult(), w=window.open("","_blank"); if(!w){ mcAlert("Your browser blocked the print window. Allow pop-ups for this site and try again.",{title:"Quote by component"}); return; }
+    w.document.write('<!DOCTYPE html><html><head><title>'+esc(quoteLetter(R).title||"Quote by component")+'</title><style>body{margin:40px 48px}@media print{body{margin:0}}</style></head><body>'+quoteLetterHtml(R)+'</body></html>');
+    w.document.close(); setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },300); }
+  const QL_PREVIEW={open:false};
   function quoteCompCardHtml(R){
     if(!arr(R.rows).length) return "";
-    const Q=quoteByComponent(R), m=function(v){ return v==null?"—":"$"+Math.round(v).toLocaleString(); };
-    const T=sumCalc(R);
-    const row=function(name,key,desc,price,calc,note,brk,typed){ return '<tr><td style="width:55%"><textarea class="lab-in txt" rows="'+Math.max(2,String(desc).split("\n").length)+'" style="width:100%;font:inherit;font-size:13px;text-align:left" onchange="quoteCompSet(\'desc\','+escAttr(JSON.stringify(key))+',this)">'+esc(desc)+'</textarea>'+
+    const Q=quoteByComponent(R), L=quoteLetter(R), qs=sumState(R).quote_comp||{}, m=function(v){ return v==null?"—":"$"+Math.round(v).toLocaleString(); };
+    const T=sumCalc(R), n0=function(v){ return Math.round(v).toLocaleString(); };
+    const js=function(v){ return escAttr(JSON.stringify(v)); };
+    const row=function(key,desc,price,calc,note,brk,typed,mv){ return '<tr><td style="width:55%">'+
+        (mv?'<div style="float:right;margin-left:6px;display:flex;flex-direction:column;gap:2px">'+(mv.up?'<span class="pillbtn" title="Move up" onclick="quoteCompMove('+js(key)+',-1)">▲</span>':'')+(mv.down?'<span class="pillbtn" title="Move down" onclick="quoteCompMove('+js(key)+',1)">▼</span>':'')+'</div>':'')+
+        '<textarea class="lab-in txt" rows="'+Math.max(2,String(desc).split("\n").length)+'" style="width:calc(100% - 34px);font:inherit;font-size:13px;text-align:left" onchange="quoteCompSet(\'desc\','+js(key)+',this)">'+esc(desc)+'</textarea>'+
         (brk?'<div class="src" style="font-size:11px;margin-top:2px">'+brk+'</div>':'')+'</td>'+
-      '<td class="num" style="vertical-align:top"><input class="lab-in" style="width:96px;font-weight:700'+(typed?';background:#fff8e6':'')+'" placeholder="'+(calc>0?escAttr(m(calc)):"enter price")+'" value="'+(price!=null?escAttr(Math.round(price).toLocaleString()):"")+'" onchange="quoteCompSet(\'price\','+escAttr(JSON.stringify(key))+',this)" title="'+(typed?"Typed price. Clear it to go back to the worked-out price.":"Worked out, rounded. Type a price to set it.")+'"></td>'+
-      '<td style="vertical-align:top"><input class="lab-in txt" style="width:100%;text-align:left" placeholder="note, e.g. As AIS only" value="'+escAttr(note||"")+'" onchange="quoteCompSet(\'note\','+escAttr(JSON.stringify(key))+',this)"></td></tr>'; };
-    const brk=function(c){ const b=[]; if(c.mat) b.push("material "+m(c.mat)); if(c.lab) b.push("labor "+m(c.lab)); if(c.out) b.push("outside "+m(c.out));
-      if(c.unpriced) b.push('<span style="color:var(--ylw)">'+c.unpriced+' line'+(c.unpriced===1?'':'s')+' with no $/lb</span>'); if(!c.rows.length) b.push('<span style="color:var(--ylw)">no lines — type a price</span>'); return b.join(" · "); };
+      '<td class="num" style="vertical-align:top"><input class="lab-in" style="width:96px;font-weight:700'+(typed?';background:#fff8e6':'')+'" placeholder="'+(calc>0?escAttr(m(calc)):"enter price")+'" value="'+(price!=null?escAttr(Math.round(price).toLocaleString()):"")+'" onchange="quoteCompSet(\'price\','+js(key)+',this)" title="'+(typed?"Typed price. Clear it to go back to the worked-out price.":"Worked out, rounded. Type a price to set it.")+'">'+
+        (typed&&calc>0?'<div class="src" style="font-size:11px;margin-top:2px" title="What the take-off works out, against the price you typed">take-off '+m(calc)+'<br>'+(price>=calc?'+':'')+Math.round((price-calc)/calc*100)+'%</div>':'')+'</td>'+
+      '<td style="vertical-align:top"><textarea class="lab-in txt" rows="'+Math.max(1,String(note||"").split("\n").length)+'" style="width:100%;font:inherit;font-size:12.5px;text-align:left" placeholder="note, e.g. As AIS only" onchange="quoteCompSet(\'note\','+js(key)+',this)">'+esc(note||"")+'</textarea></td></tr>'; };
+    // The take-off behind each price (Mark: "with the breakdown of what I determined with the AI Take-Off").
+    const brk=function(x){ const c=x.c, b=[];
+      if(c.lb+c.buyLb) b.push(n0(c.lb+c.buyLb)+" lb"); if(c.sa) b.push(n0(c.sa)+" sq ft"); if(c.hrs+x.jobHrs>0.05) b.push(labFmt(c.hrs+x.jobHrs,1)+" h");
+      if(c.mat) b.push("material "+m(c.mat)); if(c.lab) b.push("labor "+m(c.lab)); if(c.out) b.push("outside "+m(c.out)); if(x.jobAmt>0.5) b.push("job-wide "+m(x.jobAmt)); if(x.muAmt>0.5) b.push("markup "+m(x.muAmt));
+      if(c.unpriced) b.push('<span style="color:var(--ylw)">'+c.unpriced+' line'+(c.unpriced===1?'':'s')+' with no $/lb</span>'); if(!c.rows.length&&!c.out) b.push('<span style="color:var(--ylw)">no take-off lines — type a price, or tick it under an outside cost\u2019s “applies to”</span>'); return b.join(" · "); };
     // WHAT IS NOT PRICED YET, first (Mark 2026-11-29: "is this off because of the material not being priced as
     // well as not calculating the labor?"): a price that leaves out labor or material must say so.
     const S0=sumState(R), warn=[];
-    if(T.labOpen>0.05) warn.push("<b>"+labFmt(T.labOpen,1)+" h of shop labor have no rate</b> — "+(SUM_RATES_ERR?"your shop labor rates could not be read just now ("+esc(SUM_RATES_ERR).slice(0,90)+"). Type a $/h for each labor type in the Job summary above, or reload later.":"enter a $/h for them in the Job summary above."));
+    if(T.labOpen>0.05) warn.push("<b>"+labFmt(T.labOpen,1)+" h of shop labor have no rate</b> — "+(SUM_RATES_ERR?"your shop labor rates could not be read just now ("+esc(SUM_RATES_ERR).slice(0,90)+"). Type a $/h for each labor type in the Job summary on the Quote tab, or reload later.":"enter a $/h for them in the Job summary on the Quote tab."));
     if(SUM_RATES&&SUM_RATES.stale) warn.push("Using the labor rates last read on "+esc(String(SUM_RATES.saved_at||"").slice(0,10))+": the data service could not be reached for fresh ones.");
     const noRate=T.order.filter(function(mt){ return S0.mat_rate[mt]==null && T.mats[mt].lb>0; });
-    if(noRate.length) warn.push("<b>No material price for "+noRate.map(esc).join(", ")+"</b> — enter a $/lb in the Job summary\u2019s Material section above; until then these components\u2019 material is $0.");
-    let h='<div class="card" id="quoteCompCard"><h2>📄 Quote by component <span class="lt">— one priced line per component, like your quote letter</span></h2><div class="body">'+
+    if(noRate.length) warn.push("<b>No material price for "+noRate.map(esc).join(", ")+"</b> — enter a $/lb in the Job summary\u2019s Material section on the Quote tab; until then these components\u2019 material is $0.");
+    let h='<div class="card" id="quoteCompCard"><h2>📄 Quote by component <span class="lt">— laid out like your quote letter; the take-off behind each price under it</span></h2><div class="body">'+
       (warn.length?'<div style="margin:0 0 10px;padding:8px 12px;border:1px solid #f0cf94;border-radius:8px;background:#fff8e6;color:#6b3d00;font-size:12.5px">⚠ Not priced yet:<ul style="margin:4px 0 0 18px;padding:0">'+warn.map(function(w){ return "<li>"+w+"</li>"; }).join("")+'</ul></div>':'')+
       '<div class="src" style="margin-bottom:8px;font-size:12px">Each price = the component\u2019s material + shop labor + its share of the outside costs, with your markup; job-wide hours and costs are spread by cost. Round to '+
-        '<select onchange="quoteCompSet(\'round\',\'\',this)" style="font-size:12px">'+[[0,"the cent"],[10,"$10"],[50,"$50"],[100,"$100"]].map(function(o){ return '<option value="'+o[0]+'"'+(Q.step===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join("")+'</select>. Type over any price or description.</div>'+
+        '<select onchange="quoteCompSet(\'round\',\'\',this)" style="font-size:12px">'+[[0,"the cent"],[10,"$10"],[50,"$50"],[100,"$100"]].map(function(o){ return '<option value="'+o[0]+'"'+(Q.step===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join("")+'</select>. Type over any price, line or note; a typed price shows the take-off\u2019s figure under it. ▲▼ set the order.</div>'+
+      '<div style="margin-bottom:8px"><span class="src" style="font-size:12px">Heading</span> <input class="lab-in txt" style="width:70%;text-align:left;font-weight:600" value="'+escAttr(L.title)+'" onchange="quoteCompSet(\'title\',\'\',this)"></div>'+
       '<table><thead><tr><th>Line (first line is the heading)</th><th class="num">Price</th><th>Note</th></tr></thead><tbody>';
-    if(Q.detailing!=null||Q.detailCost) h+=row("Detailing","__detailing",((sumState(R).quote_comp||{}).desc||{}).__detailing||"Detailing for items below",Q.detailing,Q.detailCost,((sumState(R).quote_comp||{}).note||{}).__detailing,"",((sumState(R).quote_comp||{}).price||{}).__detailing!=null);
-    Q.lines.forEach(function(x){ h+=row(x.name,x.name,x.desc,x.price,x.calc,x.note,brk(x.c),x.typed); });
-    h+='<tr class="wt-total"><td><b>Total</b>'+(Math.abs(Q.total-(T.quote||0))>1&&T.quote?' <span class="src" style="font-weight:400">(job summary: '+m(T.quote)+' — the difference is rounding and typed prices)</span>':'')+'</td><td class="num"><b>'+m(Q.total)+'</b></td><td></td></tr></tbody></table>'+
-      (Q.notIncl.length?'<div style="margin-top:8px;font-size:13px"><b>Not included:</b> '+Q.notIncl.map(esc).join(" · ")+' <span class="src">(outside costs answered “by others”)</span></div>':'')+
-      '<div style="margin-top:10px"><button class="applybtn" onclick="copyQuoteComp()">Copy the quote by component</button> <span class="src" style="font-size:12px">— lines, prices, not-included items and the clarifications, ready to paste into your quote letter</span></div>'+
+    const qd=qs.desc||{}, qn=qs.note||{}, qp=qs.price||{};
+    h+=row("__detailing",qd.__detailing||"Detailing for items below",Q.detailing,Q.detailCost,qn.__detailing,Q.detailCost?"detailing (outside cost) "+m(Q.detailCost):'<span class="src">leave blank to leave it off the quote</span>',qp.__detailing!=null,null);
+    Q.lines.forEach(function(x,i){ h+=row(x.name,x.desc,x.price,x.calc,x.note,brk(x),x.typed,{up:i>0,down:i<Q.lines.length-1}); });
+    h+='<tr><td colspan="3"><div class="src" style="font-size:12px;margin:4px 0 2px">Not included — one per line, printed as written'+(qs.excl!=null?' · <span class="pillbtn" onclick="quoteCompSet(\'excl\',\'\',{value:'+js(quoteCompDefaultExcl(R))+'})" title="Back to the outside costs answered “by others”">↺ from by-others</span>':'')+'</div>'+
+      '<textarea class="lab-in txt" rows="'+Math.max(2,L.excl.length+1)+'" style="width:100%;font:inherit;font-size:13px;text-align:left" placeholder="e.g. Lintels for doors, overhead doors and Louvers Not included" onchange="quoteCompSet(\'excl\',\'\',this)">'+esc(qs.excl!=null?qs.excl:quoteCompDefaultExcl(R))+'</textarea></td></tr>'+
+      '<tr><td>Tax <input class="lab-in" style="width:70px" placeholder="e.g. .0875" value="'+escAttr(L.rateText)+'" onchange="quoteCompSet(\'tax_rate\',\'\',this)"> Est. <span class="src" style="font-size:11.5px">— blank leaves tax off</span></td>'+
+        '<td class="num">'+(L.tax?'<select style="font-size:12px" onchange="quoteCompSet(\'tax_calc\',\'\',this)"><option value=""'+(qs.tax_calc==="1"?'':' selected')+'>$ TBD</option><option value="1"'+(qs.tax_calc==="1"?' selected':'')+'>'+escAttr(quoteMoney(Math.round(Q.total*L.rate*100)/100))+'</option></select>':'')+'</td><td></td></tr>';
+    h+='<tr class="wt-total"><td><b>Total</b>'+(Math.abs(Q.total-(T.quote||0))>1&&T.quote?' <span class="src" style="font-weight:400">(job summary: '+m(T.quote)+' — the difference is rounding and typed prices)</span>':'')+'</td><td class="num"><b>'+m(Q.total)+'</b>'+(L.tax&&L.tax.amt!=null?'<div class="src" style="font-size:11px">+ tax '+m(L.tax.amt)+'</div>':'')+'</td><td></td></tr></tbody></table>'+
+      '<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="applybtn" onclick="copyQuoteComp()">Copy</button> <button class="applybtn" onclick="printQuoteComp()">Print / save as PDF</button> '+
+        '<button class="applybtn" style="background:#fff;color:var(--blue);border:1px solid var(--blue)" onclick="QL_PREVIEW.open=!QL_PREVIEW.open;render()">'+(QL_PREVIEW.open?'Hide':'Show')+' the letter</button>'+
+        '<span class="src" style="font-size:12px">— heading, lines, prices, notes, not included and tax, as your quote letter lays them out</span></div>'+
+      (QL_PREVIEW.open?'<div style="margin-top:12px;padding:24px 28px;border:1px solid #dfe5ec;border-radius:8px;background:#fff">'+quoteLetterHtml(R)+'</div>':'')+
       '</div></div>';
     return h;
   }
