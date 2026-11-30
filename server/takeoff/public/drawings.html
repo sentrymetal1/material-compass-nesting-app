@@ -517,7 +517,7 @@ function confOf(g){const c=g&&S.R&&S.R.material_confirm&&S.R.material_confirm[ke
   if(!c)return{state:"todo"};return{state:c.sig===rowsSig(g)?"done":"changed",at:c.at}}
 let MARKS_ALL=null,MARKS_R=null;
 function allMarks(){if(MARKS_R===S.R&&MARKS_ALL)return MARKS_ALL;const s=new Set();
-  S.sheets.forEach(g=>g.rows.forEach(r=>{const m=normMark(r.member_mark);if(m&&/[a-z]/.test(m)&&/\d/.test(m))s.add(m)}));
+  S.sheets.forEach(g=>g.rows.forEach(r=>{const m=ownTag(r.member_mark)?"":normMark(r.member_mark);if(m&&/[a-z]/.test(m)&&/\d/.test(m))s.add(m)}));
   MARKS_R=S.R;return(MARKS_ALL=s)}
 function sheetIssues(g){
   const flagged=[];g.rows.forEach((r,i)=>{const f=flagsOf(r);if(f.length)flagged.push({r,i,f})});
@@ -527,7 +527,10 @@ function sheetIssues(g){
   const ps=partsOf(g),reading=ps.some(p=>!S.marks[keyOf(p)]),unread=ps.some(p=>S.marks[keyOf(p)]&&S.marks[keyOf(p)].err);
   return{flagged,missing,reading,unread,n:flagged.length+missing.length}}
 // Was this line's mark found printed on its drawing? null = the drawing hasn't been read.
-function printedOnSheet(g,r){const m=normMark(r.member_mark);if(!m)return null;let read=0,n=0;
+/* AI-001, AI-012 …: the take-off's own number for a line with no piece mark on the drawing (csv-feed, the BOM Editor's Tag).
+   Never printed, so it is not looked for: no "?" on it (Mark 2026-11-30: "Not found — is this because I manually added material?"). */
+const ownTag=t=>/^ai-?\d+$/i.test(String(t||"").trim());
+function printedOnSheet(g,r){if(ownTag(r.member_mark))return null;const m=normMark(r.member_mark);if(!m)return null;let read=0,n=0;
   partsOf(g).forEach(p=>{const e=S.marks[keyOf(p)];if(e&&e.words){read++;n+=hitsOn(keyOf(p),m).length}});return read?n>0:null}
 function nextTodo(from){const n=S.sheets.length;for(let k=1;k<=n;k++){const gi=(from+k+n)%n;if(S.sheets[gi].rows.length&&confOf(S.sheets[gi]).state!=="done")return gi}return -1}
 function renderProg(){renderStatus();const b=$("prog");if(!b)return;const n=matSheets().length;if(!n){b.hidden=true;return}
