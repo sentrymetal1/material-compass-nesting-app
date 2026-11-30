@@ -905,7 +905,18 @@
     catch(e){ LAB_ERR=e.message; }
     render();
   }
-  function labEdit(fn){ const R=loadResult(); if(!R.labor) return; fn(R.labor); R.labor.edited=true; saveResult(R); render(); }
+  function labEdit(fn){ const R=loadResult(); if(!R.labor) return; fn(R.labor); R.labor.edited=true; saveResult(R); render(); labRefocus(); }
+  // TAB MOVES ALONG THE ROW (Mark 2026-11-30: "if I enter a number and tab, it goes to total hours"). A typed
+  // value saves on Tab and the table is redrawn, which lost the box Tab was moving to. Where Tab was headed is
+  // noted on the key press and focused again after the redraw.
+  let LAB_NEXT=null;
+  document.addEventListener("keydown",function(e){
+    if(e.key!=="Tab") return; const t=e.target; if(!t||!t.closest||!t.closest("#labBuckets")) return;
+    const ins=Array.prototype.slice.call(document.querySelectorAll("#labBuckets input"));
+    const i=ins.indexOf(t); if(i<0) return; LAB_NEXT={i:i+(e.shiftKey?-1:1), at:Date.now()};
+  },true);
+  function labRefocus(){ const n=LAB_NEXT; LAB_NEXT=null; if(!n||Date.now()-n.at>1500) return;
+    setTimeout(function(){ const el=document.querySelectorAll("#labBuckets input")[n.i]; if(el){ el.focus(); if(el.select&&el.type!=="checkbox") el.select(); } },0); }
   function labNum(v){ const n=Number(String(v).replace(/,/g,"")); return Number.isFinite(n)&&n>=0?n:null; }
   // Each line is Qty x Hrs each = Total (Mark, 2026-10-12). Qty is what the standard counts —
   // pieces, ft of cut, ft of weld, tons, joints — for the whole job. Editing Qty or Hrs each
