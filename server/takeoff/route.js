@@ -348,6 +348,16 @@ async function takeoffHandler(req, res, deps) {
     });
     if (fill.component) console.log("[takeoff] filled component on " + fill.component + " rows from the confirmed scope");
 
+    // 1a-00. ANCHORS / FASTENERS SET AT A SPACING: count = (run / spacing + 1) per piece, done here, not by the model.
+    try {
+      (Array.isArray(out.features) ? out.features : []).forEach(function (f) {
+        if (!f || !/^(anchor|fastener|bolt)$/.test(String(f.feature || ""))) return;
+        const sp = Number(f.spacing_in), run = Number(f.run_ft), per = Math.max(1, Math.round(Number(f.per_piece) || 1));
+        if (sp > 0 && run > 0) { const each = Math.floor(run * 12 / sp) + 1; f.count = each * per; f.count_basis = each + " per piece (" + run + " ft @ " + sp + "\" O.C.) x " + per; }
+        else if (per > 1 && Number(f.count) > 0 && !f.count_basis) { f.count_basis = f.count + " x " + per + " pieces"; f.count = Number(f.count) * per; }
+      });
+    } catch (e) { /* a count, never a failure */ }
+
     // 1a-0. A BUYOUT NAMED BUT NOT TAKEN OFF. The summary lists what we buy in; every one of those has to
     // be priced, so one with no buyout row is a gap the estimator sees (Tonawanda 2026-11-29: grating and
     // the Moultrie railings were named as buyouts and never became rows).

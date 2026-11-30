@@ -153,7 +153,7 @@ const WELD_ITEM = {
 const FEATURE_ITEM = {
   type: "object",
   properties: {
-    feature:     { type: "string", description: "EXACTLY one of: 'hole' (drilled or punched), 'cope' (end cut to clear a flange), 'notch' (block-out, clip, small cut-out), 'miter' (angled end cut), 'bend' (pipe/tube/bar bent), 'brake' (plate/sheet press-brake bend), 'roll' (plate/angle/pipe rolled to a radius), 'bolt' (a bolt installed in the shop)." },
+    feature:     { type: "string", description: "EXACTLY one of: 'hole' (drilled or punched), 'cope' (end cut to clear a flange), 'notch' (block-out, clip, small cut-out), 'miter' (angled end cut), 'bend' (pipe/tube/bar bent), 'brake' (plate/sheet press-brake bend), 'roll' (plate/angle/pipe rolled to a radius), 'bolt' (a bolt installed in the shop), 'anchor' (anchor bolt, adhesive / expansion / cast-in anchor into concrete or masonry), 'fastener' (any other bolt, nut, screw or stud supplied with the work, shop or field)." },
     count:       { type: "number", description: "How many in ONE unit of the component (never multiplied by units). Holes: total holes. Copes/notches/mitres: total cuts. Bends: total bends. Brake: total bends (hits). Roll: pieces rolled. Bolts: total bolts." },
     member:      { type: "string", description: "The member it is on, as form + size the way the BOM writes it, e.g. 'Beam - W W12 x 26', 'Pipe 1-1/2\" SCH 40 (STD)', 'Plate 1/2\"'." },
     member_mark: { type: "string", description: "Part mark(s), if shown." },
@@ -162,6 +162,10 @@ const FEATURE_ITEM = {
     double:      { type: "boolean", description: "Copes: true for a double cope (top AND bottom flange)." },
     length_ft:   { type: "number", description: "Roll: length rolled per piece, in feet." },
     pretension:  { type: "boolean", description: "Bolts: true if slip-critical / pretensioned (turn-of-nut, TC bolts), false for snug tight." },
+    kind_text:   { type: "string", description: "Anchors and fasteners: what it is as printed, e.g. '5/8\" SS adhesive anchor', '3/4\" A307 anchor bolt', '1/4\" SS self-tapping screw'." },
+    spacing_in:  { type: "number", description: "Anchors and fasteners set at a spacing ('@ 24\" O.C.'): the spacing in inches. Give it with run_ft and the count is worked out in code." },
+    run_ft:      { type: "number", description: "With spacing_in: the length in feet the spacing runs along, per piece (e.g. the jamb's 12'-0\")." },
+    per_piece:   { type: "number", description: "Anchors and fasteners: how many pieces of the member carry this set (e.g. 4 anchors per base plate x 3 base plates -> count 4, per_piece 3). Default 1." },
     component:   { type: "string", description: "The component/assembly, spelled EXACTLY as in the project's confirmed scope." },
     source_sheet:{ type: "string", description: "Drawing number it was read from." },
     symbol:      { type: "string", description: "The callout as printed, short, e.g. '(4) 13/16 DIA HOLES', 'COPE TOP FLG', 'R=36\" ROLLED'." },
@@ -609,6 +613,12 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "(e.g. pipe 1-1/2 SCH 80 aluminum), length_ft = the run's length along the rail, quantity = number of runs of that " +
     "length; posts, kickplate and brackets as their own rows when the drawings or spec size them. Only what someone " +
     "ELSE supplies (by others, other trade) gets no row.\n" +
+    "ANCHORS AND FASTENERS ARE COUNTED. For every anchor, bolt, screw or stud the drawings show with the work, add a features " +
+    "entry: feature 'anchor' (into concrete / masonry: adhesive, expansion, cast-in anchor bolts) or 'fastener' (steel to steel, or " +
+    "screws into a wall), with diameter_in, kind_text as printed, and the count for ONE unit of the component. '(4) holes for 3/4\" " +
+    "anchors' on each of 3 base plates = count 4, per_piece 3. A spacing callout ('@ 24\" O.C.') = spacing_in 24 and run_ft = the " +
+    "length it runs along per piece, with per_piece; the count is worked out from that. List them even when the quote may exclude them: " +
+    "the estimator decides.\n" +
     "TWO PARTS LISTS? COMPARE THEM TO EACH OTHER. When a package carries more than one bill of material, " +
     "do NOT assume one supersedes the other and quietly take off from the bigger one. Work them against " +
     "each other line by line and fill in synopsis.reconciliation.lists_compared: what is on both, what is " +

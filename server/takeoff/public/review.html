@@ -1798,6 +1798,43 @@
     else if(/^(W|S|HP|M|I|WT|ST|MT)$/.test(pre)||/beam/.test(form)){ const d=n[0]; if(d){ const bf=pre==="I"?0.5*d:Math.max(3,Math.min(12,0.45*d+1.6)); perFt=(/T$/.test(pre)?(d+2*bf):(2*d+4*bf))/12; } }
     return perFt?perFt*L*q:null;
   }
+  // FASTENERS AND ANCHORS, COUNTED (Mark 2026-11-29: "same with estimating how many fasteners and anchors").
+  // From the take-off's anchor / fastener / bolt entries; for a take-off made before those existed, from the
+  // line notes ("(4) 7/8" holes for 3/4" adhesive anchors") × the pieces of that line. Every count says
+  // where it came from. Units built multiply it, like the material.
+  function fastenerCounts(R){
+    const items=[], unitsOf={};
+    arr(R.rows).forEach(function(r){ if(r&&!r.deleted){ const c=String(r.component||"").trim().toLowerCase(); unitsOf[c]=Math.max(unitsOf[c]||1,Math.round(Number(r.units)||1)); } });
+    const isAnchor=function(t){ return /anchor|adhesive|expansion|wedge|cast[- ]in|into (conc|masonry|wall)|epoxy/i.test(t); };
+    const feats=arr(R.features).filter(function(f){ return f&&!f.deleted&&/^(anchor|fastener|bolt)$/.test(String(f.feature||""))&&Number(f.count)>0; });
+    feats.forEach(function(f){ const u=unitsOf[String(f.component||"").trim().toLowerCase()]||1;
+      const kind=f.feature==="anchor"||isAnchor(String(f.kind_text||"")+" "+String(f.symbol||""))?"anchor":"fastener";
+      items.push({kind:kind, count:Number(f.count)*u, what:String(f.kind_text||f.symbol||f.feature), where:(f.source_sheet||"")+(f.count_basis?" · "+f.count_basis:"")+(u>1?" · × "+u+" units":"")}); });
+    if(!feats.length){
+      arr(R.rows).forEach(function(r){ if(!r||r.deleted||!(Number(r.quantity)>0)) return; const note=String(r.note||"");
+        const re=/\((\d+)\)\s*([^;()]{0,60}?)\b(anchors?|anchor bolts?|bolts?|screws?|studs?)\b([^;()]{0,30})/ig; let m, found=0;
+        while((m=re.exec(note))){ found++; const n=+m[1], t=(m[2]+m[3]+m[4]).replace(/\s+/g," ").trim(), pcs=orderQtyOf(r);
+          items.push({kind:isAnchor(t)?"anchor":"fastener", count:n*pcs, what:t, where:(r.source_sheet||"")+" · "+n+" per "+(r.size||"")+" "+(r.form_type||"")+" × "+pcs+" pcs"}); }
+        if(!found&&/\b(anchor|bolt|screw)/i.test(note)&&!/\(\d+\)/.test(note)&&/each|per|at each/i.test(note)){
+          const pcs=orderQtyOf(r), t=(note.match(/[^;]*\b(anchor|bolt|screw)[^;]*/i)||[""])[0].trim().slice(0,70);
+          items.push({kind:isAnchor(t)?"anchor":"fastener", count:pcs, what:t, where:(r.source_sheet||"")+" · 1 per piece × "+pcs+" pcs"}); }
+      });
+    }
+    // Last: hole callouts that say what goes in them ("(4) 11/16" DIA HOLES FOR (4) 5/8"Ø BOLTS"). A hole entry's
+    // count is for one unit of its component. Holes into concrete / masonry, or named anchors, are anchors.
+    if(!items.length) arr(R.features).forEach(function(f){
+      if(!f||f.deleted||f.feature!=="hole"||!(Number(f.count)>0)) return;
+      const t=String(f.symbol||"")+" "+String(f.note||""); if(!/\b(anchor|bolt|screw|stud)/i.test(t)) return;
+      // "4 holes per plate": times the pieces of that member on that sheet (lines whose note names it, e.g. "wall plate").
+      let per=1; const mk=String(f.member_mark||"").trim().toLowerCase();
+      if(mk&&/\b(per|each)\b/i.test(t)){ const n=arr(R.rows).filter(function(r){ return r&&!r.deleted&&Number(r.quantity)>0&&_sk(r.source_sheet)===_sk(f.source_sheet)&&String(r.note||"").toLowerCase().indexOf(mk)>-1; })
+        .reduce(function(a,r){ return a+(Number(r.quantity)||0); },0); if(n>1) per=n; }
+      const u=(unitsOf[String(f.component||"").trim().toLowerCase()]||1)*per, m=t.match(/for\s*\(?\d*\)?\s*([^,;]*?\b(?:anchors?|bolts?|screws?|studs?)\b)/i);
+      items.push({kind:isAnchor(t)||/wall|pier|conc|footing|foundation/i.test(String(f.member_mark||"")+" "+t)?"anchor":"fastener", count:Number(f.count)*u,
+        what:(m?m[1]:"fasteners").replace(/\s+/g," ").trim()+(f.member_mark?" — "+String(f.member_mark).toLowerCase():""), where:(f.source_sheet||"")+" · "+f.count+" per "+(mk||"piece")+(u>1?" × "+u:"")+", from the hole callout"});
+    });
+    return items;
+  }
   function sumHints(R){
     const live=function(r){ return r && !r.deleted && Number(r.quantity)>0; };
     const rows=arr(R.rows).filter(live), fab=rows.filter(function(r){ return String(r.disposition||"fabricate").toLowerCase()==="fabricate"; });
@@ -1828,6 +1865,10 @@
     const buy=rows.filter(function(r){ return /buy/i.test(String(r.disposition||"")); });
     const fit=arr(R.fittings).filter(live), fitQty=fit.reduce(function(a,f){ return a+orderQtyOf(f); },0);
     const tons=all.lb/2000, ex=R.labor_extras||{};
+    const fc=(function(){ const it=fastenerCounts(R), sum=function(k){ return it.filter(function(x){ return x.kind===k; }); };
+      const desc=function(l){ return l.slice(0,4).map(function(x){ return x.count+" "+x.what+" ("+x.where+")"; }).join("; ")+(l.length>4?"; +"+(l.length-4)+" more":""); };
+      const A=sum("anchor"), F=sum("fastener");
+      return {anch:A.reduce(function(a,x){ return a+x.count; },0), fast:F.reduce(function(a,x){ return a+x.count; },0), anchWhy:desc(A), fastWhy:desc(F)}; })();
     const n0=function(x){ return Math.round(x).toLocaleString(); };
     return {
       _lb: Math.round(all.lb),          // all fabricated steel, lb — the Qty of any cost priced by weight
@@ -1838,9 +1879,11 @@
         : perComp && Object.keys(cfin).some(function(k){ return cfin[k].type==="blast_paint"||cfin[k].type==="primer"; }) ? {likely:true, why:Object.keys(cfin).filter(function(k){ return cfin[k].type==="blast_paint"||cfin[k].type==="primer"; }).map(function(k){ return cfin[k].component; }).join(", ")+" set to blast & paint, but has no lines yet — area comes from its lines"}
         : /\bpaint|prime[dr]?\b|sspc|blast/.test(txt) ? {likely:true, why:"the specs / notes mention paint, primer or blasting"} : {why:"no paint finish chosen"+(finish?" (finish: "+finish+")":"")},
       // FASTENERS AND ANCHORS ARE SEPARATE (Mark 2026-11-29): shop/field bolts and screws vs anchors into concrete.
-      fasteners: bolts ? {likely:true, qty:bolts, why:bolts+" bolts counted on the drawings"}
+      fasteners: fc.fast ? {likely:true, qty:fc.fast, why:"≈ "+fc.fast+" counted — "+fc.fastWhy}
+        : bolts ? {likely:true, qty:bolts, why:bolts+" bolts counted on the drawings"}
         : holes ? {likely:true, why:holes+" holes drilled — bolted connections need bolts, nuts, washers"} : /\bbolt|\bscrew|fastener/.test(txt) ? {likely:true, why:"the specs / notes mention bolts, screws or fasteners"} : {why:"no bolts counted and no bolted holes"},
-      anchors: /anchor/.test(txt) ? {likely:true, why:"the drawings / notes mention anchors"+(/adhesive/.test(txt)?" (adhesive anchors)":"")+" — yours to supply, or by others / excluded?"}
+      anchors: fc.anch ? {likely:true, qty:fc.anch, why:"≈ "+fc.anch+" counted — "+fc.anchWhy+" · yours to supply, or by others / excluded?"}
+        : /anchor/.test(txt) ? {likely:true, why:"the drawings / notes mention anchors"+(/adhesive/.test(txt)?" (adhesive anchors)":"")+" — yours to supply, or by others / excluded?"}
         : {why:"nothing mentions anchors"},
       trucking: {likely:all.lb>0, qty:all.lb>0?Math.max(1,Math.ceil(tons/20)):null, why:all.lb>0?n0(all.lb)+" lb ("+tons.toFixed(1)+" tons) to deliver — "+Math.max(1,Math.ceil(tons/20))+" load"+(Math.ceil(tons/20)>1?"s":"")+" at 20 t; check length / permits":"no weight yet"},
       detailing: {likely:nSheets>0, qty:nSheets||null, why:nSheets?nSheets+" drawing"+(nSheets===1?"":"s")+" on this take-off — shop drawings done outside, or in house (Labor tab)?":"no drawings"},
