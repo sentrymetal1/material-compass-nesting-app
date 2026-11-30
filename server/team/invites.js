@@ -25,12 +25,15 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const mailer = require('../mailer');
+const billing = require('../billing/subscriptions');
 
 const REP_REPORT = 'All_Company_Representatives';
 const REP_FORM = 'Company_Representatives';
 const MFG_REPORT = 'Customer_Entry_Report';
 const SUP_REP_REPORT = 'API_Supplier_Representatives';
-const CAP = 4;                                   // admin + 3, early access
+const CAP = 4;                                   // admin + 3, early access (free seats)
+// Paid seats (billing/subscriptions.js, $149/month per rep after 30 days): no cap once Stripe is on.
+const capNow = () => (billing.enabled() ? Infinity : CAP);
 const INVITE_DAYS = 14;
 const POSITIONS = ['Administrator', 'Estimator', 'Project Manager', 'Purchasing', 'Production Manager', 'Accounting'];
 
@@ -109,7 +112,7 @@ function appNow() {
   try { return new Date(new Date().toLocaleString('en-US', { timeZone: tz })); } catch (e) { return new Date(); }
 }
 // Invite-time checks against the shop's reps and every other shop's. -> { error } | { reuse: rep|null }
-function checkInvite(shopReps, otherReps, b) {
+function checkInvite(shopReps, otherReps, b, cap) {
   const email = lc(b.email);
   if (!s(b.first) || !s(b.last)) return { error: 'Enter a first and last name.' };
   if (!EMAIL_RE.test(email)) return { error: 'Enter a valid email address.' };
@@ -122,7 +125,7 @@ function checkInvite(shopReps, otherReps, b) {
   if (otherReps.some((r) => lc(r.Email) === email && takesSeat(r))) {
     return { error: 'This email is already used by another company on Material Compass. Use a different email.' };
   }
-  if (shopReps.filter(takesSeat).length >= CAP) return { error: 'cap' };
+  if (shopReps.filter(takesSeat).length >= (cap == null ? CAP : cap)) return { error: 'cap' };
   return { reuse: mine || null };
 }
 
@@ -204,7 +207,11 @@ function registerTeamInvites(app, deps) {
       const [all, name] = await Promise.all([allReps(), shopName(mfg)]);
       const mine = repsOfShop(all, mfg);
       const used = mine.filter(takesSeat).length;
-      res.json({ ok: true, shop: { id: mfg, name }, cap: CAP, used, positions: POSITIONS,
+      // Stop charging for anyone who has left the team (cancelled, deleted from the platform).
+      billing.reconcileReps(mfg, mine, (r) => takesSeat(r) && statusOf(r) === 'Joined').catch(() => {});
+      const paid = billing.enabled();
+      res.json({ ok: true, shop: { id: mfg, name }, cap: paid ? null : CAP, used, positions: POSITIONS,
+        seat_price: paid ? billing.PRICES.rep.unit_amount / 100 : null, trial_days: paid ? billing.TRIAL_DAYS : null,
         reps: mine.map(repOut).sort((a, b) => (a.status === 'Cancelled') - (b.status === 'Cancelled') || a.name.localeCompare(b.name)) });
     } catch (e) { fail(res, e); }
   });
@@ -215,7 +222,7 @@ function registerTeamInvites(app, deps) {
     try {
       const all = await allReps();
       const mine = repsOfShop(all, mfg);
-      const chk = checkInvite(mine, all.filter((r) => idOf(r.Manufacture) !== mfg), b);
+      const chk = checkInvite(mine, all.filter((r) => idOf(r.Manufacture) !== mfg), b, capNow());
       if (chk.error === 'cap') return res.status(409).json({ ok: false, cap: true, error: 'Your early-access plan includes ' + CAP + ' people, and all seats are in use. Contact us to add more seats.' });
       if (chk.error) return res.status(400).json({ ok: false, error: chk.error });
       const data = {
@@ -323,6 +330,8 @@ function registerTeamInvites(app, deps) {
         if (r.data && r.data.code !== 3000) throw new Error('Zoho ' + JSON.stringify(r.data).slice(0, 300));
       } else if (o.status !== 'Joined') {
         await patchRep(o.id, { Invite_Status: 'Joined', ACTIVE: 'YES' });
+        // Their seat: $0 for 30 days from today, then the rep price, on the shop's card.
+        await billing.startRepSeat(inv.mfg, { id: o.id, email: o.email }, { base, hdr });
         // Saving Joined runs the Zoho workflow Grant_Login_On_Join: it adds the email to the shop's login
         // list and gives the portal login (portal is Public, so no approval). It emails the admin if Zoho refuses.
       }

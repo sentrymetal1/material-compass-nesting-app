@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><link rel="icon" type="image/png" href="/favicon.png">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Billing · Material Compass</title>
+<script src="/takeoff/mc-token.js"></script>
+<!--
+  The shop's subscription (server/billing/subscriptions.js): plan, trial, next charge, rep seats,
+  and the two ways out of the paywall: Manage billing (Stripe's portal: card, invoices, cancel) or
+  Subscribe (a shop with no subscription, or one that ended).
+-->
+<style>
+  :root{--blue:#5286B4;--ink:#1f2a37;--mut:#667;--grn:#2e7d32;--red:#b3261e;--line:#d9e2ec;}
+  *{box-sizing:border-box;}
+  body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;background:#eef2f7;color:var(--ink);padding:28px 18px;}
+  .wrap{max-width:720px;margin:0 auto;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin-bottom:14px;}
+  h1{font-size:21px;margin:0 0 4px;} h2{font-size:16px;margin:0 0 10px;}
+  .small{font-size:13px;color:var(--mut);line-height:1.5;}
+  .alert{background:#fdecea;border:1px solid #f5c2bd;color:var(--red);border-radius:8px;padding:12px 14px;font-weight:600;margin-bottom:14px;display:none;}
+  .okmsg{background:#e8f5e9;border:1px solid #bfe0c2;color:var(--grn);border-radius:8px;padding:12px 14px;font-weight:600;margin-bottom:14px;display:none;}
+  table{width:100%;border-collapse:collapse;font-size:14px;} td,th{text-align:left;padding:8px 6px;border-bottom:1px solid #eef1f4;} th{font-size:12px;color:var(--mut);font-weight:600;}
+  td.r,th.r{text-align:right;}
+  .btn{background:var(--blue);color:#fff;border:0;border-radius:6px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer;}
+  .btn.sec{background:#fff;color:var(--blue);border:1px solid var(--blue);}
+  .btn:disabled{opacity:.55;cursor:default;}
+  .pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:700;}
+  .p-ok{background:#e8f5e9;color:var(--grn);} .p-trial{background:#e8f0fa;color:var(--blue);} .p-bad{background:#fdecea;color:var(--red);}
+  .ver{font-size:11px;color:#9aa;text-align:right;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card"><h1 id="title">Billing</h1><div class="small" id="sub">Loading…</div></div>
+  <div class="alert" id="alert"></div>
+  <div class="okmsg" id="okmsg"></div>
+  <div class="card" id="planCard" style="display:none">
+    <h2>Your plan</h2>
+    <table><thead><tr><th>Item</th><th>Status</th><th class="r">Price</th><th class="r">Next charge</th></tr></thead><tbody id="rows"></tbody>
+      <tfoot><tr><th colspan="2">Monthly total once every free period ends</th><th class="r" id="total"></th><th></th></tr></tfoot></table>
+    <div class="small" style="margin-top:10px">Your company plan includes you, the admin. Each team member is free for 30 days after they join, then billed monthly on the same card.</div>
+  </div>
+  <div class="card" id="actCard" style="display:none">
+    <button class="btn" id="manageBtn" style="display:none">Manage billing (card, invoices)</button>
+    <button class="btn" id="subBtn" style="display:none">Subscribe</button>
+  </div>
+  <div class="ver">v0.1 · 2026-11-29</div>
+</div>
+<script>
+const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const money = (n) => "$" + Number(n).toFixed(2);
+const day = (unix) => unix ? new Date(unix * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+function pill(st) {
+  if (st === "trialing") return '<span class="pill p-trial">Free period</span>';
+  if (st === "active") return '<span class="pill p-ok">Active</span>';
+  if (st === "past_due" || st === "unpaid") return '<span class="pill p-bad">Payment failed</span>';
+  if (st === "canceled") return '<span class="pill p-bad">Ended</span>';
+  return '<span class="pill p-bad">' + esc(st || "None") + '</span>';
+}
+function next(x) {
+  if (!x) return "";
+  if (x.status === "trialing") return money(x.amount) + " on " + day(x.trial_end);
+  if (x.status === "active") return x.cancel_at_period_end ? "Ends " + day(x.period_end) : money(x.amount) + " on " + day(x.period_end);
+  return "";
+}
+async function post(path) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ manufacturer_id: MFG }) });
+  let j = {}; try { j = await r.json(); } catch (e) { j = { ok: false, error: "Something went wrong. Please try again." }; }
+  if (j.ok && j.url) { location.href = j.url; return; }
+  $("alert").textContent = j.error || "Something went wrong. Please try again."; $("alert").style.display = "";
+}
+async function load() {
+  let d = {};
+  try { d = await (await fetch("/api/billing?manufacturer_id=" + encodeURIComponent(MFG))).json(); } catch (e) { d = { ok: false, error: "Couldn't load billing right now. Please try again." }; }
+  if (!d.ok) { $("sub").textContent = d.error || "Couldn't load billing."; return; }
+  if (!d.enabled) { $("sub").textContent = "Billing is not switched on for your account yet. Nothing is owed."; return; }
+  if (d.exempt) { $("sub").textContent = "This account is not billed."; return; }
+  if (new URLSearchParams(location.search).get("done")) { $("okmsg").textContent = "Thank you. Your subscription is being set up; this page updates within a minute."; $("okmsg").style.display = ""; }
+  $("sub").textContent = d.access.ok ? "Your subscription is in good standing." : "";
+  if (!d.access.ok) { $("alert").textContent = d.message; $("alert").style.display = ""; }
+  const P = d.prices;
+  const lines = [];
+  if (d.shop) lines.push(Object.assign({ name: "Company plan (includes the admin)", amount: P.shop }, d.shop));
+  (d.reps || []).forEach((r) => lines.push(Object.assign({ name: "Team member: " + r.email, amount: P.rep }, r)));
+  if (lines.length) {
+    $("rows").innerHTML = lines.map((x) => "<tr><td>" + esc(x.name) + "</td><td>" + pill(x.status) + "</td><td class='r'>" + money(x.amount) + "/mo</td><td class='r'>" + esc(next(x)) + "</td></tr>").join("");
+    const live = lines.filter((x) => ["trialing", "active", "past_due", "unpaid"].indexOf(x.status) > -1 && !x.cancel_at_period_end);
+    $("total").textContent = money(live.reduce((a, x) => a + x.amount, 0)) + "/mo";
+    $("planCard").style.display = "";
+  }
+  $("actCard").style.display = "";
+  if (d.has_customer) $("manageBtn").style.display = "";
+  const ended = !d.shop || ["canceled", "incomplete_expired"].indexOf(d.shop.status) > -1;
+  if (ended) {
+    $("subBtn").style.display = "";
+    $("subBtn").textContent = d.shop ? "Subscribe again (" + money(P.shop) + "/month)" : "Start subscription (" + P.trial_days + " days free, then " + money(P.shop) + "/month)";
+  }
+}
+$("manageBtn").onclick = () => { $("manageBtn").disabled = true; post("/api/billing/portal").finally(() => { $("manageBtn").disabled = false; }); };
+$("subBtn").onclick = () => { $("subBtn").disabled = true; post("/api/billing/checkout").finally(() => { $("subBtn").disabled = false; }); };
+load();
+</script>
+</body>
+</html>

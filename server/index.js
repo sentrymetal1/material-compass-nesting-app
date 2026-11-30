@@ -119,6 +119,9 @@ app.use('/api', (req, res, next) => {
 // token. In warn mode it records and serves; see tenantToken.js and /api/admin/token-report.
 const tenantToken = require('./tenantToken');
 app.use(tenantToken.middleware);
+// PAYWALL: a shop whose subscription is not trialing/active gets 402 on its API calls (BILLING_PAYWALL=on).
+const subscriptions = require('./billing/subscriptions');
+app.use(subscriptions.paywall((p) => tenantToken.TENANT_ROUTES.some((re) => re.test(p))));
 app.get('/api/admin/token-report', (req, res) => res.json(Object.assign({ ok: true }, tenantToken.report())));
 // What the AI has cost: per day, by kind of call, by project and by shop, from the ledger on the volume.
 app.get('/api/admin/ai-cost', (req, res) => res.json(Object.assign({ ok: true }, require('./costLedger').summarize(req.query.days))));
@@ -4446,6 +4449,7 @@ require('./subcontractors').registerSubcontractors(app, { getAccessToken, creato
 require('./labor/timeEntry').registerTimeEntry(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });
 require('./team/invites').registerTeamInvites(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });
 require('./billing/stripeWebhook').registerStripeWebhook(app, { getAccessToken, creatorApiBase, zohoHeaders });
+subscriptions.registerBilling(app, { getAccessToken, creatorApiBase, zohoHeaders });
 require('./clients/importRoutes').registerClientImport(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });
 require('./clients/clientsRoutes').registerClients(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });
 require('./setup/checklist').registerSetupChecklist(app, { fetchAllZohoPages });

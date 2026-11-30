@@ -32,8 +32,31 @@
           init.headers = h;
         }
       } catch (e) {}
-      return f.call(this, input, init);
+      var p = f.call(this, input, init);
+      // PAYWALL: the server answers 402 when the shop's subscription is not paid up. Show one
+      // full-page notice with the way to fix it, instead of each page's own error.
+      return p.then(function (r) {
+        if (r && r.status === 402 && !/\/takeoff\/billing\.html/.test(location.pathname)) {
+          r.clone().json().then(showPaywall, function () { showPaywall({}); });
+        }
+        return r;
+      });
     };
+  }
+  var shown = false;
+  function showPaywall(j) {
+    if (shown || !document.body) return;
+    shown = true;
+    var url = (j && j.billing_url) || "/takeoff/billing.html";
+    url += (url.indexOf("?") > -1 ? "&" : "?") + "t=" + encodeURIComponent(t);
+    var esc = function (s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    var d = document.createElement("div");
+    d.setAttribute("style", "position:fixed;inset:0;z-index:2147483000;background:rgba(20,30,45,.55);display:flex;align-items:center;justify-content:center;padding:18px;font-family:'Segoe UI',system-ui,sans-serif");
+    d.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:460px;width:100%;padding:24px 26px;box-shadow:0 12px 40px rgba(0,0,0,.25);color:#1f2a37">' +
+      '<div style="font-size:19px;font-weight:700;margin-bottom:8px">Subscription needed</div>' +
+      '<div style="font-size:14.5px;line-height:1.55;margin-bottom:18px">' + esc((j && j.error) || "Your Material Compass subscription needs attention before you can keep going.") + '</div>' +
+      '<a href="' + esc(url) + '" style="display:inline-block;background:#5286B4;color:#fff;text-decoration:none;font-weight:700;padding:11px 22px;border-radius:6px">Go to billing</a></div>';
+    document.body.appendChild(d);
   }
 
   document.addEventListener("click", function (ev) {

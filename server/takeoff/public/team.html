@@ -91,7 +91,7 @@
   <div class="ver" id="ver"></div>
 </div>
 <script>
-const VERSION = "v0.3 · 2026-11-19 · next step: import clients";
+const VERSION = "v0.4 · 2026-11-29 · paid seats";
 document.getElementById("ver").textContent = VERSION;
 document.getElementById("nextClients").href = "/takeoff/clients-import.html?manufacturer_id=" + encodeURIComponent(new URLSearchParams(location.search).get("manufacturer_id") || "") + (window.MC_TOKEN ? "&t=" + encodeURIComponent(window.MC_TOKEN) : "");
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
@@ -122,10 +122,21 @@ function sentText(s) {
 function render() {
   const d = DATA;
   $("title").textContent = d.shop.name + ": your team";
+  if (d.cap == null) {
+    // Paid seats: no cap. The admin is included in the company plan; each rep is billed.
+    $("barFill").parentNode.style.display = "none";
+    const reps = Math.max(0, d.used - 1);
+    $("seatText").textContent = d.used + (d.used === 1 ? " person" : " people") + " on the team. You are included in your company plan; " +
+      "each team member you add is free for " + d.trial_days + " days after they join, then $" + d.seat_price + "/month" +
+      (reps ? " (" + reps + " now)." : ".");
+    $("inviteForm").style.display = "";
+    $("capNote").style.display = "none";
+  } else {
   const pct = Math.min(100, Math.round(d.used / d.cap * 100));
   $("barFill").style.width = pct + "%";
   $("seatText").textContent = d.used + " of " + d.cap + " seats used (early access includes " + d.cap + " people, you included)";
-  const full = d.used >= d.cap;
+  }
+  const full = d.cap != null && d.used >= d.cap;
   $("inviteForm").style.display = full ? "none" : "";
   $("capNote").style.display = full ? "" : "none";
   $("capNote").textContent = "All " + d.cap + " seats are in use. To free one, cancel a pending invite below. To add more seats, contact us.";

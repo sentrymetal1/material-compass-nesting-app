@@ -53,7 +53,7 @@ function buildSteps(f) {
   const team = f.people;
   steps.push({ key: 'team', title: 'Your team', why: 'Each person who quotes or buys gets their own login.',
     status: team == null ? 'unknown' : (team >= 2 ? 'done' : 'todo'),
-    detail: team == null ? "Couldn't check right now." : (team >= 2 ? plural(team, 'person', 'people') + ' on the team (' + team + ' of ' + SEATS + ' seats).' : 'Only you so far. Invite the people who quote, buy or run jobs.'),
+    detail: team == null ? "Couldn't check right now." : (team >= 2 ? plural(team, 'person', 'people') + ' on the team' + (require('../billing/subscriptions').enabled() ? '.' : ' (' + team + ' of ' + SEATS + ' seats).') : 'Only you so far. Invite the people who quote, buy or run jobs.'),
     action: { label: team >= 2 ? 'Manage team' : 'Invite team', url: L.team } });
 
   steps.push({ key: 'clients', title: 'Clients', required: true, why: 'Your customers, so a new quote starts from a list, not from typing.',

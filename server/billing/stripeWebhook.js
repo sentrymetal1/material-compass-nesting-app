@@ -7,7 +7,8 @@
 //   thisapp.portal.assignUserInProfile(Admin_Email, "Customer - Admin POC" | "Suppliers - Admin POC") →
 //   Zoho emails the admin "Set Your Password". The portal is Public, so they go straight in.
 //
-// Stripe: Developers › Webhooks › endpoint <railway>/api/stripe/webhook, event checkout.session.completed.
+// Stripe: Developers › Webhooks › endpoint <railway>/api/stripe/webhook, events checkout.session.completed and
+// customer.subscription.created / updated / deleted (the last three keep the paywall's record current).
 // Railway variable STRIPE_WEBHOOK_SECRET = that endpoint's signing secret (whsec_…). Without it every
 // call is refused (503), so an unsigned request can never mark a registration paid.
 //
@@ -15,6 +16,7 @@
 // BEFORE the global express.json.
 const crypto = require('crypto');
 const axios = require('axios');
+const subscriptions = require('./subscriptions');
 
 const REG_REPORT = 'All_Registrations';
 const PAID_STATUS = 'Subscribed';
@@ -51,10 +53,19 @@ function registerStripeWebhook(app, deps) {
     }
     let ev;
     try { ev = JSON.parse(raw.toString('utf8')); } catch (e) { return res.status(400).json({ ok: false, error: 'Bad body.' }); }
-    if (!ev || ev.type !== 'checkout.session.completed') return res.json({ ok: true, ignored: ev && ev.type });
+    // Subscriptions, rep seats and the paywall's record (subscriptions.js). Inert without STRIPE_SECRET_KEY.
+    // A failure here answers 500 so Stripe retries; the record is the paywall's only view of Stripe.
+    try { await subscriptions.onEvent(ev, { base: () => creatorApiBase(), hdr }); }
+    catch (e) {
+      console.error('[stripe] billing record for ' + (ev && ev.type) + ' failed: ' + (e.response ? JSON.stringify(e.response.data).slice(0, 300) : e.message));
+      return res.status(500).json({ ok: false, error: 'Could not record the event yet.' });
+    }
+    if (!ev || ev.type !== 'checkout.session.completed') return res.json({ ok: true, handled: ev && ev.type });
 
     const s = (ev.data && ev.data.object) || {};
     const reg = String(s.client_reference_id || '');
+    // Subscribe-again from the billing page names the shop, not a registration: nothing more to do.
+    if (!reg && s.metadata && s.metadata.mfg) return res.json({ ok: true });
     if (s.payment_status && s.payment_status !== 'paid' && s.payment_status !== 'no_payment_required') {
       console.warn('[stripe] session ' + s.id + ' completed but payment_status=' + s.payment_status + '; registration ' + reg + ' left as is');
       return res.json({ ok: true, ignored: 'unpaid' });
