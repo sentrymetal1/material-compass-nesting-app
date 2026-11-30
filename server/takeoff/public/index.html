@@ -2417,8 +2417,12 @@
       const kind = btn.getAttribute("data-kind"), id = btn.getAttribute("data-id");
       if (!v || !id) { editing = null; renderScope(); return; }
       setScopeStatus('<span class="spin"></span>Renaming on the project…');
+      const oldName = kind === "component" ? ((project.components.find((c) => c.id === String(id)) || {}).name || "") : "";
       try {
         await scopeApi("update", { kind: kind, id: id, value: v });
+        // The take-off carries the component's NAME on its lines, labor, finishes and quote: the
+        // Assistant renames it there too (Mark 2026-11-30: the rename "did not change throughout").
+        if (oldName && oldName !== v) { try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: "mc-comp-renamed", from: oldName, to: v }, location.origin); } catch (e) {} }
         editing = null;
         await loadProject(); scopeFromProject(); renderScope();
         setScopeStatus("Renamed to “" + escHtml(v) + "” on the project.");

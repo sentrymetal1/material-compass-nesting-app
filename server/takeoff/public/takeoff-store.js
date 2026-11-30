@@ -189,6 +189,41 @@
     if (!named.length && h.quality !== "poor") return null;
     return { quality: h.quality, problems: h.problems, what: named };
   }
+  // RENAME A COMPONENT EVERYWHERE IN THE TAKE-OFF (Mark 2026-11-30: "I changed the component name, but it
+  // did not change throughout the project"). The project's component record is renamed by its id; the
+  // take-off holds the NAME as text on lines, labor, finishes, Subcontractor choices, outside-cost
+  // splits and the quote by component. Matched trimmed and case-insensitive. Returns how many changed.
+  function renameComponent(R, from, to) {
+    const k0 = String(from == null ? "" : from).trim().toLowerCase(), nn = String(to == null ? "" : to).trim();
+    if (!R || !k0 || !nn || k0 === nn.toLowerCase() && String(from).trim() === nn) return 0;
+    const k1 = nn.toLowerCase(), same = (v) => String(v == null ? "" : v).trim().toLowerCase() === k0;
+    let n = 0;
+    const field = (list, f) => arr(list).forEach((x) => { if (x && typeof x === "object" && same(x[f])) { x[f] = nn; n++; } });
+    const rekey = (o, from1, to1) => { if (!o || typeof o !== "object") return;
+      Object.keys(o).forEach((k) => { if (k === from1 || k.indexOf(from1 + "|") === 0) { const nk = to1 + k.slice(from1.length); if (!(nk in o)) { o[nk] = o[k]; delete o[k]; n++; } } }); };
+    const rekeyName = (o) => { if (!o || typeof o !== "object") return;
+      Object.keys(o).forEach((k) => { if (same(k) && k !== nn) { if (!(nn in o)) o[nn] = o[k]; delete o[k]; n++; } }); };
+    field(R.rows, "component"); field(R.fittings, "component"); field(R.features, "component");
+    if (R.labor) field(R.labor.components, "name");
+    rekey(R.labor_methods, k0, k1); rekey(R.work, k0, k1);
+    const syn = R.synopsis || {};
+    field(syn.component_finish, "component"); field(syn.components, "name"); field(syn.components, "component");
+    const cs = R.cost_summary;
+    if (cs && typeof cs === "object") {
+      if (cs.lines) {
+        rekey(cs.lines, "w:" + k0, "w:" + k1);
+        Object.keys(cs.lines).forEach((k) => { const l = cs.lines[k]; if (!l || typeof l !== "object") return;
+          if (Array.isArray(l.comps)) l.comps = l.comps.map((c) => { if (same(c)) { n++; return nn; } return c; });
+          rekeyName(l.split_pct); });
+      }
+      const q = cs.quote_comp;
+      if (q && typeof q === "object") {
+        rekeyName(q.price); rekeyName(q.desc); rekeyName(q.note);
+        if (Array.isArray(q.order)) q.order = q.order.map((c) => { if (same(c)) { n++; return nn; } return c; });
+      }
+    }
+    return n;
+  }
   function applyEdit(R, m) {
     const rows = arr(R.rows), i = Number(m.i), r = rows[i];
     if (m.op !== "add" && m.op !== "new" && (!r || fp(r) !== m.fp)) return "That line changed a moment ago. It has been refreshed; try again.";
@@ -268,5 +303,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

@@ -1677,6 +1677,7 @@ function renderStatus(){renderATabs();const el=$("stat");if(!el)return;if(!S.R){
   const c=(kind,text,go,title)=>`<button class="${kind}" data-go="${go}"${title?` title="${esc(title)}"`:""}>${esc(text)}</button>`;
   el.innerHTML="<b>This take-off:</b>"+
     c(t.ran?"ok":"warn",t.ran?"✓ Take-off run":"Not run yet","setup")+
+    (strayComps().length?c("warn",strayComps().length+" component name"+(strayComps().length===1?"":"s")+" not on the project","stray","The take-off uses a component name the project does not have (renamed?). Click to match it up."):"")+
     (t.n?c(t.sorted===t.n?"ok":"warn",(t.sorted===t.n?"✓ ":"")+"Drawings on a component "+t.sorted+" of "+t.n,"unsorted","Each drawing is on a component on the project"):"")+
     (t.n?c(t.d===t.n?"ok":"warn",(t.d===t.n?"✓ ":"")+"Drawings checked "+t.d+" of "+t.n,"next"):"")+
     (t.flagged?c("bad",t.flagged+" line"+(t.flagged===1?"":"s")+" to check","flags"):"")+
@@ -1724,6 +1725,7 @@ $("list").addEventListener("click",e=>{const b=e.target.closest("[data-legok]");
 $("stat").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(!b)return;const g=b.dataset.go;
   if(g==="hard"){setATab("drawings");setTab("confirm");const H=TakeoffStore.hardSheets(S.R);const n=H.length?S.sheets.findIndex(x=>key(x.number)===key(H[0].sheet)):-1;if(n>-1){clearPart();act().open(n)}return}
   if(g==="save"){if(STORE)STORE.saveNow().then(renderSaveChip);renderSaveChip();return}
+  if(g==="stray"){strayFixer();return}
   if(g==="next"){setATab("drawings");setTab("confirm");const n=nextTodo(act().cur);if(n>-1&&n!==act().cur){clearPart();act().open(n)}return}
   if(g==="unsorted"){setATab("drawings");setTab("confirm");const n=S.sheets.findIndex(x=>!sheetSorted(x));if(n>-1&&n!==act().cur){clearPart();act().open(n)}return}
   if(g==="fittings"){S.atab="material";S.ai=false;S.msub="fittings";layout();return}
@@ -1736,7 +1738,28 @@ $("phide").onclick=()=>panelVis(true);$("pshow").onclick=()=>panelVis(false);
 // From the frames: a line clicked in the Material list shows its drawing; a new run reloads the Assistant.
 addEventListener("message",e=>{if(e.origin!==location.origin)return;const m=e.data||{};
   if(m.type==="mc-show"){setATab("drawings");if(S.R)showFromReview(m)}
-  else if(m.type==="mc-run-done")location.reload()});
+  else if(m.type==="mc-run-done")location.reload()
+  else if(m.type==="mc-comp-renamed"&&m.from&&m.to){renameComp(m.from,m.to);refreshScope().then(renderStatus)}});
+/* A COMPONENT RENAMED ON THE PROJECT is renamed in the take-off too: lines, labor, finishes, outside-cost
+   splits, quote (Mark 2026-11-30: "I changed the component name, but it did not change throughout"). */
+function renameComp(from,to){if(!S.R)return"";const why=applyChange(R=>{TakeoffStore.renameComponent(R,from,to)});reloadTakeoff();renderStatus();return why}
+/* Names the take-off uses that the project does not have (renamed before the take-off followed renames). */
+function strayComps(){if(!S.R||!projComps().length)return[];const on={};projComps().forEach(c=>on[String(c.name).trim().toLowerCase()]=1);
+  const seen={},out=[];const see=n=>{n=String(n||"").trim();const k=n.toLowerCase();if(!n||on[k]||seen[k]||k==="whole job"||k==="(no component)")return;seen[k]=1;out.push(n)};
+  arr(S.R.rows).forEach(r=>{if(r&&!r.deleted)see(r.component)});arr(S.R.labor&&S.R.labor.components).forEach(c=>see(c&&c.name));return out}
+function strayFixer(){const st=strayComps();if(!st.length)return;const used={};arr(S.R.rows).forEach(r=>{if(r&&!r.deleted)used[String(r.component||"").trim().toLowerCase()]=1});
+  const opts=projComps().map(c=>c.name),free=opts.filter(n=>!used[n.toLowerCase()]);
+  let d=document.getElementById("strayBox");if(d)d.remove();d=document.createElement("div");d.id="strayBox";
+  d.style.cssText="position:fixed;inset:0;background:rgba(15,30,50,.35);z-index:9999;display:flex;align-items:center;justify-content:center";
+  d.innerHTML='<div style="background:#fff;border-radius:10px;padding:18px 20px;max-width:560px;width:92%;font:14px system-ui;box-shadow:0 10px 40px rgba(0,0,0,.25)">'+
+    '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Component names that are not on the project</div>'+
+    '<div style="color:#5b6b7c;font-size:12.5px;margin-bottom:12px">The take-off still uses these names, usually because the component was renamed on the project. Pick the project component each one is; its lines, hours, finish and quote move to that name.</div>'+
+    st.map((n,i)=>'<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><b style="flex:1">'+esc(n)+'</b> → <select data-i="'+i+'" style="flex:1;padding:4px"><option value="">leave as is</option>'+
+      opts.map(o=>'<option'+(free.length===1&&st.length===1&&o===free[0]?' selected':'')+'>'+esc(o)+'</option>').join("")+'</select></div>').join("")+
+    '<div style="text-align:right;margin-top:14px"><button id="strayNo" style="margin-right:8px;padding:6px 14px">Cancel</button><button id="strayGo" style="padding:6px 14px;background:#1d4f86;color:#fff;border:0;border-radius:6px">Rename in the take-off</button></div></div>';
+  document.body.appendChild(d);
+  d.querySelector("#strayNo").onclick=()=>d.remove();
+  d.querySelector("#strayGo").onclick=()=>{d.querySelectorAll("select[data-i]").forEach(sel=>{const to=sel.value,from=st[Number(sel.dataset.i)];if(to&&from)renameComp(from,to)});d.remove()}}
 
 /* ---- start ---- */
 (async function init(){
