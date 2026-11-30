@@ -2198,6 +2198,8 @@
         // The card's box shows the count already; redraw it only when the edit came from elsewhere.
         const box = document.querySelector('#scopeList input[data-k="cqty"][data-ci="' + ci + '"]');
         if (box && Number(box.value) !== q) box.value = q;
+        // The take-off's lines for it are asked about in the Assistant: multiply them only if every unit is the same.
+        try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: "mc-comp-qty", name: c.name, from: was, to: q }, location.origin); } catch (e) {}
         setScopeStatus("“" + escHtml(c.name) + "” is now <b>" + q + " unit" + (q === 1 ? "" : "s") +
           "</b> on the project. The take-off reads one unit and multiplies the BOM up by " + q + ".");
         return true;

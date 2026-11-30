@@ -224,6 +224,23 @@
     }
     return n;
   }
+  // A COMPONENT'S UNIT COUNT CHANGED (Mark 2026-11-30: "will this update the material and alert a labor hours
+  // revised estimate?"). Lines hold the quantity for ONE unit; the total is quantity × units. Changing the
+  // units here makes the labor basis differ, so the Labor tab asks to Recalculate. Returns lines changed.
+  function setComponentUnits(R, name, u) {
+    const k = String(name == null ? "" : name).trim().toLowerCase(), n0 = Math.max(1, Math.round(Number(u) || 1));
+    if (!R || !k) return 0;
+    let n = 0;
+    const one = (x) => { if (!x || x.deleted || String(x.component || "").trim().toLowerCase() !== k) return;
+      x.units = n0; const q = Number(x.quantity); if (Number.isFinite(q)) x.quantity_total = Math.round(q * n0 * 10000) / 10000; n++; };
+    arr(R.rows).forEach(one); arr(R.fittings).forEach(one);
+    return n;
+  }
+  function unitsOfComponent(R, name) {
+    const k = String(name == null ? "" : name).trim().toLowerCase(); let u = 0, n = 0;
+    arr(R && R.rows).forEach((x) => { if (x && !x.deleted && String(x.component || "").trim().toLowerCase() === k) { n++; u = Math.max(u, Math.round(Number(x.units) || 1)); } });
+    return { lines: n, units: u || 1 };
+  }
   function applyEdit(R, m) {
     const rows = arr(R.rows), i = Number(m.i), r = rows[i];
     if (m.op !== "add" && m.op !== "new" && (!r || fp(r) !== m.fp)) return "That line changed a moment ago. It has been refreshed; try again.";
@@ -303,5 +320,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

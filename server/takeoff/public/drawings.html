@@ -1739,7 +1739,17 @@ $("phide").onclick=()=>panelVis(true);$("pshow").onclick=()=>panelVis(false);
 addEventListener("message",e=>{if(e.origin!==location.origin)return;const m=e.data||{};
   if(m.type==="mc-show"){setATab("drawings");if(S.R)showFromReview(m)}
   else if(m.type==="mc-run-done")location.reload()
-  else if(m.type==="mc-comp-renamed"&&m.from&&m.to){renameComp(m.from,m.to);refreshScope().then(renderStatus)}});
+  else if(m.type==="mc-comp-renamed"&&m.from&&m.to){renameComp(m.from,m.to);refreshScope().then(renderStatus)}
+  else if(m.type==="mc-comp-qty"&&m.name)compUnitsAsk(m.name,Number(m.to)||1)});
+/* A COMPONENT'S UNIT COUNT changed in Setup. Its lines are multiplied only if the estimator says every unit
+   is the same: when the drawings show each unit on its own (Platform No. 1 and Platform No. 2), the lines
+   already cover them all and multiplying would double them (Mark 2026-11-30, "2ea. Stairways"). */
+function compUnitsAsk(name,to){if(!S.R)return;const cur=TakeoffStore.unitsOfComponent(S.R,name);
+  if(!cur.lines||cur.units===to)return;
+  const ok=confirm("“"+name+"” is now "+to+" unit"+(to===1?"":"s")+" on the project.\n\nIts "+cur.lines+" take-off line"+(cur.lines===1?" is":"s are")+" counted for "+cur.units+" unit"+(cur.units===1?"":"s")+". "+
+    "Multiply "+(cur.lines===1?"it":"them")+" by "+to+" instead?\n\nOK — only if every unit is identical and the lines are for ONE of them.\n"+
+    "Cancel — if the drawings show each unit separately and the lines already cover all of them (the lines stay as they are).");
+  if(!ok)return;applyChange(R=>{TakeoffStore.setComponentUnits(R,name,to)});reloadTakeoff();renderStatus()}
 /* A COMPONENT RENAMED ON THE PROJECT is renamed in the take-off too: lines, labor, finishes, outside-cost
    splits, quote (Mark 2026-11-30: "I changed the component name, but it did not change throughout"). */
 function renameComp(from,to){if(!S.R)return"";const why=applyChange(R=>{TakeoffStore.renameComponent(R,from,to)});reloadTakeoff();renderStatus();return why}
