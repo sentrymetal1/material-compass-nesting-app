@@ -998,6 +998,24 @@
     }); }
   function laborAddItem(ci,b){ labEdit(function(L){ L.components[ci].items.push({what:"", bucket:b||"Fab_Hrs", hours:0, qty:1, each:0, entered:true}); }); if(b) LAB_OPEN[ci+"|"+b]=true; }
   function laborDelItem(ci,ii){ labEdit(function(L){ L.components[ci].items.splice(ii,1); }); }
+  // A project component the hours do not cover yet, given its own row to type hours into.
+  function laborAddNamed(name){ const R=loadResult(); let u=1; arr(R.rows).forEach(function(r){ if(r&&!r.deleted&&String(r.component||"").trim().toLowerCase()===String(name).trim().toLowerCase()) u=Math.max(u,Math.round(Number(r.units)||1)); });
+    labEdit(function(L){ L.components.push({name:String(name), units:u, tons:0, held:false, missing:[], items:[{what:"", bucket:"Fab_Hrs", hours:0, entered:true}]}); }); }
+  // EVERY COMPONENT ON THE LABOR TAB (Mark 2026-11-30: "all components are not on here either"). The hours
+  // only cover components that had lines when they were worked out; the rest are listed below them,
+  // each saying why it has no hours.
+  function labUncovered(R,L){
+    const have={}; arr(L.components).forEach(function(c){ have[String(c.name||"").trim().toLowerCase()]=1; });
+    const info={}, order=[];
+    const see=function(n){ n=String(n||"").trim(); const k=n.toLowerCase(); if(!n||have[k]) return null; if(!info[k]){ info[k]={name:n,rows:0,fab:0}; order.push(k); } return info[k]; };
+    arr(PROJECT_SCOPE&&PROJECT_SCOPE.components).forEach(function(c){ see(c&&c.name); });
+    arr(R.rows).forEach(function(r){ if(!r||r.deleted||!(Number(r.quantity)>0)) return; const x=see(r.component); if(!x) return; x.rows++; if(String(r.disposition||"fabricate").toLowerCase()==="fabricate") x.fab++; });
+    return order.map(function(k){ const x=info[k];
+      x.why = !x.rows ? "no material lines yet, so nothing to work hours from — add its lines, or type its hours"
+        : !x.fab ? "all its material is bought in, so no shop hours were counted — add any handling or fit-up hours"
+        : "its lines were added after these hours were worked out — Recalculate above, or type its hours";
+      return x; });
+  }
   function laborAddComp(){ labEdit(function(L){ L.components.push({name:"Other work", units:1, tons:0, held:false, missing:[], items:[{what:"", bucket:"Fab_Hrs", hours:0, entered:true}]}); }); }
   function laborCompName(ci,v){ labEdit(function(L){ L.components[ci].name=String(v||"").trim().slice(0,120)||L.components[ci].name; }); }
 
@@ -1140,6 +1158,10 @@
     }).join("");
     const colTot={}; BK.forEach(function(b){ colTot[b]=0; });
     L.components.forEach(function(c){ arr(c.items).forEach(function(i){ if(colTot[i.bucket]!=null) colTot[i.bucket]+=Number(i.hours)||0; }); });
+    const unc=labUncovered(R,L);
+    const uncRows=unc.map(function(x){ return '<tr style="box-shadow:inset 3px 0 0 #e0b252"><td colspan="'+(NC-1)+'"><div style="font-weight:700">'+esc(x.name)+'</div>'+
+        '<div style="font-size:11.5px;color:var(--ylw)">⚠ No hours — '+esc(x.why)+'</div></td>'+
+        '<td style="white-space:nowrap"><span class="pillbtn" style="margin-left:0" onclick="laborAddNamed('+escAttr(JSON.stringify(x.name))+')">+ add hours</span></td></tr>'; }).join("");
     const totRow='<tr class="mx-tot"><td>Job total</td>'+BK.map(function(b){ return '<td class="mx"'+(colTot[b]>0.005?'':' style="color:#9aa6b2;font-weight:400"')+'>'+labFmt(colTot[b],1)+'</td>'; }).join("")+
       '<td class="mx">'+labFmt(job,1)+'</td><td></td></tr>';
     return head+
@@ -1159,7 +1181,7 @@
         'Your own numbers matter most: '+setupLink+'</div>'+
       '<div style="overflow-x:auto"><table class="lab-mx" id="labBuckets"><thead><tr><th>Component</th>'+BK.map(function(b){ return '<th>'+esc(LAB_BUCKET[b])+'</th>'; }).join("")+
         '<th>Total hrs</th><th></th></tr></thead><tbody>'+
-        (rows?rows+totRow:'<tr><td colspan="'+NC+'" style="color:var(--mut)">Nothing on this take-off carries shop hours.</td></tr>')+'</tbody></table></div>'+
+        (rows?rows+uncRows+totRow:uncRows+'<tr><td colspan="'+NC+'" style="color:var(--mut)">Nothing on this take-off carries shop hours.</td></tr>')+'</tbody></table></div>'+
       '<div style="margin-top:10px;font-size:12px"><span class="pillbtn" style="margin-left:0" onclick="laborAddComp()">+ add a component</span>'+
         ' <span class="pillbtn" onclick="laborCalc(true)">↻ recalculate from standards</span></div>'+
       '</div></div>';
