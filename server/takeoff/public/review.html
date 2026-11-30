@@ -1784,7 +1784,13 @@
       '<th class="num">Labor (h)</th><th class="num">Material $</th><th class="num">Labor $</th><th class="num">Outside $</th><th class="num" title="Job-wide hours and costs spread over the components by their share of direct cost">Job-wide share $</th><th class="num">Markup $</th><th class="num">Price</th></tr></thead><tbody>';
     Q.lines.forEach(function(x,i){ const c=x.c, f=fin[c.name.toLowerCase()]||{}, open=COMP_OPEN[c.name];
       tot.lb+=c.lb+c.buyLb; tot.sa+=c.sa; tot.hrs+=c.hrs+x.jobHrs; tot.mat+=c.mat; tot.lab+=c.lab; tot.out+=c.out; tot.job+=x.jobAmt; tot.mu+=x.muAmt; tot.price+=x.price||0; tot.lines+=c.rows.length;
-      h+='<tr style="cursor:pointer" onclick="COMP_OPEN['+escAttr(JSON.stringify(c.name))+']=!COMP_OPEN['+escAttr(JSON.stringify(c.name))+'];render()"><td><b>'+(open?"▾ ":"▸ ")+esc(c.name)+'</b></td>'+
+      // A component with nothing behind it yet stays on the list and says what is missing (Mark 2026-11-30:
+      // "each component should be on the components tab, if nothing is shown for labor or material. Have it noted.").
+      const miss=[]; if(!c.rows.length) miss.push("no material lines"); else if(!c.lb&&c.buyLb) miss.push("bought-in material only");
+      if(!(c.hrs>0.05)) miss.push("no labor hours"); if(!c.rows.length&&!c.out) miss.push("no outside costs");
+      const missHtml=miss.length?'<div style="font-size:11.5px;color:var(--ylw);font-weight:400;margin-top:2px">⚠ '+miss.join(" · ")+
+        (!c.rows.length&&!c.out?' — add its lines on the Drawings tab, tick it under an outside cost’s “applies to”, or type its price in the quote below':!(c.hrs>0.05)?' — see the Labor tab':'')+'</div>':'';
+      h+='<tr style="cursor:pointer'+(miss.length?';box-shadow:inset 3px 0 0 #e0b252':'')+'" onclick="COMP_OPEN['+escAttr(JSON.stringify(c.name))+']=!COMP_OPEN['+escAttr(JSON.stringify(c.name))+'];render()"><td><b>'+(open?"▾ ":"▸ ")+esc(c.name)+'</b>'+missHtml+'</td>'+
         '<td class="num">'+c.units+'</td><td class="num">'+c.rows.length+'</td><td class="num">'+Object.keys(c.sheets).length+'</td><td>'+esc(f.type?FT[f.type]||f.type:"job default")+'</td>'+
         '<td class="num">'+n0(c.lb+c.buyLb)+(c.buyLb?'<div class="src" style="font-size:11px">'+n0(c.buyLb)+' bought in</div>':'')+'</td><td class="num">'+n0(c.sa)+'</td>'+
         '<td class="num">'+labFmt(c.hrs+x.jobHrs,1)+(x.jobHrs>0.05?'<div class="src" style="font-size:11px">incl. '+labFmt(x.jobHrs,1)+' job-wide</div>':'')+'</td>'+

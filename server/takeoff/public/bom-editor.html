@@ -502,7 +502,12 @@
           var size = (a && a.pageSize) || 200, page = (a && a.page) || 1;
           return Promise.resolve({ code: 3000, data: rows.slice((page - 1) * size, page * size) });
         },
-        getRecordById: function () { return Promise.resolve({ code: 3000, data: project || {} }); },
+        // A BOM row is answered with THAT row (2026-11-30: it answered every row with the project header, so each
+        // cell edit blanked its row and lost its id: "Action failed: no such row: undefined" on the next click).
+        getRecordById: function (a) {
+          if (a && a.reportName === BOM_REPORT) { var r = byId(a.id); return r ? Promise.resolve({ code: 3000, data: JSON.parse(JSON.stringify(r)) }) : Promise.reject(new Error("no such row: " + a.id)); }
+          return Promise.resolve({ code: 3000, data: project || {} });
+        },
         updateRecord: function (a) {
           var r = byId(a && a.id), d = (a && a.data && a.data.data) || {};
           if (!r) return Promise.reject(new Error("no such row: " + (a && a.id)));
