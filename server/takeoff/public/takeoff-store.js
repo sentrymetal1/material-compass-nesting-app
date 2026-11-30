@@ -204,7 +204,7 @@
     const rekeyName = (o) => { if (!o || typeof o !== "object") return;
       Object.keys(o).forEach((k) => { if (same(k) && k !== nn) { if (!(nn in o)) o[nn] = o[k]; delete o[k]; n++; } }); };
     field(R.rows, "component"); field(R.fittings, "component"); field(R.features, "component");
-    if (R.labor) field(R.labor.components, "name");
+    if (R.labor) { field(R.labor.components, "name"); n += 0 * mergeLaborDupes(R); }
     rekey(R.labor_methods, k0, k1); rekey(R.work, k0, k1);
     const syn = R.synopsis || {};
     field(syn.component_finish, "component"); field(syn.components, "name"); field(syn.components, "component");
@@ -227,6 +227,27 @@
   // A COMPONENT'S UNIT COUNT CHANGED (Mark 2026-11-30: "will this update the material and alert a labor hours
   // revised estimate?"). Lines hold the quantity for ONE unit; the total is quantity × units. Changing the
   // units here makes the labor basis differ, so the Labor tab asks to Recalculate. Returns lines changed.
+  // TWO LABOR COMPONENTS WITH ONE NAME (Mark 2026-11-30: a rename onto a name that already had hours left
+  // "2ea. Stairways with Landings" twice on the Subcontractors tab). They become one: lines, parked lines and
+  // "not estimated" notes together; Hold if either was held. Returns how many were merged away.
+  function mergeLaborDupes(R) {
+    const L = R && R.labor; if (!L || !Array.isArray(L.components)) return 0;
+    const by = {}, out = []; let n = 0;
+    L.components.forEach((c) => { if (!c) return; const k = String(c.name || "").trim().toLowerCase();
+      const a = by[k]; if (!a) { by[k] = c; out.push(c); return; }
+      // the one with more hours leads, so its name, tons and learning stay
+      const hrs = (x) => arr(x.items).reduce((t, i) => t + (Number(i && i.hours) || 0), 0);
+      const lead = hrs(c) > hrs(a) ? c : a, tail = lead === c ? a : c;
+      lead.items = arr(lead.items).concat(arr(tail.items));
+      if (tail.parked || lead.parked) lead.parked = arr(lead.parked).concat(arr(tail.parked));
+      lead.missing = arr(lead.missing).concat(arr(tail.missing));
+      if (Array.isArray(tail.op_order)) lead.op_order = arr(lead.op_order).concat(tail.op_order.filter((o) => arr(lead.op_order).indexOf(o) < 0));
+      lead.held = !!(lead.held || tail.held); lead.units = Math.max(Number(lead.units) || 1, Number(tail.units) || 1);
+      if (!(Number(lead.tons) > 0)) lead.tons = tail.tons;
+      if (lead !== a) out[out.indexOf(a)] = lead; by[k] = lead; n++; });
+    if (n) L.components = out;
+    return n;
+  }
   function setComponentUnits(R, name, u) {
     const k = String(name == null ? "" : name).trim().toLowerCase(), n0 = Math.max(1, Math.round(Number(u) || 1));
     if (!R || !k) return 0;
@@ -320,5 +341,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

@@ -1072,7 +1072,27 @@
     return h;
   }
 
+  // Same merge as takeoff-store.js mergeLaborDupes: heals a take-off renamed before renames merged.
+  function labMergeDupes(R) {
+    const L = R && R.labor; if (!L || !Array.isArray(L.components)) return 0;
+    const by = {}, out = []; let n = 0;
+    L.components.forEach((c) => { if (!c) return; const k = String(c.name || "").trim().toLowerCase();
+      const a = by[k]; if (!a) { by[k] = c; out.push(c); return; }
+      // the one with more hours leads, so its name, tons and learning stay
+      const hrs = (x) => arr(x.items).reduce((t, i) => t + (Number(i && i.hours) || 0), 0);
+      const lead = hrs(c) > hrs(a) ? c : a, tail = lead === c ? a : c;
+      lead.items = arr(lead.items).concat(arr(tail.items));
+      if (tail.parked || lead.parked) lead.parked = arr(lead.parked).concat(arr(tail.parked));
+      lead.missing = arr(lead.missing).concat(arr(tail.missing));
+      if (Array.isArray(tail.op_order)) lead.op_order = arr(lead.op_order).concat(tail.op_order.filter((o) => arr(lead.op_order).indexOf(o) < 0));
+      lead.held = !!(lead.held || tail.held); lead.units = Math.max(Number(lead.units) || 1, Number(tail.units) || 1);
+      if (!(Number(lead.tons) > 0)) lead.tons = tail.tons;
+      if (lead !== a) out[out.indexOf(a)] = lead; by[k] = lead; n++; });
+    if (n) L.components = out;
+    return n;
+  }
   function laborCardHtml(R){
+    if(labMergeDupes(R)) saveResult(R);
     const L=R.labor;
     const setupUrl=RAILWAY_URL+"/takeoff/labor-setup.html?manufacturer_id="+encodeURIComponent(params.manufacturer_id||"")+
       (window.MC_TOKEN?"&t="+encodeURIComponent(window.MC_TOKEN):"");
