@@ -871,7 +871,7 @@
   async function laborCalc(replace){
     const R=loadResult();
     if(replace && R.labor && R.labor.edited &&
-       !(await mcConfirm("Recalculate from the standards? Every hour you changed or added here is replaced.",{title:"Shop labor",okText:"Recalculate",cancelText:"Keep mine"}))) return;
+       !(await mcConfirm("Recalculate from the standards? Every hour you changed or added here is replaced — except on components ticked Hold, which stay exactly as they are.",{title:"Shop labor",okText:"Recalculate",cancelText:"Keep mine"}))) return;
     LAB_LOADING=true; LAB_ERR=""; render();
     try{
       let x=await labFetch(R, R.labor&&R.labor.job_type);
@@ -885,11 +885,18 @@
           return { name:c.name, units:c.units, tons:c.tons, learning:c.learning||null, held:false, missing:arr(c.missing), rail:c.rail||null,
             items:arr(c.items).map(function(i){ return Object.assign({},i,{auto:i.hours, auto_qty:i.qty}); }) };
         }) };
+      // HOLD SURVIVES A RECALCULATION (Mark 2026-11-30: "will the hours not change if the Hold check box is
+      // checked?"). A held component is kept exactly as it was — every line, typed or worked out — in place of
+      // the standards' version; only components not on Hold are recalculated.
+      (function(){ const held=arr(R.labor&&R.labor.components).filter(function(c){ return c&&c.held; }); if(!held.length) return;
+        held.forEach(function(oc){ const k=String(oc.name||"").trim().toLowerCase(), cs=R2.labor.components;
+          const i=cs.findIndex(function(z){ return String(z.name||"").trim().toLowerCase()===k; });
+          const keep=JSON.parse(JSON.stringify(oc)); if(i>-1) cs[i]=keep; else cs.push(keep); }); })();
       // Final-price adjustments (quote_adj Misc. lines) are the estimator's, not the standards': kept, on the same component.
       (function(){ const old=arr(R.labor&&R.labor.components); old.forEach(function(oc){ const adj=arr(oc&&oc.items).filter(function(i){ return i&&i.quote_adj; }); if(!adj.length) return;
         const k=String(oc.name||"").trim().toLowerCase(); let c=R2.labor.components.find(function(z){ return String(z.name||"").trim().toLowerCase()===k; });
         if(!c){ c={name:oc.name, units:oc.units||1, tons:0, held:false, missing:[], items:[]}; R2.labor.components.push(c); }
-        c.items=arr(c.items).concat(adj); }); })();
+        if(!arr(c.items).some(function(i){ return i&&i.quote_adj; })) c.items=arr(c.items).concat(adj); }); })();
       // The Work pills (in house / outside / not needed, and any rate or qty changed for this job)
       // are kept outside the hours, so a recalculation re-applies them instead of losing them.
       // Choices made on a component that is gone — "(no component)" before the drawings were filed
