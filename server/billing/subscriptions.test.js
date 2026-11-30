@@ -47,3 +47,13 @@ delete process.env.BILLING_PAYWALL;
 delete process.env.STRIPE_SECRET_KEY;
 
 console.log('subscriptions.test.js: all passed');
+
+// Payment history lines: what each charge was for.
+const inv = (kind, email, total) => ({ id: 'in_1', number: 'A-1', created: 100, status: 'paid', total,
+  status_transitions: { paid_at: 200 }, subscription_details: { metadata: { kind, email } },
+  lines: { data: [{ description: 'x', period: { start: 1, end: 2 } }] }, hosted_invoice_url: 'u', invoice_pdf: 'p' });
+assert.strictEqual(B.invoiceOut(inv('shop', '', 39900)).what, 'Company plan');
+assert.strictEqual(B.invoiceOut(inv('shop', '', 39900)).amount, 399);
+assert.strictEqual(B.invoiceOut(inv('rep', 'jo@x.com', 14900)).what, 'Team member: jo@x.com');
+assert.strictEqual(B.invoiceOut(inv('rep', 'jo@x.com', 14900)).date, 200);
+console.log('invoice lines: all passed');

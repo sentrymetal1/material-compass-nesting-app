@@ -309,6 +309,24 @@ async function reconcileReps(mfg, reps, takesSeat) {
   if (changed) save(d);
 }
 
+// ---------- payment history ------------------------------------------------------------------
+// One line per charge for the Billing page: date, what it was for, amount, paid or not, and
+// Stripe's own invoice page and PDF. $0 invoices (a free period starting) are left out.
+function invoiceOut(inv) {
+  const md = (inv.subscription_details && inv.subscription_details.metadata) || {};
+  const line = inv.lines && inv.lines.data && inv.lines.data[0];
+  const what = md.kind === 'rep' ? 'Team member: ' + (md.email || 'representative')
+    : md.kind === 'shop' ? 'Company plan' : s(inv.description) || s(line && line.description) || 'Material Compass';
+  const p = line && line.period;
+  return { id: s(inv.id), number: s(inv.number), date: inv.status_transitions && inv.status_transitions.paid_at || inv.created,
+    what, amount: (inv.total || 0) / 100, status: s(inv.status), period_start: p && p.start, period_end: p && p.end,
+    url: s(inv.hosted_invoice_url), pdf: s(inv.invoice_pdf) };
+}
+async function listInvoices(cus) {
+  const r = await stripe('get', '/invoices', { customer: cus, limit: 50 });
+  return (r.data || []).filter((i) => i.status !== 'draft' && (i.total || 0) !== 0).map(invoiceOut);
+}
+
 // ---------- paywall --------------------------------------------------------------------------
 // Shop API calls that stay open while locked: the billing page itself, and the invite join (an
 // invitee has no shop token; their seat is charged to the shop).
@@ -383,10 +401,15 @@ function registerBilling(app, deps) {
       a = acctOfMfg(d, mfg);
       if (a) save(d);
     }
+    let invoices = [];
+    if (a) {
+      try { invoices = await listInvoices(d.mfg[mfg]); }
+      catch (e) { invoices = null; console.error('[billing] invoices for ' + mfg + ': ' + errText(e)); }
+    }
     const reps = a ? Object.keys(a.reps).map((id) => Object.assign({ rep_id: id }, a.reps[id])).filter((r) => r.status !== 'canceled' && r.status !== 'incomplete_expired') : [];
     res.json({ ok: true, enabled: true, paywall: paywallOn(), access: accessOf(a), message: accessOf(a).ok ? '' : paywallMessage(accessOf(a).reason),
       prices: { shop: PRICES.shop.unit_amount / 100, rep: PRICES.rep.unit_amount / 100, trial_days: TRIAL_DAYS },
-      shop: a ? a.shop : null, reps, has_customer: !!a });
+      shop: a ? a.shop : null, reps, has_customer: !!a, invoices });
   });
 
   // Update card / see invoices / cancel: Stripe's hosted billing portal.
@@ -425,5 +448,5 @@ function registerBilling(app, deps) {
   });
 }
 
-module.exports = { registerBilling, onEvent, startRepSeat, reconcileReps, paywall, shopAccess,
+module.exports = { registerBilling, exempt, listInvoices, invoiceOut, onEvent, startRepSeat, reconcileReps, paywall, shopAccess,
   formEncode, accessOf, subOut, paywallMessage, enabled, PRICES, TRIAL_DAYS };

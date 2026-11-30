@@ -211,7 +211,7 @@ function registerTeamInvites(app, deps) {
       billing.reconcileReps(mfg, mine, (r) => takesSeat(r) && statusOf(r) === 'Joined').catch(() => {});
       const paid = billing.enabled();
       res.json({ ok: true, shop: { id: mfg, name }, cap: paid ? null : CAP, used, positions: POSITIONS,
-        seat_price: paid ? billing.PRICES.rep.unit_amount / 100 : null, trial_days: paid ? billing.TRIAL_DAYS : null,
+        seat_price: paid ? billing.PRICES.rep.unit_amount / 100 : null, trial_days: paid ? billing.TRIAL_DAYS : null, billed: paid && !billing.exempt(mfg),
         reps: mine.map(repOut).sort((a, b) => (a.status === 'Cancelled') - (b.status === 'Cancelled') || a.name.localeCompare(b.name)) });
     } catch (e) { fail(res, e); }
   });

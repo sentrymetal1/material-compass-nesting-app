@@ -92,7 +92,7 @@
   <div class="ver" id="ver"></div>
 </div>
 <script>
-const VERSION = "v0.4 · 2026-11-29 · paid seats";
+const VERSION = "v0.5 · 2026-11-29 · confirm seat price on invite";
 document.getElementById("ver").textContent = VERSION;
 document.getElementById("nextClients").href = "/takeoff/clients-import.html?manufacturer_id=" + encodeURIComponent(new URLSearchParams(location.search).get("manufacturer_id") || "") + (window.MC_TOKEN ? "&t=" + encodeURIComponent(window.MC_TOKEN) : "");
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
@@ -168,6 +168,12 @@ $("sendBtn").addEventListener("click", async () => {
   if (!body.first || !body.last) return mcAlert("Enter a first and last name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return mcAlert("Enter a valid email address.");
   if (!body.position) return mcAlert("Pick a position.");
+  if (DATA && DATA.billed && DATA.seat_price) {
+    const price = "$" + Number(DATA.seat_price).toFixed(2);
+    if (!(await mcConfirm("Adding " + body.first + " " + body.last + " adds " + price + "/month to your subscription after a " + DATA.trial_days +
+      "-day free period, starting the day they accept the invite. It is charged to the card on file. You can remove them at any time.",
+      { okText: "Send invite", cancelText: "Not now" }))) return;
+  }
   $("sendBtn").disabled = true; busy("Sending invite…");
   const j = await api("/api/team/invite", body);
   $("sendBtn").disabled = false;

@@ -43,11 +43,16 @@
     <div class="small" style="margin-top:10px">Your company plan includes you, the admin. Each team member is free for 30 days after they join, then billed monthly on the same card.
       <b>Cancel any time</b> under Manage billing: you keep access until the end of the month already paid (or the free period), nothing more is charged, and your team members' seats end on the same day.</div>
   </div>
+  <div class="card" id="histCard" style="display:none">
+    <h2>Payment history</h2>
+    <table><thead><tr><th>Date</th><th>For</th><th>Period</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody id="hist"></tbody></table>
+    <div class="small" id="histNote" style="margin-top:8px"></div>
+  </div>
   <div class="card" id="actCard" style="display:none">
     <button class="btn" id="manageBtn" style="display:none">Manage billing (card, invoices)</button>
     <button class="btn" id="subBtn" style="display:none">Subscribe</button>
   </div>
-  <div class="ver">v0.2 · 2026-11-29 · cancel any time</div>
+  <div class="ver">v0.3 · 2026-11-29 · payment history</div>
 </div>
 <script>
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
@@ -101,6 +106,19 @@ async function load() {
     const live = lines.filter((x) => ["trialing", "active", "past_due", "unpaid"].indexOf(x.status) > -1 && !x.cancel_at);
     $("total").textContent = money(live.reduce((a, x) => a + x.amount, 0)) + "/mo";
     $("planCard").style.display = "";
+  }
+  if (d.has_customer) {
+    $("histCard").style.display = "";
+    const H = d.invoices;
+    const st = (s) => s === "paid" ? '<span class="pill p-ok">Paid</span>' : s === "open" ? '<span class="pill p-bad">Not paid yet</span>'
+      : s === "void" ? '<span class="pill p-bad">Voided</span>' : s === "uncollectible" ? '<span class="pill p-bad">Failed</span>' : esc(s);
+    if (H == null) $("hist").innerHTML = '<tr><td colspan="6" class="small">Couldn\'t load your payments right now. Manage billing shows them too.</td></tr>';
+    else if (!H.length) $("hist").innerHTML = '<tr><td colspan="6" class="small">No charges yet. Your first charge is at the end of the free period.</td></tr>';
+    else $("hist").innerHTML = H.map((x) => "<tr><td>" + esc(day(x.date)) + "</td><td>" + esc(x.what) + "</td><td class='small'>" +
+      esc(x.period_start ? day(x.period_start) + " – " + day(x.period_end) : "") + "</td><td class='r'>" + money(x.amount) + "</td><td>" + st(x.status) +
+      "</td><td class='r'>" + (x.url ? "<a href='" + esc(x.url) + "' target='_blank' rel='noopener'>View</a>" : "") +
+      (x.pdf ? " · <a href='" + esc(x.pdf) + "' target='_blank' rel='noopener'>PDF</a>" : "") + "</td></tr>").join("");
+    if (H && H.length) $("histNote").textContent = "Total paid: " + money(H.filter((x) => x.status === "paid").reduce((a, x) => a + x.amount, 0)) + ". Receipts are also emailed to you by Stripe.";
   }
   $("actCard").style.display = "";
   if (d.has_customer) $("manageBtn").style.display = "";
