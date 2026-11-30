@@ -56,7 +56,8 @@
   <div class="card">
     <h2 id="title">Your team</h2>
     <div class="small">Add the people in your shop who will use Material Compass. Each person gets their own login.
-      They get an email invite, and they can sign in once they accept it.</div>
+      They get an email invite, and they can sign in once they accept it.
+      <a id="billingLink" href="#" style="display:none;margin-left:6px;font-weight:600">Billing &amp; subscription →</a></div>
     <div class="seats" style="margin-top:12px">
       <div class="bar"><i id="barFill" style="width:0"></i></div>
       <div id="seatText" class="small" style="font-weight:600;color:var(--ink)"></div>
@@ -95,6 +96,7 @@ const VERSION = "v0.4 · 2026-11-29 · paid seats";
 document.getElementById("ver").textContent = VERSION;
 document.getElementById("nextClients").href = "/takeoff/clients-import.html?manufacturer_id=" + encodeURIComponent(new URLSearchParams(location.search).get("manufacturer_id") || "") + (window.MC_TOKEN ? "&t=" + encodeURIComponent(window.MC_TOKEN) : "");
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
+document.getElementById("billingLink").href = "/takeoff/billing.html?manufacturer_id=" + encodeURIComponent(MFG) + (window.MC_TOKEN ? "&t=" + encodeURIComponent(window.MC_TOKEN) : "");
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 let DATA = null;
@@ -123,6 +125,7 @@ function render() {
   const d = DATA;
   $("title").textContent = d.shop.name + ": your team";
   if (d.cap == null) {
+    $("billingLink").style.display = "";
     // Paid seats: no cap. The admin is included in the company plan; each rep is billed.
     $("barFill").parentNode.style.display = "none";
     const reps = Math.max(0, d.used - 1);

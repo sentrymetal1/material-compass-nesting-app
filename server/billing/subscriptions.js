@@ -84,7 +84,7 @@ function accessOf(acct) {
 function subOut(sub) {
   return { id: s(sub.id), status: s(sub.status), trial_end: sub.trial_end || null,
     period_end: sub.current_period_end || (sub.items && sub.items.data && sub.items.data[0] && sub.items.data[0].current_period_end) || null,
-    cancel_at_period_end: !!sub.cancel_at_period_end };
+    cancel_at_period_end: !!sub.cancel_at_period_end, cancel_at: shopEnd(sub) };
 }
 // Paywall text for a reason from accessOf().
 function paywallMessage(reason) {
@@ -184,14 +184,47 @@ async function onEvent(ev, zoho) {
     const cus = s(o.customer);
     const a = d.customers[cus] = d.customers[cus] || { reps: {}, used_rep_trials: [] };
     const md = o.metadata || {};
+    let shopChanged = false;
     if (md.kind === 'rep' && md.rep) {
       a.reps[md.rep] = Object.assign({ email: s(md.email) }, a.reps[md.rep] || {}, subOut(o));
     } else if (!a.shop || a.shop.id === s(o.id) || OK_STATUS.indexOf(o.status) > -1) {
       a.shop = subOut(o);                // a resubscribe replaces an ended shop subscription
+      shopChanged = true;
     }
     save(d);
     console.log('[billing] ' + ev.type + ' ' + o.id + ' -> ' + o.status + ' (' + (md.kind || 'shop') + (md.rep ? ' rep ' + md.rep : '') + ', ' + cus + ')');
+    if (shopChanged) await followShop(d, a, o);
   }
+}
+// The admin cancels the company plan (Stripe portal) → the rep seats end with it, the same day.
+// Cancel "at period end" sets cancel_at on each seat to the company plan's last day; Don't cancel
+// (resume) clears it; the plan actually ending cancels whatever seats are left.
+function shopEnd(o) {
+  if (o.cancel_at) return o.cancel_at;
+  if (!o.cancel_at_period_end) return null;
+  return o.current_period_end || o.trial_end ||
+    (o.items && o.items.data && o.items.data[0] && o.items.data[0].current_period_end) || null;
+}
+async function followShop(d, a, o) {
+  const ended = ['canceled', 'incomplete_expired'].indexOf(o.status) > -1;
+  const end = ended ? null : shopEnd(o);
+  let changed = false;
+  for (const id of Object.keys(a.reps)) {
+    const seat = a.reps[id];
+    if (['canceled', 'incomplete_expired'].indexOf(seat.status) > -1) continue;
+    try {
+      let sub = null;
+      if (ended) sub = await stripe('delete', '/subscriptions/' + seat.id);
+      else if (end && seat.cancel_at !== end) sub = await stripe('post', '/subscriptions/' + seat.id, { cancel_at: end });
+      else if (!end && seat.cancel_at) sub = await stripe('post', '/subscriptions/' + seat.id, { cancel_at: '' });
+      if (sub) {
+        a.reps[id] = Object.assign({}, seat, subOut(sub));
+        changed = true;
+        console.log('[billing] rep seat ' + seat.id + (ended ? ' cancelled' : end ? ' ends with the company plan ' + new Date(end * 1000).toISOString().slice(0, 10) : ' resumed') + ' (rep ' + id + ')');
+      }
+    } catch (e) { console.error('[billing] could not follow the company plan on rep seat ' + seat.id + ': ' + errText(e)); }
+  }
+  if (changed) save(d);
 }
 const errText = (e) => (e && e.response ? JSON.stringify(e.response.data).slice(0, 300) : (e && e.message) || String(e));
 
@@ -228,6 +261,8 @@ async function startRepSeat(mfg, rep, zoho) {
     }
     if (!a) { console.error('[billing] rep ' + rep.id + ' joined mfg ' + mfg + ' but the shop has no Stripe customer; no seat charged'); return { error: 'no_customer' }; }
     const cus = d.mfg[s(mfg)];
+    // No new seats on a company plan that has ended; one that is scheduled to end takes the seat with it.
+    if (!a.shop || ['canceled', 'incomplete_expired'].indexOf(a.shop.status) > -1) { console.warn('[billing] rep ' + rep.id + ' joined mfg ' + mfg + ' whose plan is ' + (a.shop && a.shop.status) + '; no seat started'); return { skipped: 'shop_not_active' }; }
     const cur = a.reps[rep.id];
     if (cur && OK_STATUS.concat(BAD_REP_STATUS).indexOf(cur.status) > -1) return { exists: true };
     const pr = await prices();
@@ -237,6 +272,7 @@ async function startRepSeat(mfg, rep, zoho) {
     // 30 free days once per person: a rep cancelled and re-invited pays from day one.
     const used = (a.used_rep_trials || []).indexOf(rep.id) > -1 || (a.used_rep_trials || []).indexOf(lc(rep.email)) > -1;
     if (!used) params.trial_period_days = TRIAL_DAYS;
+    if (a.shop.cancel_at) params.cancel_at = a.shop.cancel_at;
     const sub = await stripe('post', '/subscriptions', params);
     a.reps[rep.id] = Object.assign({ email: lc(rep.email) }, subOut(sub));
     a.used_rep_trials = (a.used_rep_trials || []).concat([rep.id, lc(rep.email)]);

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Billing · Material Compass</title>
 <script src="/takeoff/mc-token.js"></script>
+<script src="/takeoff/mc-shell.js?v=1"></script>
 <!--
   The shop's subscription (server/billing/subscriptions.js): plan, trial, next charge, rep seats,
   and the two ways out of the paywall: Manage billing (Stripe's portal: card, invoices, cancel) or
@@ -39,13 +40,14 @@
     <h2>Your plan</h2>
     <table><thead><tr><th>Item</th><th>Status</th><th class="r">Price</th><th class="r">Next charge</th></tr></thead><tbody id="rows"></tbody>
       <tfoot><tr><th colspan="2">Monthly total once every free period ends</th><th class="r" id="total"></th><th></th></tr></tfoot></table>
-    <div class="small" style="margin-top:10px">Your company plan includes you, the admin. Each team member is free for 30 days after they join, then billed monthly on the same card.</div>
+    <div class="small" style="margin-top:10px">Your company plan includes you, the admin. Each team member is free for 30 days after they join, then billed monthly on the same card.
+      <b>Cancel any time</b> under Manage billing: you keep access until the end of the month already paid (or the free period), nothing more is charged, and your team members' seats end on the same day.</div>
   </div>
   <div class="card" id="actCard" style="display:none">
     <button class="btn" id="manageBtn" style="display:none">Manage billing (card, invoices)</button>
     <button class="btn" id="subBtn" style="display:none">Subscribe</button>
   </div>
-  <div class="ver">v0.1 · 2026-11-29</div>
+  <div class="ver">v0.2 · 2026-11-29 · cancel any time</div>
 </div>
 <script>
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
@@ -62,14 +64,23 @@ function pill(st) {
 }
 function next(x) {
   if (!x) return "";
+  if (x.cancel_at && (x.status === "trialing" || x.status === "active")) return "Ends " + day(x.cancel_at) + ", no further charge";
   if (x.status === "trialing") return money(x.amount) + " on " + day(x.trial_end);
-  if (x.status === "active") return x.cancel_at_period_end ? "Ends " + day(x.period_end) : money(x.amount) + " on " + day(x.period_end);
+  if (x.status === "active") return money(x.amount) + " on " + day(x.period_end);
   return "";
 }
 async function post(path) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ manufacturer_id: MFG }) });
   let j = {}; try { j = await r.json(); } catch (e) { j = { ok: false, error: "Something went wrong. Please try again." }; }
-  if (j.ok && j.url) { location.href = j.url; return; }
+  if (j.ok && j.url) {
+    // Stripe's pages refuse to load inside a frame, and a Zoho frame cannot move the whole window:
+    // inside the portal, open Stripe in its own tab.
+    if (window.top !== window) {
+      const w = window.open(j.url, "_blank");
+      if (w) { $("okmsg").textContent = "Stripe opened in a new tab. Come back here and reload when you're done."; $("okmsg").style.display = ""; return; }
+    }
+    location.href = j.url; return;
+  }
   $("alert").textContent = j.error || "Something went wrong. Please try again."; $("alert").style.display = "";
 }
 async function load() {
@@ -87,7 +98,7 @@ async function load() {
   (d.reps || []).forEach((r) => lines.push(Object.assign({ name: "Team member: " + r.email, amount: P.rep }, r)));
   if (lines.length) {
     $("rows").innerHTML = lines.map((x) => "<tr><td>" + esc(x.name) + "</td><td>" + pill(x.status) + "</td><td class='r'>" + money(x.amount) + "/mo</td><td class='r'>" + esc(next(x)) + "</td></tr>").join("");
-    const live = lines.filter((x) => ["trialing", "active", "past_due", "unpaid"].indexOf(x.status) > -1 && !x.cancel_at_period_end);
+    const live = lines.filter((x) => ["trialing", "active", "past_due", "unpaid"].indexOf(x.status) > -1 && !x.cancel_at);
     $("total").textContent = money(live.reduce((a, x) => a + x.amount, 0)) + "/mo";
     $("planCard").style.display = "";
   }
