@@ -1535,7 +1535,10 @@
   }
   function outSplit(R,S,k,l){
     const d=outDefaultComps(R,S,k,l); let w=d.w, basis=d.basis;
-    if(Array.isArray(l.comps)&&l.comps.length){ const all=outCompWeights(R,null), o={}; l.comps.forEach(function(c){ o[c]=all[c]||0; }); w=o; basis="weight of the components picked"; }
+    if(Array.isArray(l.comps)&&l.comps.length){ const all=outCompWeights(R,null), o={}; l.comps.forEach(function(c){ o[c]=all[c]||0; }); w=o; basis="weight of the components picked";
+      // A component with no steel lines (Mark 2026-11-30: a bought-in ladder) weighs 0 and would drop out:
+      // the picked components share it evenly instead, unless a % is typed.
+      if(l.comps.some(function(c){ return !(o[c]>0); })){ l.comps.forEach(function(c){ o[c]=1; }); basis="split evenly between the components picked"; } }
     const names=Object.keys(w); if(!names.length) return {basis:basis, parts:[]};
     const man=l.split_pct&&typeof l.split_pct==="object"?l.split_pct:null; let parts=null;
     // Typed % for some components: the rest share what is left, by weight. Over 100 → scaled down.
@@ -2112,13 +2115,15 @@
     // "Applies to": the components this cost belongs to and each one's share (outSplit).
     const appliesHtml=function(k,l){
       const sp=outSplit(R,S,k,l), all=Object.keys(outCompWeights(R,null));
+      arr(PROJECT_SCOPE&&PROJECT_SCOPE.components).forEach(function(c){ const n=String(c&&c.name||"").trim(); if(n&&all.indexOf(n)<0) all.push(n); });
+      arr(l.comps).forEach(function(n){ if(n&&all.indexOf(n)<0) all.push(n); });
       if(all.length<2 && sp.parts.length<2) return sp.parts.length?'<div style="margin-top:3px;font-size:11.5px" class="src">applies to: <b>'+esc(sp.parts[0].component)+'</b> 100% — the only component on this take-off</div>':'';
       const on={}; sp.parts.forEach(function(p){ on[p.component]=p; });
       const man=l.split_pct&&typeof l.split_pct==="object"?l.split_pct:{};
       const js=function(v){ return escAttr(String(v).replace(/\\/g,"\\\\").replace(/'/g,"\\'")); };
       const summary=sp.parts.map(function(p){ return esc(p.component)+' '+(Math.round(p.pct*1000)/10)+'%'; }).join(' · ')||'no component';
       return '<details style="margin-top:3px;font-size:11.5px"'+(APPLIES_OPEN[k]?' open':'')+' ontoggle="APPLIES_OPEN[\''+k+'\']=this.open"><summary style="cursor:pointer;color:var(--blue)">applies to: '+summary+'</summary>'+
-        '<div class="src" style="margin:3px 0;white-space:normal;max-width:340px">Split by '+esc(sp.basis)+'. Each component becomes its own row on the project page. Type a % to set the split yourself.</div>'+
+        '<div class="src" style="margin:3px 0;white-space:normal;max-width:340px">Split by '+esc(sp.basis)+'. Each component becomes its own row on the project page. Type a % to set the split yourself. A bought-in item that is its own component (a ladder): add the component in Setup › Components &amp; drawings, then tick only it here.</div>'+
         all.map(function(c){ const p=on[c];
           return '<label style="display:block;margin:2px 0"><input type="checkbox"'+(p?' checked':'')+' onchange="sumComp(\''+k+'\',\''+js(c)+'\',this)"> <b>'+esc(c)+'</b> '+
             (p?'<input class="lab-in" style="width:46px" placeholder="'+(Math.round(p.pct*1000)/10)+'" value="'+(man[c]!=null?escAttr(man[c]):'')+'" onchange="sumCompPct(\''+k+'\',\''+js(c)+'\',this)"> %':'')+'</label>'; }).join("")+
