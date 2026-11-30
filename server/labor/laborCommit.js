@@ -201,10 +201,20 @@ function registerLaborCommit(app, deps) {
       if (!/^\d{6,25}$/.test(mfg)) return res.status(400).json({ ok: false, error: 'manufacturer_id required' });
       const hit = rateCache[mfg];
       if (hit && Date.now() - hit.at < 600000) return res.json(hit.body);
-      const rows = await fetchAllZohoPages('/report/All_Manufacture_Labor_Rates?criteria=' + crit('(Manufacture==' + mfg + ')'));
+      // The last good copy is kept on the volume (Mark 2026-11-29: labor priced at $0 because the data
+      // service was at its daily limit and a deploy had emptied the 10-minute memory cache).
+      const fstore = require('../filestore'), file = 'labor-rates-' + mfg + '.json';
+      let rows;
+      try { rows = await fetchAllZohoPages('/report/All_Manufacture_Labor_Rates?criteria=' + crit('(Manufacture==' + mfg + ')')); }
+      catch (e) {
+        const saved = (function () { try { return fstore.readJson(file, null); } catch (x) { return null; } })();
+        if (saved && saved.body && saved.body.rates) return res.json(Object.assign({}, saved.body, { saved_at: saved.at, stale: true }));
+        throw e;
+      }
       const { rates, estimated } = pickRates(rows);
       const body = { ok: true, rates: rates || null, estimated, stems: Object.fromEntries(BUCKETS.map((b) => [b, STEM(b)])) };
       rateCache[mfg] = { at: Date.now(), body };
+      if (rates) { try { fstore.writeJson(file, { at: new Date().toISOString(), body }); } catch (e) {} }
       res.json(body);
     } catch (e) { res.status(500).json({ ok: false, error: e.response?.data?.message || e.message }); }
   });

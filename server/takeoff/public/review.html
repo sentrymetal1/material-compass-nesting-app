@@ -1698,14 +1698,14 @@
     order.forEach(function(m){ const x=mats[m]; x.buy_lb=Math.max(0,x.lb-x.sup_lb); x.rate=S.mat_rate[m]; x.amt=x.rate!=null?x.buy_lb*x.rate:null; if(x.amt!=null) matTot+=x.amt; else matPriced=false; });
     const hrs={}; Object.keys(LAB_BUCKET).forEach(function(b){ hrs[b]=0; });
     if(R.labor) R.labor.components.forEach(function(c){ arr(c.items).forEach(function(i){ if(hrs[i.bucket]!=null) hrs[i.bucket]+=Number(i.hours)||0; }); });
-    const rates=SUM_RATES&&SUM_RATES.rates; let labH=0, labTot=0;
-    Object.keys(hrs).forEach(function(b){ if(!(hrs[b]>0.005)) return; labH+=hrs[b]; const r=labRateOf(b); if(r!=null) labTot+=hrs[b]*r; });
+    const rates=SUM_RATES&&SUM_RATES.rates; let labH=0, labTot=0, labOpen=0;
+    Object.keys(hrs).forEach(function(b){ if(!(hrs[b]>0.005)) return; labH+=hrs[b]; const r=labRateOf(b); if(r!=null) labTot+=hrs[b]*r; else labOpen+=hrs[b]; });
     const keys=COST_CATS.map(function(c){ return c[0]; }).concat(Object.keys(S.lines).filter(function(k){ return S.lines[k]&&S.lines[k].extra; }));
     let outTot=0; keys.forEach(function(k){ const l=S.lines[k]||{}; if(l.status==="include" && l.total!=null) outTot+=Number(l.total)||0; });
-    const cost={material:matTot, labor:rates?labTot:0, outside:outTot}, mu={}, sell={}; let muTot=0;
+    const cost={material:matTot, labor:labTot, outside:outTot}, mu={}, sell={}; let muTot=0;
     MU_CATS.forEach(function(c){ const p=c[2]?null:muPct(S,c[0]); mu[c[0]]=p!=null?cost[c[0]]*p/100:0; sell[c[0]]=cost[c[0]]+mu[c[0]]; muTot+=mu[c[0]]; });
-    const grand=matTot+(rates?labTot:0)+outTot;
-    return { mats:mats, order:order, matTot:matTot, matPriced:matPriced, hrs:hrs, labH:labH, labTot:rates?labTot:null, outTot:outTot, grand:grand,
+    const grand=matTot+labTot+outTot;
+    return { mats:mats, order:order, matTot:matTot, matPriced:matPriced, hrs:hrs, labH:labH, labTot:(rates||labTot)?labTot:null, labOpen:labOpen, outTot:outTot, grand:grand,
       cost:cost, mu:mu, sell:sell, muTot:muTot, quote:grand+muTot };
   }
   /* ---- QUOTE BY COMPONENT (Mark 2026-11-29: "I do want a quote broken down per component as shown in
@@ -1778,7 +1778,15 @@
       '<td style="vertical-align:top"><input class="lab-in txt" style="width:100%;text-align:left" placeholder="note, e.g. As AIS only" value="'+escAttr(note||"")+'" onchange="quoteCompSet(\'note\','+escAttr(JSON.stringify(key))+',this)"></td></tr>'; };
     const brk=function(c){ const b=[]; if(c.mat) b.push("material "+m(c.mat)); if(c.lab) b.push("labor "+m(c.lab)); if(c.out) b.push("outside "+m(c.out));
       if(c.unpriced) b.push('<span style="color:var(--ylw)">'+c.unpriced+' line'+(c.unpriced===1?'':'s')+' with no $/lb</span>'); if(!c.rows.length) b.push('<span style="color:var(--ylw)">no lines — type a price</span>'); return b.join(" · "); };
+    // WHAT IS NOT PRICED YET, first (Mark 2026-11-29: "is this off because of the material not being priced as
+    // well as not calculating the labor?"): a price that leaves out labor or material must say so.
+    const S0=sumState(R), warn=[];
+    if(T.labOpen>0.05) warn.push("<b>"+labFmt(T.labOpen,1)+" h of shop labor have no rate</b> — "+(SUM_RATES_ERR?"your shop labor rates could not be read just now ("+esc(SUM_RATES_ERR).slice(0,90)+"). Type a $/h for each labor type in the Job summary above, or reload later.":"enter a $/h for them in the Job summary above."));
+    if(SUM_RATES&&SUM_RATES.stale) warn.push("Using the labor rates last read on "+esc(String(SUM_RATES.saved_at||"").slice(0,10))+": the data service could not be reached for fresh ones.");
+    const noRate=T.order.filter(function(mt){ return S0.mat_rate[mt]==null && T.mats[mt].lb>0; });
+    if(noRate.length) warn.push("<b>No material price for "+noRate.map(esc).join(", ")+"</b> — enter a $/lb in the Job summary\u2019s Material section above; until then these components\u2019 material is $0.");
     let h='<div class="card" id="quoteCompCard"><h2>📄 Quote by component <span class="lt">— one priced line per component, like your quote letter</span></h2><div class="body">'+
+      (warn.length?'<div style="margin:0 0 10px;padding:8px 12px;border:1px solid #f0cf94;border-radius:8px;background:#fff8e6;color:#6b3d00;font-size:12.5px">⚠ Not priced yet:<ul style="margin:4px 0 0 18px;padding:0">'+warn.map(function(w){ return "<li>"+w+"</li>"; }).join("")+'</ul></div>':'')+
       '<div class="src" style="margin-bottom:8px;font-size:12px">Each price = the component\u2019s material + shop labor + its share of the outside costs, with your markup; job-wide hours and costs are spread by cost. Round to '+
         '<select onchange="quoteCompSet(\'round\',\'\',this)" style="font-size:12px">'+[[0,"the cent"],[10,"$10"],[50,"$50"],[100,"$100"]].map(function(o){ return '<option value="'+o[0]+'"'+(Q.step===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join("")+'</select>. Type over any price or description.</div>'+
       '<table><thead><tr><th>Line (first line is the heading)</th><th class="num">Price</th><th>Note</th></tr></thead><tbody>';
@@ -2006,14 +2014,13 @@
     const rates=SUM_RATES&&SUM_RATES.rates, stems=(SUM_RATES&&SUM_RATES.stems)||{};
     let labH=0, labTot=0;
     const labRows=Object.keys(LAB_BUCKET).filter(function(b){ return hrs[b]>0.005; }).map(function(b){
-      const rate=rates?labRateOf(b):null, shop=rates?labShopRateOf(b):null, amt=rate!=null?hrs[b]*rate:null; labH+=hrs[b]; if(amt!=null) labTot+=amt;
+      const rate=labRateOf(b), shop=rates?labShopRateOf(b):null, amt=rate!=null?hrs[b]*rate:null; labH+=hrs[b]; if(amt!=null) labTot+=amt;
       const est=SUM_RATES&&arr(SUM_RATES.estimated).indexOf(stems[b])>-1, own=S.lab_rate[b]!=null;
       // The rate is this job's to change; ↺ goes back to the shop's rate.
       return '<tr><td>'+LAB_BUCKET[b]+'</td><td class="num">'+labFmt(hrs[b],1)+' h</td><td class="num" style="white-space:nowrap">'+
-        (rates?'$ '+inp(rate!=null?sumNum(rate,2,2):null,"sumLabRate('"+b+"',this)",70,"$/h","sumLive('rate','"+b+"','',this)")+' /h'+
-          (own?' <span class="pillbtn" title="Back to your shop rate" onclick="sumLabReset(\''+b+'\')">↺</span><div class="src" style="font-size:11px">this job · shop $'+labFmt(shop,2)+'</div>'
-            :(est?' <span class="src" title="This rate is not on your labor rates report; the average of the others is used">avg</span>':''))
-          :'—')+'</td><td class="num"><b id="sumLab_'+b+'">'+money(amt)+'</b></td></tr>'; }).join("");
+        ('$ '+inp(rate!=null?sumNum(rate,2,2):null,"sumLabRate('"+b+"',this)",70,"$/h","sumLive('rate','"+b+"','',this)")+' /h'+
+          (own?(rates?' <span class="pillbtn" title="Back to your shop rate" onclick="sumLabReset(\''+b+'\')">↺</span><div class="src" style="font-size:11px">this job · shop $'+labFmt(shop,2)+'</div>':'<div class="src" style="font-size:11px">this job</div>')
+            :(est?' <span class="src" title="This rate is not on your labor rates report; the average of the others is used">avg</span>':'')))+'</td><td class="num"><b id="sumLab_'+b+'">'+money(amt)+'</b></td></tr>'; }).join("");
     const labStale=L && L.sig!==labSig(R);
     // OUTSIDE COSTS — one line per category, plus any the estimator adds.
     let outTot=0, open=0;
@@ -2108,7 +2115,7 @@
     return '<div class="card" id="summaryCard"><h2>🧾 Job summary <span class="lt">— every cost on this job, before markup; totals update as you type</span></h2><div class="body">'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+
         tile("Material",money(matTot||null),matPriced?'':'enter a $/lb below to price it',"sumTileMat")+
-        tile("Shop labor",money(rates?labTot:null),labFmt(labH,1)+' h'+(rates?'':SUM_RATES_ERR?' · rates: '+esc(SUM_RATES_ERR):' · reading your rates…'),"sumTileLab")+
+        tile("Shop labor",money((rates||labTot)?labTot:null),labFmt(labH,1)+' h'+(rates?'':SUM_RATES_ERR?' · rates: '+esc(SUM_RATES_ERR):' · reading your rates…'),"sumTileLab")+
         tile("Outside costs",money(outTot||null),open?'<span style="color:var(--ylw);font-weight:600">'+open+' to answer</span>':'all answered',"sumTileOut")+
         tile("Job cost",money(grand||null),'before markup',"sumTileJob")+
         tile("Markup",money(T.muTot||null),muPct(S,"all")!=null?muPct(S,"all")+'% job markup':'set below',"sumTileMu")+
@@ -2139,7 +2146,7 @@
       '<h3 style="font-size:14px;margin:14px 0 6px">Shop labor <span class="lt" style="font-weight:400;font-size:12px;color:var(--mut)">— hours from the Labor tab × your labor rates</span></h3>'+
       (labStale?'<div class="lab-stale">The BOM changed since the labor was worked out — recalculate on the Labor tab.</div>':'')+
       (L?'<table><thead><tr><th>Type</th><th class="num">Hours</th><th class="num">Rate</th><th class="num">$</th></tr></thead><tbody>'+(labRows||'<tr><td colspan="4" style="color:var(--mut)">No hours yet.</td></tr>')+
-          '<tr><td><b>Total</b></td><td class="num"><b>'+labFmt(labH,1)+' h</b></td><td></td><td class="num"><b id="sumLabTot">'+money(rates?labTot:null)+'</b></td></tr></tbody></table>'
+          '<tr><td><b>Total</b></td><td class="num"><b>'+labFmt(labH,1)+' h</b></td><td></td><td class="num"><b id="sumLabTot">'+money((rates||labTot)?labTot:null)+'</b></td></tr></tbody></table>'
         :'<div class="src">Labor has not been worked out yet — open the Labor tab.</div>')+
       '</div></div>';
   }
