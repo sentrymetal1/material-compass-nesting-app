@@ -3110,20 +3110,22 @@ app.post('/api/project/:id/generate-purchase-list', async (req, res) => {
       var widthFtId = is2D ? findWidthFtId(lookups.plateWidthFt, widFt) : findWidthFtId(lookups.plateWidthFt, 0);
       var widthInchId = findLengthInchId(lookups.lengthInch, widInchRem);
       var matTypeId = findMaterialTypeId(lookups.materialTypes, line.material_type_name);
-      // These land in tight decimal fields on the form. Buy sizes now round to
-      // 1/8", and half the eighths (.125/.375/.625/.875) need THREE decimals —
-      // more than the fields hold, which rejects the whole row with code 3001
-      // ("has exceeded its maximum digits"). Clamp to 2dp: the ~0.005" it costs
-      // is meaningless on a purchase line, and losing the line is not.
-      var lengthInchResult = safeNum(lengthInchId ? findLengthInchResult(lookups.lengthInch, lengthInchId) : lenInchRem, 2);
-      var widthFtResult = safeNum(widthFtId ? findWidthFtResult(lookups.plateWidthFt, widthFtId) : widFt, 2);
-      var widthInchResult = safeNum(widthInchId ? findLengthInchResult(lookups.lengthInch, widthInchId) : widInchRem, 2);
+      // Inch values go in to the nearest 1/16" (Mark 2026-11-30). Mark set Total_Length,
+      // Total_Plate_Width, Length_INCH_Result, Dim2_Result and Dim3_Result to 4 decimal places on
+      // the form, so 2 3/16" lands as 2.1875. (Before that they held 2 and a 3-decimal value
+      // rejected the whole row with code 3001.) Dim1_Result is a WHOLE-NUMBER field, so it keeps
+      // the old 2-decimal value it has always been sent: no change in behaviour there.
+      var to16 = function (v) { return Math.round((Number(v) || 0) * 16) / 16; };
+      var lengthInchResult = safeNum(to16(lengthInchId ? findLengthInchResult(lookups.lengthInch, lengthInchId) : lenInchRem), 4);
+      var widthFtResult = safeNum(widthFtId ? findWidthFtResult(lookups.plateWidthFt, widthFtId) : widFt, 4);
+      var widthInchResult = safeNum(to16(widthInchId ? findLengthInchResult(lookups.lengthInch, widthInchId) : widInchRem), 4);
+      var dim1Result = safeNum(lengthInchResult, 2);
       var unitWt = Math.round((parseFloat(line.unit_weight) || 0) * 100) / 100;
       var qty = safeNum(line.quantity, 0);
       var totalWt = Math.round(unitWt * qty * 100) / 100;
       var area = is2D ? safeNum((stockLenIn * stockWidIn) / 144, 2) : 0;
-      var totalLength = is2D ? 0 : safeNum((lenFt * 12) + lengthInchResult, 2);
-      var totalPlateWidth = is2D ? safeNum(stockWidIn, 4) : 0;
+      var totalLength = is2D ? 0 : safeNum((lenFt * 12) + lengthInchResult, 4);
+      var totalPlateWidth = is2D ? safeNum(to16(stockWidIn), 4) : 0;
       var descParts = [line.form_type_name, line.material_type_name, line.spec_name, line.material_name].filter(Boolean);
       var lenStr = lenFt + "'-" + inch16(lenInchRem) + '"';
       var sizeStr = is2D ? lenStr + ' x ' + widFt + "'-" + inch16(widInchRem) + '"' : lenStr;
@@ -3155,14 +3157,14 @@ app.post('/api/project/:id/generate-purchase-list', async (req, res) => {
         CalcWeight: totalWt,
         Area: area,
         Total_Length: totalLength,
-        Total_Plate_Width: safeNum(totalPlateWidth, 2),
+        Total_Plate_Width: totalPlateWidth,
         Material_Size: safeNum(line.material_size, 2),
         Price_Per_LB: 0,
         Unit_Price: 0,
         Unit_Total: 0,
         Input_of_Material: "Add Material",
         Density: 0,
-        Dim1_Result: lengthInchResult,
+        Dim1_Result: dim1Result,
         Length_INCH_Result: lengthInchResult,
         Dim2_Result: widthFtResult,
         Dim3_Result: widthInchResult,
