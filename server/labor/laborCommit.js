@@ -236,7 +236,16 @@ function registerLaborCommit(app, deps) {
         fetchAllZohoPages('/report/All_Project_Components?criteria=' + crit('(MCP_Customer_Project_Form==' + projectId + ')')),
         (b.prior_ids || []).length ? fetchAllZohoPages('/report/All_Project_Labor_Details?criteria=' + crit('(Project_LU==' + projectId + ')')) : Promise.resolve([]),
       ]);
-      const { rates, estimated } = pickRates(rateRows);
+      const picked = pickRates(rateRows);
+      // The take-off's own rates win (Mark 2026-12-01: "keep the quoted rate in the Project Page as it is on
+      // the AI take-off"). The page sends {Cutting_Hrs: 100, ...}; the shop profile fills any bucket it leaves out.
+      let rates = picked.rates, estimated = picked.estimated;
+      const sent = b.rates && typeof b.rates === 'object' ? b.rates : null;
+      if (sent) {
+        rates = Object.assign({}, rates || {});
+        for (const bk of BUCKETS) { const v = num(sent[bk]); if (v != null) { rates[STEM(bk)] = v; estimated = estimated.filter((x) => x !== STEM(bk)); } }
+        if (!Object.keys(rates).length) rates = null;
+      }
       const lt = shopRows && shopRows[0] && shopRows[0].Labor_Types;
       const shopTypes = Array.isArray(lt) ? lt.map(String) : (lt ? String(lt).split(',').map((s) => s.trim()).filter(Boolean) : []);
       if (!rates) return res.status(400).json({ ok: false, error: 'This shop has no labor rates in its profile (Labor Rates tab). Add them, then approve again — nothing was written.' });

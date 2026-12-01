@@ -4877,7 +4877,10 @@
       "Tag,Component,Drawing Number,Form Type,Mat Type,Specification,Material,QTY,FT(L),INCH(L),FT(W),INCH(W),Galv,Surface Area,Confidence",
       "blue = lookup ; green = direct entry ; * = required","",""];
     const out=H.slice();
+    // Finish is chosen per component (Components tab): galvanize → Galv, blast / paint / coat → Surface Area.
+    const cf={}; arr(syn&&syn.component_finish).forEach(function(c){ if(c&&c.component) cf[String(c.component).trim().toLowerCase()]=String(c.type||"").toLowerCase(); });
     (rows||[]).filter(function(r){ return (Number(r.quantity)||0)>0 && !r.deleted; }).forEach(function(r,i){
+      const ct=cf[String(r.component||"").trim().toLowerCase()]||"", cGalv=/galv/.test(ct), cSa=/paint|prime|coat|powder|blast/.test(ct);
       const L=_sft(r.length_ft), W=_sft(r.width_ft);
       const tag=_cell(r.member_mark)||_cell(r.item_no)||("AI-"+String(i+1).padStart(3,"0"));   // item number when the drawing has no mark
       // The BOM carries the JOB total (per unit × units built) — the project's own rollups divide
@@ -4886,7 +4889,7 @@
       const qty=(Number(r.quantity)||0)*u;   // never a stored total: see orderQtyOf
       out.push([tag,_cell(r.component),_cell(r.source_sheet),_cell(r.form_type),_cell(r.material_type),_cell(r.specification),
         _cell(r.size),_cell(qty),_cell(L[0]),_cell(L[1]),_cell(W[0]),_cell(W[1]),
-        (r.galvanized||finish==="galv")?"Yes":"", finish==="paint"?"Yes":"", _pct(r.confidence)].join(","));
+        (r.galvanized||cGalv||finish==="galv")?"Yes":"", (cSa||finish==="paint")?"Yes":"", _pct(r.confidence)].join(","));
     });
     return out.join("\n");
   }
@@ -6109,6 +6112,8 @@
             c.innerHTML='<span class="spin"></span>Putting the labor hours on the project…';
             const lr=await fetch(RAILWAY_URL+"/api/takeoff/commit-labor",{method:"POST",headers:{"Content-Type":"application/json"},
               body:JSON.stringify({project_id:params.project_id, manufacturer_id:params.manufacturer_id,
+                // The rates this take-off was quoted with go to the project as they are (Mark 12-01).
+                rates:(function(){ const o={}; ["Cutting_Hrs","CNC_Hrs","Assy_Hrs","Fab_Hrs","Weld_Hrs","Labor_Hrs","Inspection_Hrs","Misc_Hrs"].forEach(function(k){ const v=labRateOf(k); if(v!=null&&Number(v)>0) o[k]=Number(v); }); return o; })(),
                 prior_ids:arr(L.written).map(function(w){ return w.id; }),
                 components:L.components.map(function(x){ return {name:x.name, items:arr(x.items).map(function(i){ return {bucket:i.bucket,hours:i.hours}; })}; })})});
             lab=await lr.json();

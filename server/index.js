@@ -1823,6 +1823,74 @@ app.post('/api/takeoff/bom-read', async (req, res) => {
   }
 });
 
+// ── FINISH ONTO THE PROJECT BOM (Mark 2026-12-01: "did not carry over the surface area and galvanizing")
+// The import sends Galv / Surface Area, but the staging → BOM step drops them, and surface area was only sent
+// for a job-wide paint decision (finish is chosen per component). This sets, on each project BOM row matched
+// by its tag: Galv + Galv_LB for galvanized lines (the line itself, or its component's finish), and
+// Plate_SA + Area for lines whose component is blasted / painted / coated. Only rows that change are written.
+// POST /api/takeoff/bom-finish { project_id, dry_run? }
+function takeoffFinishOf(pkg) {
+  const by = {};
+  ((pkg && pkg.synopsis && pkg.synopsis.component_finish) || []).forEach(function (c) {
+    if (c && c.component) by[String(c.component).trim().toLowerCase()] = String(c.type || '').toLowerCase();
+  });
+  return function (r) {
+    const t = by[String(r.component || '').trim().toLowerCase()] || '';
+    return { galv: !!r.galvanized || /galv/.test(t), sa: /paint|prime|coat|powder|blast/.test(t) };
+  };
+}
+app.post('/api/takeoff/bom-finish', async (req, res) => {
+  try {
+    const pid = String((req.body || {}).project_id || '');
+    if (!/^d{12,25}$/.test(pid)) return res.status(400).json({ ok: false, error: 'project_id required' });
+    const saved = await loadSavedTakeoff(pid);
+    if (!saved.found) return res.json({ ok: false, error: 'No saved take-off for this project.' });
+    const pkg = saved.package, finishOf = takeoffFinishOf(pkg);
+    const want = {};
+    (pkg.rows || []).forEach(function (r, i) {
+      if (!r || r.deleted || !(Number(r.quantity) > 0)) return;
+      const tag = String(r.member_mark || r.item_no || ('AI-' + String(i + 1).padStart(3, '0'))).trim().toUpperCase();
+      want[tag] = finishOf(r);
+    });
+    const [bom, cat] = await Promise.all([
+      fetchAllZohoPages('/report/Project_Bill_Of_Material_Detail_Form_Report?criteria=(MCP_Customer_Project_Form==' + pid + ')'),
+      catalogSizeRows(),
+    ]);
+    const catById = {}; cat.forEach(function (c) { catById[c.id] = c; });
+    const yes = (v) => v === true || v === 'true';
+    const changes = [];
+    (bom || []).forEach(function (b) {
+      const w = want[String(b.BOM_Item || '').trim().toUpperCase()];
+      if (!w) return;
+      const m = catById[String((b.Material && b.Material.ID) || '')] || {};
+      const qty = Number(b.Quantity) || 0;
+      const lenIn = (Number(b.Length_FT) || 0) * 12 + (Number(b.Length_INCH_Result) || Number(b.Length_INCH && b.Length_INCH.zc_display_value) || 0);
+      const widIn = (Number(b.Width_FT && (b.Width_FT.zc_display_value || b.Width_FT.display_value)) || 0) * 12 + (Number(b.Width_INCH && (b.Width_INCH.zc_display_value || b.Width_INCH.display_value)) || 0);
+      const panel = /plate|sheet/i.test(String((b.Form_Type && (b.Form_Type.zc_display_value || b.Form_Type.display_value)) || b.Form_Type || ''));
+      const area = !w.sa ? 0 : Math.round((panel ? (lenIn * widIn / 144) * 2 * qty : qty * (m.sa || 0) * (lenIn / 12)) * 100) / 100;
+      const galvLb = w.galv ? Math.round(Number(b.CalcWeight) || 0) : 0;
+      const d = {};
+      if (yes(b.Galv) !== w.galv) d.Galv = w.galv;
+      if (Math.round(Number(b.Galv_LB) || 0) !== galvLb) d.Galv_LB = galvLb;
+      if (yes(b.Plate_SA) !== w.sa) d.Plate_SA = w.sa;
+      if (Math.abs((Number(b.Area) || 0) - area) > 0.005) d.Area = area;
+      if (Object.keys(d).length) changes.push({ id: String(b.ID), tag: b.BOM_Item, data: d });
+    });
+    if ((req.body || {}).dry_run) return res.json({ ok: true, dry_run: true, rows: (bom || []).length, changes: changes });
+    const token = await getAccessToken();
+    const H = { headers: { ...zohoHeaders(token), 'Content-Type': 'application/json' }, validateStatus: () => true };
+    const failed = [];
+    for (const c of changes) {
+      const r = await axios.patch(creatorApiBase() + '/report/Project_Bill_Of_Material_Detail_Form_Report/' + c.id, { data: c.data }, H);
+      if (!r.data || r.data.code !== 3000) failed.push({ tag: c.tag, why: JSON.stringify((r.data && (r.data.error || r.data.message)) || r.status).slice(0, 200) });
+    }
+    res.json({ ok: !failed.length, rows: (bom || []).length, changed: changes.length - failed.length, failed: failed,
+      galv_lb: changes.reduce((a, c) => a + (c.data.Galv_LB || 0), 0), area: changes.reduce((a, c) => a + (c.data.Area || 0), 0) });
+  } catch (err) {
+    sendZohoAwareError(res, err);
+  }
+});
+
 app.post('/api/takeoff/commit', async (req, res) => {
   try {
     const { project_id, manufacturer_id } = req.body || {};
