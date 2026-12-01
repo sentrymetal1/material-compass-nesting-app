@@ -1013,8 +1013,12 @@
     const free=L.components.filter(function(c){ return !c.held; }).reduce(function(a,c){ return a+labComp(c); },0);
     if(n<held){ await mcAlert("The components on Hold already come to "+labFmt(held,1)+" hrs, more than "+labFmt(n,1)+". Release a Hold or enter a larger total.",{title:"Shop labor"}); render(); return; }
     if(free<=0){ await mcAlert("Every component is on Hold or has no hours yet, so there is nothing to spread the total over. Enter hours on a component first.",{title:"Shop labor"}); render(); return; }
-    const k=(n-held)/free;
-    labEdit(function(L){ L.components.forEach(function(c){ if(!c.held) c.items.forEach(function(i){ labScale(i,k); }); }); });
+    // Quote adjustment lines (final price vs worked out) stay as they are: scaling them would move the
+    // component's price off the final price typed on the quote.
+    const adj=L.components.filter(function(c){ return !c.held; }).reduce(function(a,c){ return a+arr(c.items).reduce(function(b,i){ return b+(i.quote_adj?(Number(i.hours)||0):0); },0); },0);
+    if(free-adj<=0){ await mcAlert("The components not on Hold have only quote-adjustment hours, so there is nothing to spread the total over.",{title:"Shop labor"}); render(); return; }
+    const k=(n-held-adj)/(free-adj);
+    labEdit(function(L){ L.components.forEach(function(c){ if(!c.held) c.items.forEach(function(i){ if(!i.quote_adj) labScale(i,k); }); }); });
   }
   function laborHold(ci,on){ labEdit(function(L){ L.components[ci].held=!!on; }); }
   // Labor type groups inside a component (Mark, 2026-10-12): Cutting, Fit & assemble, Welding…
