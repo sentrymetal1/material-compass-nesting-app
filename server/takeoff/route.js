@@ -358,6 +358,27 @@ async function takeoffHandler(req, res, deps) {
       });
     } catch (e) { /* a count, never a failure */ }
 
+    // 1a-00b. AN ANCHOR'S MATERIAL LINE CARRIES THE JOB COUNT. The features entry multiplies rods per plate by
+    // plates (AB-1: 4 x 23 = 92), but the material line for the same mark kept the per-plate 4 (PM 2026-12-01:
+    // "does not add the total fasteners AB-1 and AB-2"). A line whose mark matches and whose quantity is the
+    // per-plate count takes the total.
+    try {
+      const mk = function (s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); };
+      (Array.isArray(out.features) ? out.features : []).forEach(function (f) {
+        if (!f || !/^(anchor|fastener|bolt)$/.test(String(f.feature || ""))) return;
+        const m = mk(f.member_mark), per = Math.max(1, Math.round(Number(f.per_piece) || 1)), tot = Number(f.count) || 0;
+        if (!m || per < 2 || !(tot > 0)) return;
+        rows.forEach(function (r) {
+          if (mk(r.member_mark) !== m || r.deleted) return;
+          const q = Number(r.quantity) || 0;
+          if (q > 0 && q < tot && Math.abs(q * per - tot) < 0.5) {
+            r.qty_was = q; r.quantity = tot; r.qty_per_unit = tot; r.quantity_total = tot * Math.max(1, Math.round(Number(r.units) || 1));
+            r.note = (r.note ? r.note + "; " : "") + "qty " + q + " per plate x " + per + " = " + tot;
+          }
+        });
+      });
+    } catch (e) { /* a count, never a failure */ }
+
     // 1a-0. A BUYOUT NAMED BUT NOT TAKEN OFF. The summary lists what we buy in; every one of those has to
     // be priced, so one with no buyout row is a gap the estimator sees (Tonawanda 2026-11-29: grating and
     // the Moultrie railings were named as buyouts and never became rows).

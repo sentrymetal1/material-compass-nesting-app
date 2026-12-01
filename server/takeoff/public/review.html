@@ -4003,11 +4003,18 @@
     if (!params.project_id){ body.innerHTML = '<div style="font-size:13px;color:var(--red)">Open the take-off from the project page — the editor needs project_id to load the catalog.</div>'; return; }
     body.innerHTML = '<div style="font-size:13px;color:var(--mut)"><span class="spin"></span> Matching the take-off to your catalog…</div>';
     let preview;
+    // The grid gets the live lines only; each keeps its place in the WHOLE take-off (removed lines included).
+    // 2026-12-01 (PM): the preview numbers the lines it is sent 0,1,2…; read against the whole list, every
+    // line after a removed one took the line above's units, component and sheet, so a change in the grid
+    // changed other lines' quantities, and removed lines were dropped for good.
+    const allRows = arr(R.rows), liveAt = [];
+    allRows.forEach(function(x,i){ if(x && !x.deleted) liveAt.push(i); });
     try{
       const r = await fetch(RAILWAY_URL+"/api/takeoff/bom-preview",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({project_id:params.project_id, rows:arr(R.rows).filter(function(x){ return !x.deleted; })})});
+        body:JSON.stringify({project_id:params.project_id, rows:liveAt.map(function(i){ return allRows[i]; })})});
       preview = await r.json();
       if(!r.ok || preview.ok===false) throw new Error((preview&&preview.error)||("HTTP "+r.status));
+      arr(preview.records).forEach(function(x,k){ x._takeoff_index = liveAt[k]; });
     }catch(e){
       body.innerHTML = '<div style="font-size:13px;color:var(--red)">Couldn\'t prepare the grid: '+esc(e.message||e)+
         '<br><button class="applybtn" style="margin-top:8px" onclick="openBomEditor()">try again</button></div>';
@@ -4021,6 +4028,9 @@
     window.__editorRecords = arr(preview.records);
     // What the grid was given, by row — so only what the estimator actually changed is copied back.
     EDITOR_ORIG = {}; arr(preview.records).forEach(function(x){ EDITOR_ORIG[String(x.ID)] = JSON.parse(JSON.stringify(x)); });
+    // The take-off's lines as the grid opened on them: every change is rebuilt from this, so a change
+    // can't compound on the one before it and removed lines stay where they were.
+    EDITOR_BASE = JSON.parse(JSON.stringify(allRows));
     // The editor is generated into the backend's own /takeoff/ folder, so address it there rather
     // than relatively: the GitHub Pages copy of this page has no bom-editor.html beside it and the
     // frame would 404. Cross-origin is fine — the two talk over postMessage either way.
@@ -4052,17 +4062,22 @@
   // only knows whole feet + a listed inch value, so 5.6" (no such list entry) became 0. Now a field is
   // copied back only when it CHANGED from what the grid was given; a lookup only as its name, never an
   // ID; a length or width only when its feet / inches cells were edited.
-  let EDITOR_ORIG = {};
+  let EDITOR_ORIG = {}, EDITOR_BASE = null;
   const isRecId = function(s){ return /^\d{12,}$/.test(String(s||"").trim()); };
   const sameLk = function(a,b){ const id=function(v){ return v&&typeof v==="object" ? String(v.ID||"") : String(v==null?"":v); }; return id(a)===id(b); };
   function applyEditorRecords(records){
     const R = loadResult();
-    const rows = arr(R.rows);
+    // Rebuilt from the lines as the grid opened on them (EDITOR_BASE), by each line's place in the whole
+    // take-off. A line the grid deleted outright is kept, marked removed (it can be restored, as in the
+    // Drawings view); a removed line the grid never showed stays exactly as it was.
+    const rows = EDITOR_BASE ? JSON.parse(JSON.stringify(EDITOR_BASE)) : arr(R.rows);
     const dv0 = function(v){ return (v&&typeof v==="object") ? (v.display_value||v.zc_display_value||"") : (v||""); };
     const dv = function(v){ const s=String(dv0(v)); return isRecId(s)?"":s; };   // a bare ID is not a name: keep the take-off's
-    const kept = [];
+    const out = EDITOR_BASE ? rows.slice() : [], added = [], seen = {};
     records.forEach(function(rec){
       const i = Number(rec._takeoff_index);
+      const known = EDITOR_BASE && rec._takeoff_index!=null && Number.isFinite(i) && rows[i];
+      if(known) seen[i] = true;
       const base = (Number.isFinite(i)&&rows[i]) ? Object.assign({},rows[i]) : {confidence:1,cross_check:"",disposition:"fabricate"};
       const units = Math.max(1, Math.round(Number(rec._units)||Number(base.units)||1));
       const total = Number(rec.Quantity)||0;
@@ -4083,15 +4098,21 @@
             cp=ch("Component"), dw=ch("Scope_LU");
       if(f) base.form_type=f; if(mt) base.material_type=mt; if(sp) base.specification=sp;
       if(mz) base.size=mz;    if(cp) base.component=cp;     if(dw) base.source_sheet=dw;
-      if(rec.BOM_Item) base.member_mark=rec.BOM_Item;
+      // The Tag cell: only when typed. A line with no piece mark is shown as "AI-006" in the grid; writing
+      // that back gave it a mark nobody printed, which the Drawings view then can't find.
+      if(rec.BOM_Item && (!o || String(rec.BOM_Item)!==String(o.BOM_Item||""))) base.member_mark=rec.BOM_Item;
       base.galvanized = rec.Galv===true||rec.Galv==="true";
-      base.deleted    = rec.DELETE_field===true||rec.DELETE_field==="true";
+      if(rec.DELETE_field===true||rec.DELETE_field==="true"){ base.deleted=true; base.deleted_by=base.deleted_by||"BOM Editor"; }
+      else if(!o || !(o.DELETE_field===true||o.DELETE_field==="true")) { delete base.deleted; delete base.deleted_by; }
       base.unit_weight = Number(rec.Unit_Weight)||0;
       base.total_weight = Number(rec.CalcWeight)||0;
       base.weight_per_ft = Number(rec.Weight_Per_Ft)||0;
-      kept.push(base);
+      if(known) out[i] = base; else (EDITOR_BASE ? added : out).push(base);
     });
-    R.rows = kept;
+    // Deleted in the grid (the row is gone from it): kept, marked removed.
+    if(EDITOR_BASE) Object.keys(EDITOR_ORIG).forEach(function(id){ const i=Number(EDITOR_ORIG[id]._takeoff_index);
+      if(Number.isFinite(i) && out[i] && !seen[i] && !out[i].deleted){ out[i]=Object.assign({},out[i],{deleted:true,deleted_by:"BOM Editor"}); } });
+    R.rows = out.concat(added);
     recomputeCsv(R);
     saveResult(R);
     EDITOR_DIRTY++;

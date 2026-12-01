@@ -619,6 +619,12 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "anchors' on each of 3 base plates = count 4, per_piece 3. A spacing callout ('@ 24\" O.C.') = spacing_in 24 and run_ft = the " +
     "length it runs along per piece, with per_piece; the count is worked out from that. List them even when the quote may exclude them: " +
     "the estimator decides.\n" +
+    "BASE PLATES AND ANCHOR RODS FOLLOW THE COLUMN SCHEDULE. A base plate detail is drawn once but used at every column " +
+    "the schedule assigns it to: COUNT those columns, never take the detail as 1 and never estimate. One row per distinct " +
+    "plate detail and size (Detail B 14x14 and Detail C 16x16 are two rows, never one); member_mark = the detail or plate " +
+    "mark as printed (e.g. 'BP-A' or 'DETAIL A'); quantity = columns using it; the plate rows together must equal the " +
+    "column count. Anchor rods (AB-1, AB-2 …): their material row quantity = rods per plate x plates using that rod, " +
+    "the same total as the anchor features entry (per_piece = those plates).\n" +
     "TWO PARTS LISTS? COMPARE THEM TO EACH OTHER. When a package carries more than one bill of material, " +
     "do NOT assume one supersedes the other and quietly take off from the bigger one. Work them against " +
     "each other line by line and fill in synopsis.reconciliation.lists_compared: what is on both, what is " +
