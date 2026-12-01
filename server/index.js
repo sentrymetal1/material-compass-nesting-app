@@ -1839,56 +1839,97 @@ function takeoffFinishOf(pkg) {
     return { galv: !!r.galvanized || /galv/.test(t), sa: /paint|prime|coat|powder|blast/.test(t) };
   };
 }
+async function applyBomFinish(pid, dry) {
+  if (!/^\d{12,25}$/.test(String(pid || ''))) return { ok: false, error: 'project_id required' };
+  const saved = await loadSavedTakeoff(pid);
+  if (!saved.found) return { ok: false, error: 'No saved take-off for this project.' };
+  const pkg = saved.package, finishOf = takeoffFinishOf(pkg);
+  const want = {};
+  (pkg.rows || []).forEach(function (r, i) {
+    if (!r || r.deleted || !(Number(r.quantity) > 0)) return;
+    const tag = String(r.member_mark || r.item_no || ('AI-' + String(i + 1).padStart(3, '0'))).trim().toUpperCase();
+    want[tag] = finishOf(r);
+  });
+  const [bom, cat] = await Promise.all([
+    fetchAllZohoPages('/report/Project_Bill_Of_Material_Detail_Form_Report?criteria=(MCP_Customer_Project_Form==' + pid + ')'),
+    catalogSizeRows(),
+  ]);
+  const catById = {}; cat.forEach(function (c) { catById[c.id] = c; });
+  const yes = (v) => v === true || v === 'true';
+  const changes = [];
+  (bom || []).forEach(function (b) {
+    const w = want[String(b.BOM_Item || '').trim().toUpperCase()];
+    if (!w) return;
+    const m = catById[String((b.Material && b.Material.ID) || '')] || {};
+    const qty = Number(b.Quantity) || 0;
+    const lenIn = (Number(b.Length_FT) || 0) * 12 + (Number(b.Length_INCH_Result) || Number(b.Length_INCH && b.Length_INCH.zc_display_value) || 0);
+    const widIn = (Number(b.Width_FT && (b.Width_FT.zc_display_value || b.Width_FT.display_value)) || 0) * 12 + (Number(b.Width_INCH && (b.Width_INCH.zc_display_value || b.Width_INCH.display_value)) || 0);
+    const panel = /plate|sheet/i.test(String((b.Form_Type && (b.Form_Type.zc_display_value || b.Form_Type.display_value)) || b.Form_Type || ''));
+    const area = !w.sa ? 0 : Math.round((panel ? (lenIn * widIn / 144) * 2 * qty : qty * (m.sa || 0) * (lenIn / 12)) * 100) / 100;
+    const galvLb = w.galv ? Math.round(Number(b.CalcWeight) || 0) : 0;
+    const d = {};
+    if (yes(b.Galv) !== w.galv) d.Galv = w.galv;
+    if (Math.round(Number(b.Galv_LB) || 0) !== galvLb) d.Galv_LB = galvLb;
+    if (yes(b.Plate_SA) !== w.sa) d.Plate_SA = w.sa;
+    if (Math.abs((Number(b.Area) || 0) - area) > 0.005) d.Area = area;
+    if (Object.keys(d).length) changes.push({ id: String(b.ID), tag: b.BOM_Item, data: d });
+  });
+  if (dry) return { ok: true, dry_run: true, rows: (bom || []).length, changes: changes };
+  const token = await getAccessToken();
+  const H = { headers: { ...zohoHeaders(token), 'Content-Type': 'application/json' }, validateStatus: () => true };
+  const failed = [];
+  for (const c of changes) {
+    const r = await axios.patch(creatorApiBase() + '/report/Project_Bill_Of_Material_Detail_Form_Report/' + c.id, { data: c.data }, H);
+    if (!r.data || r.data.code !== 3000) failed.push({ tag: c.tag, why: JSON.stringify((r.data && (r.data.error || r.data.message)) || r.status).slice(0, 200) });
+  }
+  return { ok: !failed.length, rows: (bom || []).length, changed: changes.length - failed.length, failed: failed,
+    galv_lb: changes.reduce((a, c) => a + (c.data.Galv_LB || 0), 0), area: changes.reduce((a, c) => a + (c.data.Area || 0), 0) };
+}
 app.post('/api/takeoff/bom-finish', async (req, res) => {
   try {
     const pid = String((req.body || {}).project_id || '');
-    if (!/^\d{12,25}$/.test(pid)) return res.status(400).json({ ok: false, error: "project_id required" });
-    const saved = await loadSavedTakeoff(pid);
-    if (!saved.found) return res.json({ ok: false, error: 'No saved take-off for this project.' });
-    const pkg = saved.package, finishOf = takeoffFinishOf(pkg);
-    const want = {};
-    (pkg.rows || []).forEach(function (r, i) {
-      if (!r || r.deleted || !(Number(r.quantity) > 0)) return;
-      const tag = String(r.member_mark || r.item_no || ('AI-' + String(i + 1).padStart(3, '0'))).trim().toUpperCase();
-      want[tag] = finishOf(r);
-    });
-    const [bom, cat] = await Promise.all([
-      fetchAllZohoPages('/report/Project_Bill_Of_Material_Detail_Form_Report?criteria=(MCP_Customer_Project_Form==' + pid + ')'),
-      catalogSizeRows(),
-    ]);
-    const catById = {}; cat.forEach(function (c) { catById[c.id] = c; });
-    const yes = (v) => v === true || v === 'true';
-    const changes = [];
-    (bom || []).forEach(function (b) {
-      const w = want[String(b.BOM_Item || '').trim().toUpperCase()];
-      if (!w) return;
-      const m = catById[String((b.Material && b.Material.ID) || '')] || {};
-      const qty = Number(b.Quantity) || 0;
-      const lenIn = (Number(b.Length_FT) || 0) * 12 + (Number(b.Length_INCH_Result) || Number(b.Length_INCH && b.Length_INCH.zc_display_value) || 0);
-      const widIn = (Number(b.Width_FT && (b.Width_FT.zc_display_value || b.Width_FT.display_value)) || 0) * 12 + (Number(b.Width_INCH && (b.Width_INCH.zc_display_value || b.Width_INCH.display_value)) || 0);
-      const panel = /plate|sheet/i.test(String((b.Form_Type && (b.Form_Type.zc_display_value || b.Form_Type.display_value)) || b.Form_Type || ''));
-      const area = !w.sa ? 0 : Math.round((panel ? (lenIn * widIn / 144) * 2 * qty : qty * (m.sa || 0) * (lenIn / 12)) * 100) / 100;
-      const galvLb = w.galv ? Math.round(Number(b.CalcWeight) || 0) : 0;
-      const d = {};
-      if (yes(b.Galv) !== w.galv) d.Galv = w.galv;
-      if (Math.round(Number(b.Galv_LB) || 0) !== galvLb) d.Galv_LB = galvLb;
-      if (yes(b.Plate_SA) !== w.sa) d.Plate_SA = w.sa;
-      if (Math.abs((Number(b.Area) || 0) - area) > 0.005) d.Area = area;
-      if (Object.keys(d).length) changes.push({ id: String(b.ID), tag: b.BOM_Item, data: d });
-    });
-    if ((req.body || {}).dry_run) return res.json({ ok: true, dry_run: true, rows: (bom || []).length, changes: changes });
-    const token = await getAccessToken();
-    const H = { headers: { ...zohoHeaders(token), 'Content-Type': 'application/json' }, validateStatus: () => true };
-    const failed = [];
-    for (const c of changes) {
-      const r = await axios.patch(creatorApiBase() + '/report/Project_Bill_Of_Material_Detail_Form_Report/' + c.id, { data: c.data }, H);
-      if (!r.data || r.data.code !== 3000) failed.push({ tag: c.tag, why: JSON.stringify((r.data && (r.data.error || r.data.message)) || r.status).slice(0, 200) });
-    }
-    res.json({ ok: !failed.length, rows: (bom || []).length, changed: changes.length - failed.length, failed: failed,
-      galv_lb: changes.reduce((a, c) => a + (c.data.Galv_LB || 0), 0), area: changes.reduce((a, c) => a + (c.data.Area || 0), 0) });
+    res.json(await applyBomFinish(pid, !!(req.body || {}).dry_run));
   } catch (err) {
     sendZohoAwareError(res, err);
   }
+});
+
+// ── HOW THE TAKE-OFF WENT INTO THE PROJECT (Mark 2026-12-01) ─────────────────────────────────────
+// Approve posts a short HTML note (built by the review page, which has every number); it is kept on the
+// volume. The project page's On Load script reads it and shows it in the Add Notes field
+// AI_Takeoff_Import_Note (an Add Notes field cannot be written through the API).
+// The first open after an approve also sets galvanizing and surface area on the BOM: by then the
+// import has put the rows there. That runs once (a few data calls) and its result joins the note.
+const importNoteFile = (pid) => 'import-note-' + pid + '.json';
+app.post('/api/takeoff/import-note', (req, res) => {
+  const b = req.body || {}, pid = String(b.project_id || '');
+  if (!/^\d{12,25}$/.test(pid)) return res.status(400).json({ ok: false, error: 'project_id required' });
+  const html = String(b.html || '').replace(/<script[\s\S]*?<\/script>/gi, '').slice(0, 40000);
+  try { filestore.writeJson(importNoteFile(pid), { at: new Date().toISOString(), html: html, finish_pending: true, finish: null }); }
+  catch (e) { return res.status(500).json({ ok: false, error: 'Could not keep the note' }); }
+  res.json({ ok: true });
+});
+const _finishRunning = new Set();
+app.get('/api/takeoff/import-note/:project_id', async (req, res) => {
+  const pid = String(req.params.project_id || '');
+  if (!/^\d{12,25}$/.test(pid)) return res.status(400).json({ ok: false, error: 'project_id required' });
+  const v = filestore.readJson(importNoteFile(pid), null);
+  if (!v || !v.html) return res.json({ ok: true, found: false, html: '' });
+  if (v.finish_pending && !_finishRunning.has(pid) && !zohoMeter.lowOnCalls(0.9)) {
+    _finishRunning.add(pid);
+    try {
+      const r = await applyBomFinish(pid, false);
+      // No BOM rows yet = the import has not reached the BOM; try again next open.
+      if (r && r.ok && r.rows > 0) { v.finish_pending = false; v.finish = { at: new Date().toISOString(), changed: r.changed, galv_lb: r.galv_lb, area: r.area }; filestore.writeJson(importNoteFile(pid), v); }
+    } catch (e) { console.error('[import-note] finish failed for ' + pid + ':', e.message); }
+    finally { _finishRunning.delete(pid); }
+  }
+  const f = v.finish;
+  const finishLine = f
+    ? '<li><b>Galvanizing and surface area</b> set on the BOM ' + new Date(f.at).toLocaleDateString('en-US') + ': ' + (f.changed || 0) + ' row(s) updated.</li>'
+    : '<li><b>Galvanizing and surface area</b> are set on the BOM the next time this project opens after the BOM import.</li>';
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, found: true, at: v.at, html: String(v.html).replace('<!--FINISH-->', finishLine) });
 });
 
 app.post('/api/takeoff/commit', async (req, res) => {

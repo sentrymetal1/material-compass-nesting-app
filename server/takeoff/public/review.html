@@ -5976,6 +5976,37 @@
   // ---- 3a Zoho write (BOM → staging) -----------------------------------------
   // Commit via Railway — the widget runs standalone (no Creator SDK context), so the Zoho
   // write (create record → upload CSV → set Run_Import) happens server-side using the app's OAuth.
+  // THE IMPORT NOTE (Mark 2026-12-01): what Approve put on the project, what moved where, and what is still to do
+  // there. Shown on the project page (Add Notes AI_Takeoff_Import_Note, filled on load from the server).
+  async function postImportNote(R, lab){
+    if(!params.project_id || R.__demo) return;
+    const T=sumCalc(R), S=sumState(R), m=function(n){ return "$"+Math.round(Number(n)||0).toLocaleString(); };
+    const live=arr(R.rows).filter(function(r){ return r&&!r.deleted&&Number(r.quantity)>0; });
+    const lb=T.order.reduce(function(a,k){ return a+(T.mats[k].lb||0); },0);
+    const li=[];
+    li.push("<li><b>Bill of material:</b> "+live.length+" line"+(live.length===1?"":"s")+", "+Math.round(lb).toLocaleString()+" lb, sent to the BOM (replacing the earlier take-off lines).</li>");
+    li.push("<!--FINISH-->");
+    // Labor: hours and the rates the take-off quoted with; types the shop does not show were moved.
+    const rates=Object.keys(T.hrs).filter(function(b){ return T.hrs[b]>0.005; }).map(function(b){ const r=labRateOf(b); return esc(LAB_BUCKET[b]||b)+" "+(Math.round(T.hrs[b]*100)/100)+" h"+(r!=null?" @ $"+r+"/h":""); });
+    li.push("<li><b>Labor:</b> "+(Math.round(T.labH*100)/100)+" h"+(T.labTot!=null?", "+m(T.labTot):"")+" at the take-off's rates ("+rates.join(", ")+").</li>");
+    const mv={}; arr(lab&&lab.folded).forEach(function(f){ const k=f.from+" → "+f.to; mv[k]=(mv[k]||0)+(Number(f.hours)||0); });
+    const mvs=Object.keys(mv).map(function(k){ return esc(k)+" "+(Math.round(mv[k]*100)/100)+" h"; });
+    if(mvs.length) li.push("<li><b>Labor types moved</b> (your shop does not show them on the project): "+mvs.join("; ")+". Total hours are unchanged.</li>");
+    if(lab&&lab.ok===false) li.push("<li style='color:#b42318'><b>Labor was not put on the project:</b> "+esc(lab.error||"unknown")+"</li>");
+    // Outside costs wait for the tick box.
+    if(T.outTot>0) li.push("<li><b>Outside costs:</b> "+m(T.outTot)+" at cost. On <b>MISC ITEM SOURCING</b> tick <b>Load Takeoff Outside</b>, then Update, to add them.</li>");
+    // Material $ is not carried: the project prices material from purchasing.
+    const mp=T.order.filter(function(k){ return T.mats[k].rate!=null; }).map(function(k){ const x=T.mats[k]; return esc(k)+" "+Math.round(x.buy_lb).toLocaleString()+" lb × $"+x.rate+"/lb = "+m(x.amt); });
+    li.push("<li><b>Material $:</b> take-off estimate "+m(T.matTot)+(mp.length?" ("+mp.join("; ")+")":"")+". Not carried: the project prices material from <b>PURCHASE MATERIAL</b> (nest, supplier quotes, Load Allocated Pricing).</li>");
+    const muM=muPct(S,"material"), muO=muPct(S,"outside");
+    li.push("<li><b>Markup:</b> take-off "+(muM!=null?muM+"%":"—")+" on material, "+(muO!=null?muO+"%":"—")+" on outside costs. The project uses one <b>Project Mark Up Percent</b>; set it there.</li>");
+    let qt=null; try{ qt=quoteByComponent(R).total; }catch(e){}
+    li.push("<li><b>Take-off quote:</b> "+m(T.quote)+(qt!=null&&Math.abs(qt-T.quote)>1?" (by component, after final prices: "+m(qt)+")":"")+". Tax is not carried to the project.</li>");
+    const html="<div style='border:1px solid #cfdceb;border-left:4px solid #5286B4;background:#f6f9fd;border-radius:8px;padding:10px 14px;font-size:12.5px;line-height:1.55;color:#1d2b3a'>"+
+      "<div style='font-weight:700;color:#24476b;margin-bottom:4px'>AI Take-off → this project <span style='font-weight:400;color:#5b6b7a'>· approved "+esc(new Date().toLocaleString())+"</span></div>"+
+      "<ul style='margin:0;padding-left:18px'>"+li.join("")+"</ul></div>";
+    await fetch(RAILWAY_URL+"/api/takeoff/import-note",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:params.project_id, html:html})});
+  }
   async function submitToZoho(importCsv, proj, mfg){
     const r=await fetch(RAILWAY_URL+"/api/takeoff/commit",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({project_id:proj,manufacturer_id:mfg,import_csv:importCsv})});
@@ -6134,6 +6165,8 @@
           }
         }catch(e){ console.error("[commit-clarifications]",e); qn={ok:false,error:e.message}; }
         window._QN_COMMIT=qn;
+        // How the take-off went into the project, as a note on the project page (Mark 12-01). Best-effort.
+        try{ await postImportNote(loadResult(), lab); }catch(e){ console.error("[import-note]",e); }
         if(Z.REVIEW_PAGE){
           c.innerHTML='<b>✓ BOM sent to staging.</b> Opening the review…'+commitList(picks,att,fit);
           const url=Z.REVIEW_PAGE+"?import_id="+encodeURIComponent(recId||"")+"&project_id="+encodeURIComponent(params.project_id)+"&client_id="+encodeURIComponent(params.manufacturer_id||"");
