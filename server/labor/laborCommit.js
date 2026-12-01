@@ -234,7 +234,7 @@ function registerLaborCommit(app, deps) {
         fetchAllZohoPages('/report/Customer_Entry_Report?criteria=' + crit('(ID==' + mfg + ')')).catch(() => []),
         fetchAllZohoPages('/report/All_Manufacture_Labor_Rates?criteria=' + crit('(Manufacture==' + mfg + ')')),
         fetchAllZohoPages('/report/All_Project_Components?criteria=' + crit('(MCP_Customer_Project_Form==' + projectId + ')')),
-        (b.prior_ids || []).length ? fetchAllZohoPages('/report/All_Project_Labor_Details?criteria=' + crit('(Project_LU==' + projectId + ')')) : Promise.resolve([]),
+        fetchAllZohoPages('/report/All_Project_Labor_Details?criteria=' + crit('(Project_LU==' + projectId + ')')),
       ]);
       const picked = pickRates(rateRows);
       // The take-off's own rates win (Mark 2026-12-01: "keep the quoted rate in the Project Page as it is on
@@ -282,13 +282,19 @@ function registerLaborCommit(app, deps) {
       // Only now remove what the last approve wrote — and only rows that really are on this project.
       const onProject = new Set((laborRows || []).map((r) => String(r.ID)));
       const removed = [], keep = [];
-      for (const id of (b.prior_ids || []).map(String)) {
+      // The ids the page kept can be stale (labor re-sent from elsewhere): the ids this server wrote last
+      // time for this project are replaced too, so a re-approve never doubles the labor.
+      const fstore = require('../filestore'), wfile = 'labor-written-' + projectId + '.json';
+      const lastIds = ((fstore.readJson(wfile, null) || {}).ids || []).map(String);
+      const priorIds = Array.from(new Set((b.prior_ids || []).map(String).concat(lastIds)));
+      for (const id of priorIds) {
         if (!onProject.has(id)) continue;
         try {
           const r = await axios.delete(base + '/report/All_Project_Labor_Details/' + id, { headers: zohoHeaders(token) });
           if (r.data && r.data.code === 3000) removed.push(id); else keep.push(id);
         } catch (e) { keep.push(id); }
       }
+      try { fstore.writeJson(wfile, { at: new Date().toISOString(), ids: written.map((w) => String(w.id)).concat(keep) }); } catch (e) {}
       // Rebuild the project's labour totals row from every labour row now on the project.
       let totals = null;
       try { totals = await upsertTotals(base, token, projectId, mfg); }
