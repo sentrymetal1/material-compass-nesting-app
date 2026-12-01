@@ -244,6 +244,36 @@ function registerIntel(app, deps) {
   // Deliberately NOT warmed at start-up: that would spend ~13 Zoho reads per instance on every deploy
   // against the 1,000/day allowance. The first panel opened after a deploy waits; nobody after it does.
 
+  // PRICE OPTIONS for the nesting page's purchase list (Mark 2026-12-01): this shop's own quoted $/lb over the
+  // last 7 and 30 days, by material (exact size) and by material type, plus the AI take-off's $/lb.
+  app.get('/api/intel/price-options/:id', async (req, res) => {
+    try {
+      const pid = String(req.params.id || '').trim();
+      if (!/^\d{6,25}$/.test(pid)) return res.status(400).json({ ok: false, error: 'project id required' });
+      const [project, quotes, saved] = await Promise.all([
+        projectHeader(pid),
+        structuralQuotes(),
+        deps.loadSavedTakeoff ? deps.loadSavedTakeoff(pid).catch(() => ({ found: false })) : Promise.resolve({ found: false }),
+      ]);
+      const myMfg = String((project && project.manufacture) || '');
+      const mine = (quotes || []).filter((q) => q.price > 0 && (!myMfg || q.mfg === myMfg));
+      const hist = (days) => {
+        const since = Date.now() - days * DAY, byMaterial = {}, byType = {};
+        const add = (m, k, p) => { const x = m[k] || (m[k] = { sum: 0, n: 0 }); x.sum += p; x.n += 1; };
+        mine.forEach((q) => { if (!q.date || q.date.getTime() < since) return; if (q.material) add(byMaterial, q.material, q.price); if (q.type) add(byType, q.type, q.price); });
+        const avg = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { per_lb: Math.round(v.sum / v.n * 100) / 100, quotes: v.n }]));
+        return { by_material: avg(byMaterial), by_type: avg(byType) };
+      };
+      const pkg = saved && saved.found ? saved.package : null;
+      const rates = (pkg && pkg.cost_summary && pkg.cost_summary.mat_rate) || {};
+      const takeoff = Object.fromEntries(Object.entries(rates).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
+      res.json({ ok: true, takeoff: takeoff, history: { 7: hist(7), 30: hist(30) } });
+    } catch (e) {
+      console.error('[intel] price-options failed:', e.response?.data || e.message);
+      res.status(500).json({ ok: false, error: 'Could not read price history' });
+    }
+  });
+
   app.get('/api/intel/project/:id', async (req, res) => {
     try {
       const pid = String(req.params.id || '').trim();

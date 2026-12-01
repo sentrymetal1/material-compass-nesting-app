@@ -1290,6 +1290,22 @@ export default function App() {
   const [showPurchasePreview, setShowPurchasePreview] = useState(false);
   const [savingPurchase, setSavingPurchase] = useState(false);
   const [purchaseStatus, setPurchaseStatus] = useState('');
+  // Pricing the purchase list before it is saved (Mark 12-01): AI take-off $/lb, this shop's quote history
+  // (7 / 30 days), typed by hand, or none (left for suppliers to quote).
+  const [priceSource, setPriceSource] = useState('');
+  const [priceOpts, setPriceOpts] = useState(null);
+  const [priceEdits, setPriceEdits] = useState({});
+  useEffect(() => {
+    if (!showPurchasePreview || !projectId || priceOpts) return;
+    fetch(`${API}/api/intel/price-options/${projectId}`)
+      .then(r => r.json())
+      .then(d => {
+        const o = d && d.ok ? d : { takeoff: {}, history: { 7: { by_material: {}, by_type: {} }, 30: { by_material: {}, by_type: {} } } };
+        setPriceOpts(o);
+        setPriceSource(s => s || (Object.keys(o.takeoff || {}).length ? 'takeoff' : 'none'));
+      })
+      .catch(() => { setPriceOpts({ takeoff: {}, history: { 7: { by_material: {}, by_type: {} }, 30: { by_material: {}, by_type: {} } } }); setPriceSource(s => s || 'none'); });
+  }, [showPurchasePreview, projectId, priceOpts]);
   const [savedPurchaseLines, setSavedPurchaseLines] = useState([]);
   const [loadingSavedPurchase, setLoadingSavedPurchase] = useState(false);
   const [loadingSavedResults, setLoadingSavedResults] = useState(false);
@@ -2007,13 +2023,15 @@ export default function App() {
       setPurchaseStatus('Error: No purchase lines to save');
       return;
     }
+    lines.forEach(l => { l.price_per_lb = Math.round(rateFor(l) * 100) / 100; });
+    const priceLabel = priceSourceLabel(lines);
     setSavingPurchase(true);
     setPurchaseStatus('');
     try {
       const resp = await fetch(`${API}/api/project/${projectId}/generate-purchase-list`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ purchase_lines: lines }),
+        body: JSON.stringify({ purchase_lines: lines, price_source: priceLabel }),
       });
       if (!resp.ok) {
         let why = '';
@@ -2424,6 +2442,30 @@ export default function App() {
     }, []);
   })();
   const purchaseLines = (step === 3 && results && showPurchasePreview) ? buildPurchaseLines() : [];
+  // $/lb for a purchase line under the chosen price source; a typed $/lb for its material type always wins.
+  function sourceRateFor(line) {
+    const mt = line.material_type_name || '';
+    if (!priceOpts || priceSource === 'none' || priceSource === 'manual') return null;
+    if (priceSource === 'takeoff') return priceOpts.takeoff?.[mt] ?? null;
+    const h = priceOpts.history?.[priceSource === 'hist7' ? 7 : 30];
+    if (!h) return null;
+    const m = h.by_material?.[String(line.material_id)] || h.by_type?.[String(line.material_type_id)];
+    return m ? m.per_lb : null;
+  }
+  function rateFor(line) {
+    if (priceSource === 'none') return 0;
+    const typed = priceEdits[line.material_type_name || ''];
+    if (typed !== undefined && typed !== '') return parseFloat(typed) || 0;
+    return sourceRateFor(line) || 0;
+  }
+  function priceSourceLabel(lines) {
+    const types = [...new Set(lines.map(l => l.material_type_name || ''))].filter(Boolean);
+    const rates = types.map(t => { const l = lines.find(x => x.material_type_name === t); const r = rateFor(l); return r ? `${t} $${r.toFixed(2)}/lb` : null; }).filter(Boolean);
+    const edited = Object.values(priceEdits).some(v => v !== '' && v !== undefined);
+    const base = { takeoff: 'estimate from the AI take-off', hist7: 'your quoted prices, last 7 days', hist30: 'your quoted prices, last 30 days',
+      manual: 'entered by hand', none: 'not priced, left for supplier quotes' }[priceSource] || '';
+    return priceSource === 'none' ? base : `${base}${edited && priceSource !== 'manual' ? ' (edited)' : ''}${rates.length ? ` (${rates.join(', ')})` : ''}`;
+  }
   const weightMap = (step === 3 && results) ? getWeightMap() : {};
 
   return (
@@ -4052,10 +4094,63 @@ export default function App() {
                     </p>
                   );
                 })()}
+                {(() => {
+                  // PRICE THESE LINES (Mark 12-01): where the $/lb comes from, per material type, before saving.
+                  const types = [...new Map(purchaseLines.map(l => [l.material_type_name || '', l])).values()].filter(l => l.material_type_name);
+                  const h7 = priceOpts?.history?.[7], h30 = priceOpts?.history?.[30];
+                  const hasHist = h => h && (Object.keys(h.by_material || {}).length || Object.keys(h.by_type || {}).length);
+                  const opts = [
+                    ['takeoff', 'AI take-off estimate', Object.keys(priceOpts?.takeoff || {}).length > 0],
+                    ['hist7', 'My quotes, last 7 days', hasHist(h7)],
+                    ['hist30', 'My quotes, last 30 days', hasHist(h30)],
+                    ['manual', 'Enter $/lb', true],
+                    ['none', 'None, send to suppliers', true],
+                  ];
+                  const help = {
+                    takeoff: 'The $/lb typed on the AI take-off. Good for the bid; replace with supplier prices before ordering.',
+                    hist7: 'The average $/lb your suppliers quoted you in the last 7 days, by size where there is one, else by material.',
+                    hist30: 'The average $/lb your suppliers quoted you in the last 30 days, by size where there is one, else by material.',
+                    manual: 'Type a $/lb for each material.',
+                    none: 'Saved with no price. Send Material Quote to get supplier prices, then Load Allocated Pricing.',
+                  }[priceSource] || '';
+                  return (
+                    <div style={{ border: '1px solid #cfdceb', borderLeft: '4px solid #5286B4', background: '#f6f9fd', borderRadius: 6, padding: '10px 14px', margin: '8px 0 12px' }}>
+                      <div style={{ fontWeight: 700, color: '#24476b', marginBottom: 6 }}>Price these lines</div>
+                      {!priceOpts ? <div className="hint">Looking up prices…</div> : (<>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 6 }}>
+                          {opts.map(([k, label, ok]) => (
+                            <label key={k} style={{ opacity: ok ? 1 : 0.45, cursor: ok ? 'pointer' : 'default', fontSize: 13 }}
+                              title={ok ? '' : (k === 'takeoff' ? 'No $/lb on this project\'s AI take-off' : 'No supplier quotes in this period')}>
+                              <input type="radio" name="priceSource" disabled={!ok} checked={priceSource === k}
+                                onChange={() => { setPriceSource(k); setPriceEdits({}); }} /> {label}
+                            </label>
+                          ))}
+                        </div>
+                        <div className="hint" style={{ marginBottom: 6 }}>{help}</div>
+                        {priceSource !== 'none' && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                            {types.map(l => {
+                              const t = l.material_type_name, src = sourceRateFor(l);
+                              return (
+                                <label key={t} style={{ fontSize: 13 }}>{t} $
+                                  <input type="number" step="0.01" min="0" style={{ width: 80, marginLeft: 4 }}
+                                    value={priceEdits[t] !== undefined ? priceEdits[t] : (src != null ? src : '')}
+                                    placeholder="$/lb"
+                                    onChange={e => { const v = e.target.value; setPriceEdits(p => ({ ...p, [t]: v })); }} /> /lb
+                                  {priceSource.startsWith('hist') && <span className="hint"> (by size where quoted)</span>}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>)}
+                    </div>
+                  );
+                })()}
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Description</th><th>Qty</th><th>Length (ft)</th><th>Wt/Ft</th><th>Unit Weight</th><th>Total Weight</th>
+                      <th>Description</th><th>Qty</th><th>Length (ft)</th><th>Wt/Ft</th><th>Unit Weight</th><th>Total Weight</th><th>$/lb</th><th>Total $</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -4081,6 +4176,8 @@ export default function App() {
                         <td className="num">{line.weight_per_ft > 0 ? `${line.weight_per_ft.toFixed(2)}` : '—'}</td>
                         <td className="num">{line.unit_weight > 0 ? fmtLbs(line.unit_weight) : '—'}</td>
                         <td className="num">{line.total_weight > 0 ? fmtLbs(line.total_weight) : '—'}</td>
+                        <td className="num">{rateFor(line) > 0 ? `$${rateFor(line).toFixed(2)}` : '—'}</td>
+                        <td className="num">{rateFor(line) > 0 ? `$${Math.round(line.total_weight * rateFor(line)).toLocaleString()}` : '—'}</td>
                       </tr>
                     ))}
                     <tr className="purchase-total-row">
@@ -4088,12 +4185,15 @@ export default function App() {
                       <td className="num"><strong>{purchaseLines.reduce((s, l) => s + l.quantity, 0)}</strong></td>
                       <td></td><td></td><td></td>
                       <td className="num"><strong>{fmtLbs(purchaseLines.reduce((s, l) => s + l.total_weight, 0))}</strong></td>
+                      <td></td>
+                      <td className="num"><strong>{(() => { const t = purchaseLines.reduce((s, l) => s + l.total_weight * rateFor(l), 0); return t > 0 ? `$${Math.round(t).toLocaleString()}` : '—'; })()}</strong></td>
                     </tr>
                   </tbody>
                 </table>
                 <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
                   <button onClick={saveAllToProject} className="btn btn-primary" disabled={savingPurchase || saving}>
-                    {savingPurchase || saving ? 'Saving...' : 'Save to Project'}
+                    {/* Same save as the button under the patterns: patterns AND this purchase list, together. */}
+                    {savingPurchase || saving ? 'Saving...' : `Save to Project — ${selectedPatternCount} Pattern${selectedPatternCount !== 1 ? 's' : ''} + Purchase List`}
                   </button>
                   <button onClick={() => setShowPurchasePreview(false)} className="btn">Cancel</button>
                 </div>

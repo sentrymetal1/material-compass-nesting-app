@@ -1928,8 +1928,11 @@ app.get('/api/takeoff/import-note/:project_id', async (req, res) => {
   const finishLine = f
     ? '<li><b>Galvanizing and surface area</b> set on the BOM ' + new Date(f.at).toLocaleDateString('en-US') + ': ' + (f.changed || 0) + ' row(s) updated.</li>'
     : '<li><b>Galvanizing and surface area</b> are set on the BOM the next time this project opens after the BOM import.</li>';
+  const pr = v.pricing;
+  const priceLine = pr ? '<li><b>Purchase material priced</b> ' + new Date(pr.at).toLocaleDateString('en-US') + ': ' + String(pr.source).replace(/</g, '&lt;') +
+    (pr.total > 0 ? ', $' + Math.round(pr.total).toLocaleString('en-US') + ' across ' + pr.lines + ' line(s)' : '') + '.</li>' : '';
   res.set('Cache-Control', 'no-store');
-  res.json({ ok: true, found: true, at: v.at, html: String(v.html).replace('<!--FINISH-->', finishLine) });
+  res.json({ ok: true, found: true, at: v.at, html: String(v.html).replace('<!--FINISH-->', finishLine + priceLine) });
 });
 
 app.post('/api/takeoff/commit', async (req, res) => {
@@ -3305,9 +3308,10 @@ app.post('/api/project/:id/generate-purchase-list', async (req, res) => {
         Total_Length: totalLength,
         Total_Plate_Width: totalPlateWidth,
         Material_Size: safeNum(line.material_size, 2),
-        Price_Per_LB: 0,
-        Unit_Price: 0,
-        Unit_Total: 0,
+        // $/lb chosen on the nesting page (AI take-off estimate, the shop's history, or typed); 0 = left for suppliers to quote.
+        Price_Per_LB: safeNum(line.price_per_lb, 2),
+        Unit_Price: safeNum(unitWt * (parseFloat(line.price_per_lb) || 0), 2),
+        Unit_Total: safeNum(unitWt * (parseFloat(line.price_per_lb) || 0) * qty, 2),
         Input_of_Material: "Add Material",
         Density: 0,
         Dim1_Result: dim1Result,
@@ -3442,6 +3446,16 @@ app.post('/api/project/:id/generate-purchase-list', async (req, res) => {
     }
 
     console.log('Purchase list save complete: ' + saved + ' rows written, ' + failures.length + ' failed of ' + subformRows.length);
+    // Where the $/lb came from goes on the project's import note (only for projects that have one).
+    try {
+      const src = String((req.body || {}).price_source || '').slice(0, 300);
+      const note = src && filestore.readJson('import-note-' + projectId + '.json', null);
+      if (note) {
+        const total = purchase_lines.reduce((a, l) => a + (parseFloat(l.unit_weight) || 0) * (parseFloat(l.price_per_lb) || 0) * (parseFloat(l.quantity) || 0), 0);
+        note.pricing = { at: new Date().toISOString(), source: src, total: Math.round(total * 100) / 100, lines: saved };
+        filestore.writeJson('import-note-' + projectId + '.json', note);
+      }
+    } catch (e) { console.error('[purchase-list] note:', e.message); }
     res.json({ success: true, items_saved: saved, items_attempted: subformRows.length, items_failed: failures.length, failures: failures,
       material_source_written: !dropNewFields,
       on_hand_rows: purchase_lines.filter(function(l) { return l.on_hand; }).length });
@@ -4613,7 +4627,7 @@ require('./fittingsCommit').registerFittingsCommit(app, { getAccessToken, creato
   createDetailRow: fittingDetailRows.createDetailRow, buildFittingIndex, loadFittingCatalog: fittingsCatalogData,
   loadFittingLearning });
 // ---- Material Intelligence: the project's material + fittings against quote history ----
-require('./intel').registerIntel(app, { fetchAllZohoPages, cachedLookup,
+require('./intel').registerIntel(app, { fetchAllZohoPages, cachedLookup, loadSavedTakeoff,
   projectHeader: async (pid) => projectHeader(pid, await getAccessToken(), creatorApiBase()) });
 // ---- The take-off's labor hours onto the project (Project_Labor_Details_Form), on approve ----
 require('./labor/laborCommit').registerLaborCommit(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });
