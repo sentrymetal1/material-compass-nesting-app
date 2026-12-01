@@ -1842,7 +1842,7 @@ function takeoffFinishOf(pkg) {
 app.post('/api/takeoff/bom-finish', async (req, res) => {
   try {
     const pid = String((req.body || {}).project_id || '');
-    if (!/^d{12,25}$/.test(pid)) return res.status(400).json({ ok: false, error: 'project_id required' });
+    if (!/^\d{12,25}$/.test(pid)) return res.status(400).json({ ok: false, error: "project_id required" });
     const saved = await loadSavedTakeoff(pid);
     if (!saved.found) return res.json({ ok: false, error: 'No saved take-off for this project.' });
     const pkg = saved.package, finishOf = takeoffFinishOf(pkg);
