@@ -5982,7 +5982,8 @@
     if(!params.project_id || R.__demo) return;
     const T=sumCalc(R), S=sumState(R), m=function(n){ return "$"+Math.round(Number(n)||0).toLocaleString(); };
     const live=arr(R.rows).filter(function(r){ return r&&!r.deleted&&Number(r.quantity)>0; });
-    const lb=T.order.reduce(function(a,k){ return a+(T.mats[k].lb||0); },0);
+    // Every line's weight, bought-in lines included: the same total the project's BOM shows.
+    const lb=live.reduce(function(a,r){ const w=rowWeight(r); return a+((w&&w.total)||0); },0);
     const li=[];
     li.push("<li><b>Bill of material:</b> "+live.length+" line"+(live.length===1?"":"s")+", "+Math.round(lb).toLocaleString()+" lb, sent to the BOM (replacing the earlier take-off lines).</li>");
     li.push("<!--FINISH-->");
