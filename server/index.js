@@ -2661,7 +2661,9 @@ async function fetchAllZohoPages(reportPath, capOverride) {
       // Zoho v2.1 returns HTTP 400 / code 9280 ("No records found matching the given
       // criteria") for an EMPTY criteria result instead of []. That's not an error —
       // return whatever we've collected (typically []) so callers don't have to guard.
-      if (err.response?.status === 400 && err.response.data?.code === 9280) break;
+      // Same for 9220 ("No records exist in this report"): an empty report, e.g. after the launch reset
+      // emptied RFQs_Sent_Fittings_Report — the Material Intelligence panel showed "status code 400".
+      if (err.response?.status === 400 && (err.response.data?.code === 9280 || err.response.data?.code === 9220)) break;
       console.error('[bom-lookups] Zoho HTTP error:', url, '→', err.response?.status, JSON.stringify(err.response?.data || err.message));
       throw err;
     }
