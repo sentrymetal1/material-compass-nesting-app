@@ -85,10 +85,13 @@ function findLengthInchId(catalogs, inchVal) {
 // Dimension token, matching the live format exactly:
 //   ft=20, in=0 -> `240" (20')`      ft=2, in=4 -> `28" (2'4")`
 function formatDim(ft, inch) {
-  const f = Math.floor(num(ft)), i = num(inch);
+  // Inches to the nearest 1/16", written with up to 4 decimals so the value is exact
+  // (2 3/16" -> 2.1875), matching the BOM fields, which are all 4 decimal places (Mark
+  // 2026-11-30). This used to round to 2 decimals (2.19). Same decimal style as before.
+  const f = Math.floor(num(ft)), i = Math.round(num(inch) * 16) / 16;
   const totalIn = f * 12 + i;
-  const totalStr = (Math.round(totalIn * 100) / 100) + '"';
-  const inner = i > 0 ? f + "'" + (Math.round(i * 100) / 100) + '"' : f + "'";
+  const totalStr = (Math.round(totalIn * 10000) / 10000) + '"';
+  const inner = i > 0 ? f + "'" + (Math.round(i * 10000) / 10000) + '"' : f + "'";
   return totalStr + ' (' + inner + ')';
 }
 
