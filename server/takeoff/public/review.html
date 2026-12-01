@@ -1357,8 +1357,8 @@
     const noComp=arr(L.components).some(function(c){ return wKey(c.name)==="(no component)"; }) && labLive(R).rows.some(function(r){ return String(r.component||"").trim(); });
     return '<div class="lab-stale">'+(LAB_LOADING?'<span class="spin"></span> ':'')+
       (noComp?'These hours were worked out before the drawings were filed under their components, so they show under “(no component)”. '
-             :'The BOM has changed since these hours were worked out. ')+
-      (LAB_LOADING?'Working them out again…':'<button class="applybtn" onclick="laborCalc(true)">Recalculate</button>')+'</div>';
+             :'The material has changed since these hours were worked out. <b>Recalculating is optional:</b> it erases the current hours (except components on Hold) and builds new estimates from your labor standards and past-job history. ')+
+      (LAB_LOADING?'Working them out again…':'<button class="applybtn" onclick="laborCalc(true)" title="Optional. Replaces the hours on every component not on Hold.">Recalculate (optional)</button>')+'</div>';
   }
   function workApplyAll(R){
     const W=workOf(R); if(!R.labor) return;
@@ -2379,7 +2379,7 @@
       '<h3 style="font-size:14px;margin:6px 0">Material <span class="lt" style="font-weight:400;font-size:12px;color:var(--mut)">— fabricated steel by weight; real prices come from nesting and supplier quotes</span></h3>'+
       '<table><thead><tr><th>Material</th><th class="num">Weight</th><th class="num">$/lb</th><th class="num">$</th></tr></thead><tbody>'+(matRows||'<tr><td colspan="4" style="color:var(--mut)">No fabricated rows.</td></tr>')+'</tbody></table>'+
       '<h3 style="font-size:14px;margin:14px 0 6px">Shop labor <span class="lt" style="font-weight:400;font-size:12px;color:var(--mut)">— hours from the Labor tab × your labor rates</span></h3>'+
-      (labStale?'<div class="lab-stale">The BOM changed since the labor was worked out — recalculate on the Labor tab.</div>':'')+
+      (labStale?'<div class="lab-stale">The material changed since the labor was worked out. Optional: <b>Recalculate</b> on the Labor tab erases the current hours (except components on Hold) and builds new estimates from your labor standards and past-job history.</div>':'')+
       (L?'<table><thead><tr><th>Type</th><th class="num">Hours</th><th class="num">Rate</th><th class="num">$</th></tr></thead><tbody>'+(labRows||'<tr><td colspan="4" style="color:var(--mut)">No hours yet.</td></tr>')+
           '<tr><td><b>Total</b></td><td class="num"><b>'+labFmt(labH,1)+' h</b></td><td></td><td class="num"><b id="sumLabTot">'+money((rates||labTot)?labTot:null)+'</b></td></tr></tbody></table>'
         :'<div class="src">Labor has not been worked out yet — open the Labor tab.</div>')+
