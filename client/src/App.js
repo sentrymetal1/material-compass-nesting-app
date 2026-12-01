@@ -3094,7 +3094,13 @@ export default function App() {
                   } else if (fill <= 100) {
                     hint = `Parts fill ${Math.round(fill)}% of one ${group.is2D ? 'sheet' : 'stick'}.`;
                   } else {
-                    hint = `Parts need about ${Math.ceil(fill / 100)} ${group.is2D ? 'sheets' : 'sticks'} (${Math.round(fill)}% of one).`;
+                    // Mark 12-01: "190% of one" read as a percentage of nothing. Say the size and the count.
+                    const sm = (entries || []).filter(s => (parseFloat(s.len) || 0) > 0 && (!group.is2D || (parseFloat(s.wid) || 0) > 0))
+                      .sort((a, b) => (parseFloat(a.len) * (parseFloat(a.wid) || 1)) - (parseFloat(b.len) * (parseFloat(b.wid) || 1)))[0];
+                    const inFt = v => { const n = parseFloat(v) || 0; return n % 12 === 0 ? `${n / 12} ft` : `${n}"`; };
+                    const smTxt = sm ? (group.is2D ? `${parseFloat(sm.len)}" × ${parseFloat(sm.wid)}"` : inFt(sm.len)) : '';
+                    const unit = group.is2D ? 'sheets' : 'sticks';
+                    hint = `Parts add up to ${(fill / 100).toFixed(1)} ${unit}${smTxt ? ` of ${smTxt}` : ''}, so at least ${Math.ceil(fill / 100)} ${unit} (the nest shows the exact count).`;
                   }
 
                   // A chip carrying a reference is a specific piece in the shop, so it
