@@ -1018,6 +1018,14 @@
     const adj=L.components.filter(function(c){ return !c.held; }).reduce(function(a,c){ return a+arr(c.items).reduce(function(b,i){ return b+(i.quote_adj?(Number(i.hours)||0):0); },0); },0);
     if(free-adj<=0){ await mcAlert("The components not on Hold have only quote-adjustment hours, so there is nothing to spread the total over.",{title:"Shop labor"}); render(); return; }
     const k=(n-held-adj)/(free-adj);
+    // Say what will change before changing it (Mark 12-01): every component not on Hold gets new hours.
+    const chg=L.components.filter(function(c){ return !c.held; }).map(function(c){
+      const was=labComp(c), qa=arr(c.items).reduce(function(b,i){ return b+(i.quote_adj?(Number(i.hours)||0):0); },0);
+      return "• "+(c.name||"(no name)")+": "+labFmt(was,1)+" → "+labFmt(qa+(was-qa)*k,1)+" hrs"; });
+    const nHeld=L.components.filter(function(c){ return c.held; }).length;
+    if(!(await mcConfirm("This changes the estimated hours on every component not on Hold, to make the job total "+labFmt(n,1)+" hrs:\n\n"+chg.join("\n")+
+      (nHeld?"\n\n"+nHeld+" component"+(nHeld===1?"":"s")+" on Hold stay"+(nHeld===1?"s":"")+" exactly as "+(nHeld===1?"it is":"they are")+".":"")+
+      "\n\nTick Hold on any component whose hours you want to keep first.",{title:"Use as job total",okText:"Change the hours"}))){ render(); return; }
     labEdit(function(L){ L.components.forEach(function(c){ if(!c.held) c.items.forEach(function(i){ if(!i.quote_adj) labScale(i,k); }); }); });
   }
   function laborHold(ci,on){ labEdit(function(L){ L.components[ci].held=!!on; }); }
