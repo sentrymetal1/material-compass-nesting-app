@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="/takeoff/takeoff-store.js?v=1.14"></script>
+<script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
   DRAWING WORKSPACE (read-only). v0.4: two panes side by side, a part followed across every drawing
@@ -1316,7 +1317,8 @@ addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.target.tagName==
   else if(e.key==="b"||e.key==="B")setTool(S.tool==="box"?"pan":"box");
   else if((e.key==="c"||e.key==="C")&&S.tool==="measure"&&A&&(S.meas[A.pageKey]||[]).length){delete S.meas[A.pageKey];A.pts=null;A.hover=null;A.drawMeas();A.renderMbox()}
   else if(e.key==="Escape"){if(S.tool!=="pan"){if(A.pts){A.pts=null;A.hover=null;A.drawMeas()}else setTool("pan")}else if(S.selMark)clearPart()}});
-$("back").onclick=e=>{e.preventDefault();if(history.length>1&&document.referrer)history.back();else location.href="/takeoff/review.html?project_id="+encodeURIComponent(P.project_id)+"&manufacturer_id="+encodeURIComponent(P.manufacturer_id)};
+// Always the classic review page (Mark 12-01): going "back" landed on the project page that opened the hub.
+$("back").onclick=e=>{e.preventDefault();location.href="/takeoff/review.html?project_id="+encodeURIComponent(P.project_id)+"&manufacturer_id="+encodeURIComponent(P.manufacturer_id)};
 
 /* ---- ADD A LINE the take-off missed, on the drawing being confirmed (Mark 11-23: "what to do if there
    is material that was not captured by AI? how does someone manually add a line item") ----
@@ -1697,7 +1699,9 @@ function renderATabs(){const el=$("atabs");if(!el)return;const t=S.R?takeoffStat
     `<button class="ask ${S.ai?"on":""}" id="askBtn" title="Ask the AI about this take-off">Ask AI</button>`}
 function renderStatus(){renderATabs();const el=$("stat");if(!el)return;if(!S.R){el.innerHTML="";return}const t=takeoffState();
   const c=(kind,text,go,title)=>`<button class="${kind}" data-go="${go}"${title?` title="${esc(title)}"`:""}>${esc(text)}</button>`;
+  const cf=window.MCConfidence&&MCConfidence.score(S.R),cb=cf&&MCConfidence.band(cf.pct);
   el.innerHTML="<b>This take-off:</b>"+
+    (cf?c(cb==="hi"?"ok":cb==="md"?"warn":"bad","Confidence "+cf.pct+"%","next",cf.why+"\n\nIt rises as drawings are checked and the quote is built."):"")+
     c(t.ran?"ok":"warn",t.ran?"✓ Take-off run":"Not run yet","setup")+
     (strayComps().length?c("warn",strayComps().length+" component name"+(strayComps().length===1?"":"s")+" not on the project","stray","The take-off uses a component name the project does not have (renamed?). Click to match it up."):"")+
     (t.n?c(t.sorted===t.n?"ok":"warn",(t.sorted===t.n?"✓ ":"")+"Drawings on a component "+t.sorted+" of "+t.n,"unsorted","Each drawing is on a component on the project"):"")+

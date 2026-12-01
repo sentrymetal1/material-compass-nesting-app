@@ -6,6 +6,7 @@
   <script src="/takeoff/weld-rules.js"></script>
   <script src="/takeoff/rail-pricing.js"></script>
   <script src="/takeoff/outside-types.js"></script>
+  <script src="/takeoff/conf-score.js?v=1"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>AI Take-off Assistant — Classic view</title>
@@ -487,6 +488,9 @@
   }
 
   const confBadge=(c)=> '<span class="conf c-'+confClass(c)+'">'+Math.round((c||0)*100)+'% confident</span>';
+  // Live: rises as drawings are checked and the quote is built (conf-score.js); the AI's own read is the fallback.
+  const liveConfBadge=(R,ai)=>{ const s=window.MCConfidence&&MCConfidence.score(R); if(!s) return confBadge(ai);
+    return '<span class="conf c-'+MCConfidence.band(s.pct)+'" title="'+escAttr(s.why+'\n\nIt rises as drawings are checked and the quote is built.')+'">'+s.pct+'% confident</span>'; };
   const splitFt=(n)=>{const r=Number(n)||0;const ft=Math.max(0,Math.floor(r));return ft+"'"+Math.round((r-ft)*12)+'"';};
   // decimal feet → feet-inches with fractions (nearest 1/16): 0.8→9-5/8", 24→24'-0", 6.33→6'-3-15/16"
   function fmtFtIn(ftVal){
@@ -4397,7 +4401,7 @@
         '<div class="card" style="background:#fff7ed;border-color:#fcd9a8;"><div class="body" style="padding:12px 16px;color:#b45309;font-size:13px;">'+
         '<b>⚠ Demo data</b> — this is a built-in sample, <b>not your project</b>. Open the take-off widget, upload your drawings, and click <b>Run take-off</b> to see your real project here.</div></div>') +
       // header
-      '<div class="card hero"><div class="body">'+ confBadge(overall) +
+      '<div class="card hero"><div class="body">'+ liveConfBadge(R, overall) +
         '<h1>'+esc(s.project?.name||"AI Take-off")+'</h1>'+
         '<div class="type">'+esc(s.project?.type||"")+(s.project?.summary?" — "+esc(s.project.summary):"")+'</div>'+
         '<div class="meta">'+
