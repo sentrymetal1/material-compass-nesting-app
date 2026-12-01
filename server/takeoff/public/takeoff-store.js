@@ -177,6 +177,59 @@
     });
     return changed;
   }
+  // SENSE CHECKS ON ONE LINE (PM 2026-12-01, checking the AI against his own manual take-off: "a red flag for
+  // something that does not make sense"). Worked out from the take-off itself, never from the AI's say-so:
+  //   red   = the line doesn't add up: its count against the columns its note names, the base plates on a
+  //           sheet against its columns, one line covering two details, plate size against the size in its note;
+  //   amber = the AI says it estimated or assumed it.
+  // A line the estimator has ticked (line_ok) shows none: he has checked it as it stands.
+  const orderQty = (r) => (Number(r && r.quantity) || 0) * units(r);
+  const pairDims = (s) => { const m = String(s || "").replace(/[×X]/g, "x").match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/); return m ? (+m[1]) + "x" + (+m[2]) : ""; };
+  const DIM = "(?<![\\d/.])(?:(\\d+)\\s*'\\s*-?\\s*)?(\\d+(?:\\.\\d+)?)\\s*(?:\"|”|″|in\\b)";
+  function senseFlags(R, r) {
+    if (!r || r.deleted || r.line_ok || !(Number(r.quantity) > 0)) return [];
+    const out = [], note = String(r.note || ""), sheetRows = arr(R && R.rows).filter((x) => x && !x.deleted && Number(x.quantity) > 0 && sameSheet(x.source_sheet, r.source_sheet));
+    const isPlate = /plate|sheet/i.test(String(r.form_type || ""));
+    const cols = sheetRows.filter((x) => x !== r && /column/i.test(String(x.note || "")) && /tube|beam|pipe|hss/i.test(String(x.form_type || "")));
+    const isBase = isPlate && /base\s*plate/i.test(note);
+    const isRod = !isPlate && /anchor|AB-?\d/i.test(String(r.member_mark || "") + " " + note);
+    // 1. A base plate or anchor line whose note names the columns it serves ("for HSS6×6 & HSS9×7 columns",
+    //    "4 per column"): its count against those columns on the same drawing.
+    if ((isBase || isRod) && cols.length) {
+      const named = [];
+      note.replace(/HSS\s*(\d+(?:\.\d+)?)\s*[x×X]\s*(\d+(?:\.\d+)?)/gi, (_, a, b) => { const k = (+a) + "x" + (+b); if (named.indexOf(k) < 0) named.push(k); return _; });
+      if (named.length && named.every((k) => cols.some((x) => pairDims(x.size) === k))) {
+        const n = cols.filter((x) => named.indexOf(pairDims(x.size)) > -1).reduce((t, x) => t + orderQty(x), 0);
+        const per = isBase ? 1 : Number((note.match(/(\d+)\s*(?:per|each|\/)\s*(?:column|col\b|base|plate)/i) || [])[1]) || 0;
+        if (per > 0 && n > 0 && orderQty(r) !== n * per)
+          out.push({ lvl: "red", t: "Count: its note ties it to the " + named.map((k) => "HSS" + k.replace("x", "×")).join(", ") + " columns, " + n + " on " + r.source_sheet +
+            (per > 1 ? " × " + per + " each = " + n * per : "") + "; this line has " + orderQty(r) });
+      }
+    }
+    // 2. Base plates on a drawing against its columns (one plate per column).
+    if (isBase && cols.length) {
+      const bp = sheetRows.filter((x) => /plate|sheet/i.test(String(x.form_type || "")) && /base\s*plate/i.test(String(x.note || ""))).reduce((t, x) => t + orderQty(x), 0);
+      const cn = cols.reduce((t, x) => t + orderQty(x), 0);
+      if (bp !== cn) out.push({ lvl: "red", t: "Base plates on " + r.source_sheet + " add up to " + bp + "; the columns add up to " + cn });
+    }
+    // 3. One line, two details ("Detail B … Detail C"): two sizes under one size.
+    const det = []; note.replace(/\bdetail\s+([A-Z0-9]{1,3})\b/gi, (_, d) => { d = d.toUpperCase(); if (det.indexOf(d) < 0) det.push(d); return _; });
+    if (det.length > 1) out.push({ lvl: "red", t: "One line covers Detail " + det.join(" and ") + ": if they are different sizes, they need a line each" });
+    // 4. A plate whose note gives its size ("10\"×7\"", "1'-4\"×1'-4\"") and the line's length × width is neither.
+    if (isPlate && Number(r.length_ft) > 0) {
+      const L = Number(r.length_ft) * 12, W = (Number(r.width_ft) || 0) * 12, pairs = [];
+      const re = new RegExp(DIM + "\\s*[x×X]\\s*" + DIM, "g"); let m;
+      while ((m = re.exec(note))) pairs.push({ a: (+(m[1] || 0)) * 12 + (+m[2]), b: (+(m[3] || 0)) * 12 + (+m[4]), txt: m[0] });
+      const near = (x, y) => Math.abs(x - y) <= 0.13;
+      if (pairs.length && !pairs.some((p) => (near(p.a, L) && near(p.b, W)) || (near(p.a, W) && near(p.b, L))))
+        out.push({ lvl: "red", t: "Size " + (Math.round(L * 16) / 16) + "\" × " + (Math.round(W * 16) / 16) + "\" but its note says " + pairs.map((p) => p.txt).join(", ") });
+    }
+    // 5. The AI's own doubt.
+    const est = note.match(/\b(estimat\w*|approx\w*|assum\w*|TBD|verify|placeholder|scaled)\b|~\s*\d|\(\s*\?\s*\)|\d\s*"?\s*\?/i);
+    if (est) out.push({ lvl: "amber", t: "The AI " + (/assum/i.test(est[0]) ? "assumed" : /verify|TBD|\?/i.test(est[0]) ? "wasn't sure of" : "estimated") + " this line (“" + est[0].trim() + "” in its note)" });
+    else if (r.confidence != null && r.confidence !== "" && Number(r.confidence) < 0.6) out.push({ lvl: "amber", t: "The AI wasn't sure of this line (confidence " + Math.round(Number(r.confidence) * 100) + "%)" });
+    return out;
+  }
   function sheetLegibility(R, sheet) { return hardSheets(R).find((h) => sameSheet(h.sheet, sheet)) || null; }
   // A line to double-check because of that: every line on a POOR sheet, or a line the AI named as unsure.
   function readDoubt(R, r) {
@@ -288,6 +341,9 @@
     } else if (m.op === "keepIn") r.in_ok = true;
     else if (m.op === "gradeOk") r.grade_ok = true;
     else if (m.op === "readOk") r.read_ok = true;
+    // Ticked as checked against the estimator's own take-off; any later change to the line clears the tick.
+    else if (m.op === "lineOk") r.line_ok = new Date().toISOString();
+    else if (m.op === "lineUnok") delete r.line_ok;
     else if (m.op === "dblFix") {
       if (!isDouble(r)) return "That line is no longer flagged.";
       const u = units(r); r.qty_was = r.quantity; r.quantity = Math.max(1, Math.round(Number(r.quantity) / u));
@@ -342,9 +398,10 @@
       const at = same.length ? rows.lastIndexOf(same[same.length - 1]) + 1 : rows.length;
       rows.splice(at, 0, nr);
     } else return "Unknown change.";
+    if (r && /^(qty|length|width|useMm|useIn|dblFix|comp|del)$/.test(m.op)) delete r.line_ok;   // changed: check it again
     numberItems(R);   // a new line, or one moved to another component, gets its number now
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, senseFlags, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();
