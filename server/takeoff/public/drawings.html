@@ -44,6 +44,13 @@ button:disabled{opacity:.5;cursor:default}
 .savechip.ok{color:var(--grn)}.savechip.warn{color:#a26a00}.savechip.bad{color:var(--red)}
 .savechip button{font:inherit;font-size:12px;font-weight:700;padding:3px 12px;border-radius:6px;border:1px solid #5286B4;background:#5286B4;color:#fff;cursor:pointer}
 .savechip button:disabled{opacity:.5;cursor:default}
+/* Daily data allowance gauge (platform owner's shop only; the server says whether to show it) */
+.allow{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:#24476b;white-space:nowrap;padding:3px 10px 3px 8px;border:1px solid #cfdceb;border-radius:999px;background:#f3f7fc}
+.allow:empty{display:none}.allow:not(:empty)+.savechip{margin-left:12px}
+.allow svg{width:14px;height:14px;flex:none}.allow .ab{width:64px;height:6px;border-radius:3px;background:#dde6f0;overflow:hidden}
+.allow .ab i{display:block;height:100%;background:#5286B4;border-radius:3px}
+.allow.warn{color:#8a5a00;border-color:#f0d49a;background:#fff8e8}.allow.warn .ab i{background:#d99a1e}
+.allow.bad{color:#b42318;border-color:#f3c2bd;background:#fff3f2}.allow.bad .ab i{background:#d64545}
 .stat{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 14px;background:var(--soft);border-bottom:1px solid var(--line);font-size:12.5px}
 .stat b{color:#24476b;margin-right:4px}
 .stat button{min-height:26px;border-radius:99px;padding:0 10px;font-size:12px;font-weight:600;border:1px solid}
@@ -1705,7 +1712,7 @@ function renderStatus(){renderATabs();const el=$("stat");if(!el)return;if(!S.R){
     c(t.labor?"ok":"warn",t.labor?"✓ Labor worked out":"Labor not worked out","labor")+
     c("plain","Subcontractors","subs","Work sent outside the shop: galvanizing, painting, bending and the like")+
     c(t.left?"plain":"ok",t.left?"Quote: "+t.left+" item"+(t.left===1?"":"s")+" left":"✓ Ready to quote","quote")+
-    `<span class="savechip" id="saveChip"></span>`;renderSaveChip()}
+    `<span class="allow" id="allowChip"></span><span class="savechip" id="saveChip"></span>`;renderSaveChip();renderAllow()}
 /* SAVE (Mark 11-24: "where is there save on the take-off?"). Every change saves to the project by itself
    (15 s after the last edit, or when the tab is closed); this shows where that stands and saves now on a click. */
 function renderSaveChip(){const el=$("saveChip");if(!el||!STORE)return;const st=STORE.status,at=STORE.savedAt(),dirty=st!=="saving"&&STORE.dirty();
@@ -1714,6 +1721,21 @@ function renderSaveChip(){const el=$("saveChip");if(!el||!STORE)return;const st=
   el.className="savechip "+(st==="failed"||st==="full"?"bad":dirty||st==="saving"?"warn":"ok");
   el.innerHTML=`<span title="Every change saves to the project by itself shortly after you make it">${txt}</span><button data-go="save"${st==="saving"?" disabled":""} title="Save every change to the project now">Save</button>`}
 setInterval(renderSaveChip,5000);
+/* DAILY DATA ALLOWANCE (Mark 12-01). Every save and lookup draws on one shared daily allowance; when it runs
+   out, saves are refused until it resets. Shown only to the platform owner's shop (the server decides),
+   amber from 80% so saving can wait, red when used up. Reading it costs no allowance. */
+var ALLOW={d:null,at:0};
+async function loadAllow(){try{const r=await fetch("/api/takeoff/allowance?manufacturer_id="+encodeURIComponent(P.manufacturer_id||""),{cache:"no-store"});
+  const d=await r.json();ALLOW.d=d&&d.show?d:null;ALLOW.at=Date.now()}catch(e){}renderAllow()}
+function renderAllow(){const el=$("allowChip");if(!el)return;const d=ALLOW&&ALLOW.d;if(!d){el.innerHTML="";return}
+  const pct=Math.max(0,Math.min(100,Math.round(100*d.used/(d.limit||1)))),left=Math.max(0,(d.limit||0)-d.used);
+  const cls=d.out?"bad":pct>=80?"warn":"";el.className="allow "+cls;
+  const ic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor" stroke="none"/></svg>';
+  const txt=d.out?"Daily data limit reached":pct>=80?"Daily data "+pct+"% used":"Daily data "+pct+"%";
+  const tip=d.out?"Material Compass's shared daily data allowance is used up. Saves wait until it resets tonight; your edits stay in this browser, so keep this tab open and press Save after the reset."
+    :"Material Compass's shared daily data allowance: "+d.used.toLocaleString()+" of "+(d.limit||0).toLocaleString()+" used today, "+left.toLocaleString()+" left."+(pct>=80?" Running low: save your work now and hold off on big changes until tomorrow.":" Every save and lookup uses a little.");
+  el.title=tip;el.innerHTML=ic+'<span class="ab"><i style="width:'+(d.out?100:pct)+'%"></i></span>'+esc(txt)}
+loadAllow();setInterval(()=>{if(!document.hidden)loadAllow()},60000);
 function panelTo(p){const f=$("revFrame"),sub=p==="material"&&S.msub?S.msub:"";S.msub="";
   if(!f.dataset.loaded){f.dataset.loaded="1";f.src="review.html"+withQ(sub?{panel:p,sub}:{panel:p});return}
   try{f.contentWindow.postMessage({type:"mc-panel",panel:p,sub},location.origin)}catch(e){}}

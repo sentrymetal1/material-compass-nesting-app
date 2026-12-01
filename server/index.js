@@ -65,14 +65,18 @@ app.use('/api/teach', express.json({ limit: '45mb' })); // one past-job document
 app.use(express.json({ limit: '10mb' }));
 // A change the server makes to a project clears its cached scope (see project-scope below). Here, after
 // the body parser and before every route, so every write passes through it.
+// Writes that cannot change a project's components or drawings leave the cache alone: the take-off
+// saves every 15 s while someone edits, and clearing on each save made the scope read near-uncached
+// (330 calls on 2026-11-30).
+const SCOPE_KEEP = /^\/api\/takeoff\/(save|bom-preview|bom-read|chat|ask|learn|revise|addenda-propose)\b/;
 app.use((req, res, next) => {
-  if (req.method !== 'GET' && _scopeCache.size) {
+  if (req.method !== 'GET' && _scopeCache.size && !SCOPE_KEEP.test(String(req.path))) {
     const ids = new Set((String(req.path).match(/\d{12,25}/g) || []));
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     ['project_id', 'projectId', 'project'].forEach((k) => { if (/^\d{12,25}$/.test(String(b[k] || ''))) ids.add(String(b[k])); });
     ids.forEach((id) => _scopeCache.delete(id));
     // A rename / delete / re-file names only the record, not always its project: drop every cached
-    // project scope rather than show a stale list (the cache is 60 s and cheap to refill).
+    // project scope rather than show a stale list (cheap to refill).
     if (String(req.path).indexOf('/api/takeoff/project-scope/') === 0) _scopeCache.clear();
   }
   next();
@@ -127,6 +131,17 @@ app.get('/api/admin/token-report', (req, res) => res.json(Object.assign({ ok: tr
 app.get('/api/admin/ai-cost', (req, res) => res.json(Object.assign({ ok: true }, require('./costLedger').summarize(req.query.days))));
 // Zoho calls per day: which pages and jobs spent the shared allowance, and on which reports.
 app.get('/api/admin/zoho-calls', (req, res) => res.json({ ok: true, today: zohoMeter.today(), days: zohoMeter.report(req.query.days) }));
+// The day's data allowance as a gauge, for the platform owner's shop only (Mark 2026-12-01: "branded and
+// leaning toward only the users using the Sentry Metal account"). Other shops get show:false: the
+// allowance is the platform's, not theirs. A signed tenant token wins over a claimed id.
+const ALLOWANCE_SHOPS = String(process.env.MC_ALLOWANCE_SHOPS || '4111484000001622005').split(',').map((x) => x.trim()).filter(Boolean);
+app.get('/api/takeoff/allowance', (req, res) => {
+  const t = tenantToken.verify(req.get('X-MC-Token') || req.query.t || '');
+  const shop = t && !t.error && t.kind === 'm' ? String(t.id) : String(req.query.manufacturer_id || '');
+  if (ALLOWANCE_SHOPS.indexOf(shop) < 0) return res.json({ ok: true, show: false });
+  res.set('Cache-Control', 'no-store');
+  res.json(Object.assign({ ok: true, show: true }, zohoMeter.allowance()));
+});
 // What this project's AI work has cost so far (take-off, preview, questions, chat, addenda).
 app.get('/api/takeoff/ai-cost/:project_id', (req, res) => res.json(Object.assign({ ok: true }, require('./costLedger').forProject(req.params.project_id, req.query.days))));
 
@@ -342,10 +357,13 @@ const QUOTA_SCOPE_MSG = "Material Compass has reached its daily data limit, so t
 // 2026-11-22), and a project whose drawings report lacks the parent column costs a call per component.
 // ?fresh=1 reads anew; any non-GET request naming the project clears it (scopeBust below).
 const _scopeCache = new Map();
+// 10 min (was 60 s): every change made through these pages clears it at once; this only bounds how
+// long an edit made straight in the data store takes to show (?fresh=1 reads anew).
+const SCOPE_TTL = 10 * 60 * 1000;
 app.get('/api/takeoff/project-scope/:project_id', async (req, res) => {
   const _pid = String(req.params.project_id || '');
   const _hit = !req.query.fresh && _scopeCache.get(_pid);
-  if (_hit && Date.now() - _hit.t < 60 * 1000) return res.json(_hit.body);
+  if (_hit && Date.now() - _hit.t < SCOPE_TTL) return res.json(_hit.body);
   const _json = res.json.bind(res);
   res.json = (body) => { if (body && body.ok && res.statusCode < 300) _scopeCache.set(_pid, { t: Date.now(), body }); return _json(body); };
   try {
@@ -1660,7 +1678,7 @@ app.post('/api/takeoff/bom-preview', async (req, res) => {
         const r = await fetchAllZohoPages('/report/Material_Types_Report');
         return r.map(x => { const n = String(x.Material_Type || '').trim(); return { id: String(x.ID), name: n, label: n }; });
       }),
-      cachedLookup('bom-lookups:material-form-detail:*|*', 15 * 60 * 1000, async () => {
+      cachedLookup('bom-lookups:material-form-detail:*|*', CATALOG_LIST_TTL, async () => {
         const r = await fetchAllZohoPages('/report/Material_Form_Detail_Report');
         return r.map(x => ({ id: String(x.ID), formTypeId: String((x.Form_Type && x.Form_Type.ID) || ''),
                              matTypeId: String((x.Material_Type && x.Material_Type.ID) || ''),
@@ -2521,7 +2539,18 @@ function cacheBust(prefix) {
 // reloaded from there after a restart, until it would have expired anyway. If Zoho refuses a
 // refresh, the last copy on disk is used rather than failing.
 const DISK_CACHE_MIN_TTL = 60 * 60 * 1000;
-function diskCacheName(key) { return 'cache-' + String(key).replace(/[^a-z0-9._-]+/gi, '_').slice(0, 50) + '.json'; }
+// Keys longer than 50 characters get a short hash: per-combination keys (two 19-digit ids) used to be
+// cut to the same name, so each combination overwrote the other's saved copy.
+function diskCacheName(key) {
+  const k = String(key), base = k.replace(/[^a-z0-9._-]+/gi, '_');
+  if (base.length <= 50) return 'cache-' + base + '.json';
+  return 'cache-' + base.slice(0, 40) + '-' + require('crypto').createHash('sha1').update(k).digest('hex').slice(0, 10) + '.json';
+}
+// Forget one cached answer, memory and volume (a catalog size was just added).
+function cacheForget(key) {
+  lookupResponseCache.delete(key);
+  try { filestore.writeJson(diskCacheName(key), null); } catch (e) {}
+}
 function plainJson(v, depth) {
   if (v instanceof Map || v instanceof Set) return false;
   if ((depth || 0) > 3 || !v || typeof v !== 'object') return true;
@@ -2780,11 +2809,15 @@ app.get('/api/bom-lookups/material-types', async (req, res) => {
   }
 });
 
+// Catalog sizes change rarely: 6 h, saved on the volume so a deploy does not re-read them
+// (bom-lookups/materials cost 144 calls on 2026-11-30).
+const CATALOG_LIST_TTL = 6 * 60 * 60 * 1000;
 app.get('/api/bom-lookups/material-form-detail', async (req, res) => {
   try {
     const { form_type_id, material_type_id } = req.query;
     const cacheKey = 'bom-lookups:material-form-detail:' + (form_type_id || '*') + '|' + (material_type_id || '*');
-    const data = await cachedLookup(cacheKey, 15 * 60 * 1000, async () => {
+    if (req.query.fresh) cacheForget(cacheKey);
+    const data = await cachedLookup(cacheKey, CATALOG_LIST_TTL, async () => {
       let path = '/report/Material_Form_Detail_Report';
       if (form_type_id && material_type_id) {
         path += '?criteria=(Form_Type==' + form_type_id + '%26%26Material_Type==' + material_type_id + ')';
@@ -2845,7 +2878,8 @@ app.get('/api/bom-lookups/materials', async (req, res) => {
   try {
     const { form_type_id, material_type_id } = req.query;
     const cacheKey = 'bom-lookups:materials:' + (form_type_id || '*') + '|' + (material_type_id || '*');
-    const data = await cachedLookup(cacheKey, 15 * 60 * 1000, async () => {
+    if (req.query.fresh) cacheForget(cacheKey);
+    const data = await cachedLookup(cacheKey, CATALOG_LIST_TTL, async () => {
       let path = '/report/Beam_Channel_Tee_Lookup_Report';
       if (form_type_id && material_type_id) {
         path += '?criteria=(Form_Types==' + form_type_id + '%26%26Material_Types==' + material_type_id + ')';

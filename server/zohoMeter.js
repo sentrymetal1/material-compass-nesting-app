@@ -65,12 +65,22 @@ axios.interceptors.request.use(function (cfg) {
     state.total++;
     state.by_route[route] = (state.by_route[route] || 0) + 1;
     state.by_target[target] = (state.by_target[target] || 0) + 1;
+    if (state.reopened_at) state.since_reopen = (state.since_reopen || 0) + 1;
     dirty = true;
   }
   return cfg;
 });
 axios.interceptors.response.use(function (resp) {
-  if (resp && resp.data && resp.data.code === 4000 && /zohoapis\.com\/creator\//.test(String(resp.config && resp.config.url || ''))) {
+  const isCreator = /zohoapis\.com\/creator\//.test(String(resp && resp.config && resp.config.url || ''));
+  // The allowance came back (Zoho resets on its own clock, which is not midnight Eastern): the
+  // first good answer after code 4000 starts a fresh count, so the gauge shows what is left now.
+  if (isCreator && resp.data && resp.data.code === 3000 && state.exhausted_at && !state.reopened_at) {
+    roll();
+    state.reopened_at = new Date().toISOString();
+    state.since_reopen = 1;
+    dirty = true;
+  }
+  if (resp && resp.data && resp.data.code === 4000 && isCreator) {
     roll();
     if (!state.exhausted_at) {
       state.exhausted_at = new Date().toISOString();
@@ -89,7 +99,15 @@ function middleware(req, res, next) {
 // Run background work (scheduled scans, cache warm-ups) under a label of its own.
 function runAs(label, fn) { return ctx.run({ route: 'background: ' + label }, fn); }
 
-function today() { roll(); return { day: state.day, total: state.total, limit: DAILY_LIMIT, exhausted_at: state.exhausted_at }; }
+function today() { roll(); return { day: state.day, total: state.total, limit: DAILY_LIMIT, exhausted_at: state.exhausted_at, reopened_at: state.reopened_at || '', since_reopen: state.since_reopen || 0 }; }
+// What is left of the allowance right now, for the gauge on the pages: after a mid-day reset only
+// the calls since then count; while refused, all of it is used.
+function allowance() {
+  roll();
+  const out = !!state.exhausted_at && !state.reopened_at;
+  const used = out ? DAILY_LIMIT : state.reopened_at ? (state.since_reopen || 0) : state.total;
+  return { used: Math.min(used, DAILY_LIMIT), limit: DAILY_LIMIT, out: out, since: state.reopened_at || '' };
+}
 // Background work should stand down once this much of the day is gone.
 function lowOnCalls(share) { roll(); return state.total >= DAILY_LIMIT * (share || 0.7) || !!state.exhausted_at; }
 
@@ -107,4 +125,4 @@ function report(days) {
   return out;
 }
 
-module.exports = { middleware, runAs, today, lowOnCalls, report, DAILY_LIMIT };
+module.exports = { middleware, runAs, today, allowance, lowOnCalls, report, DAILY_LIMIT };
