@@ -273,6 +273,11 @@
       const v = Number(m.value); if (!(v > 0)) return "Not a length.";
       if (r.length_was_ft == null) r.length_was_ft = r.length_ft;
       r.length_ft = Math.round(v * 10000) / 10000; r.length_fixed = m.how || "set in the Drawings view";
+    } else if (m.op === "width") {
+      // Plate / sheet / grating is weighed by its area, so a width is part of the line.
+      const v = Number(m.value); if (!(v > 0)) return "Not a width.";
+      if (r.width_was_ft == null) r.width_was_ft = Number(r.width_ft) || 0;
+      r.width_ft = Math.round(v * 10000) / 10000; r.width_fixed = m.how || "set in the Drawings view";
     } else if (m.op === "useMm") {
       const x = noteMm(r); if (!x) return "That line is no longer flagged.";
       r.length_was_ft = r.length_ft; r.length_ft = Math.round(x.mm / 304.8 * 10000) / 10000; r.length_fixed = "note " + x.mm + " mm";

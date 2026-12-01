@@ -1628,8 +1628,17 @@ function _bomCalcs(o) {
 function _splitFt(n) {
   const raw = Number(n) || 0;
   const ft = Math.max(0, Math.floor(raw));
-  const inch = Math.round((raw - ft) * 12);
+  // Nearest 1/16" (Mark 2026-11-30: every inch dimension in Zoho to the 1/16"). This used to round
+  // to WHOLE inches, so 4'-2 3/16" reached the BOM as 4'-2". Length_INCH is a 1/16" catalog.
+  const inch = Math.round((raw - ft) * 12 * 16) / 16;
   return inch >= 12 ? [ft + 1, 0] : [ft, inch];
+}
+// Inches as text to the nearest 1/16": 2.1875 -> "2 3/16", 4 -> "4".
+function inch16(v) {
+  let t = Math.round((Number(v) || 0) * 16), w = Math.floor(t / 16), n = t % 16, d = 16;
+  if (!n) return String(w);
+  while (n % 2 === 0) { n /= 2; d /= 2; }
+  return (w ? w + ' ' : '') + n + '/' + d;
 }
 const _lk = (id, label) => (id ? { ID: String(id), display_value: String(label || ''), zc_display_value: String(label || '') } : '');
 
@@ -2052,7 +2061,12 @@ app.post('/api/takeoff/save', async (req, res) => {
     }
     if (zr.data && zr.data.code !== 3000) {
       console.error('[takeoff save] project ' + project_id + ' rejected:', JSON.stringify(zr.data).slice(0, 300));
-      return res.status(502).json({ ok: false, error: 'The data service rejected the save', detail: zr.data });
+      // 4000 = the day's data-service call allowance is used up. Say so in words the user can act on:
+      // nothing is lost (the browser keeps the edits) and the save goes through once it resets.
+      const daily = zr.data.code === 4000;
+      return res.status(502).json({ ok: false, error: daily
+        ? 'Today\'s save allowance is used up. Your changes are kept in this browser and save automatically once it resets (overnight).'
+        : 'The data service rejected the save', detail: zr.data });
     }
     const recId = (zr.data && zr.data.data && zr.data.data.ID) || recKnown || null;
     if (recId && ids[project_id] !== String(recId)) { ids[project_id] = String(recId); saveTakeoffSavedIds(ids); }
@@ -3111,8 +3125,8 @@ app.post('/api/project/:id/generate-purchase-list', async (req, res) => {
       var totalLength = is2D ? 0 : safeNum((lenFt * 12) + lengthInchResult, 2);
       var totalPlateWidth = is2D ? safeNum(stockWidIn, 4) : 0;
       var descParts = [line.form_type_name, line.material_type_name, line.spec_name, line.material_name].filter(Boolean);
-      var lenStr = lenFt + "'-" + (lenInchRem > 0 ? Math.round(lenInchRem) + '"' : '0"');
-      var sizeStr = is2D ? lenStr + ' x ' + widFt + "'-" + (widInchRem > 0 ? Math.round(widInchRem) + '"' : '0"') : lenStr;
+      var lenStr = lenFt + "'-" + inch16(lenInchRem) + '"';
+      var sizeStr = is2D ? lenStr + ' x ' + widFt + "'-" + inch16(widInchRem) + '"' : lenStr;
       var fullDesc = descParts.join(' | ') + ' | ' + sizeStr;
       var row = {
         Line_Item: idx + 1,
