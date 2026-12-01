@@ -2851,6 +2851,7 @@ function lkShape(a) {
 }
 app.get('/api/bom-lookups/form-types', async (req, res) => {
   try {
+    if (req.query.fresh) cacheForget('bom-lookups:form-types');   // after a Form Type is changed in the catalog
     const data = await cachedLookup('bom-lookups:form-types', 60 * 60 * 1000, async () => {
       const rows = await fetchAllZohoPages('/report/Form_Types_Report?criteria=(Active==true)');
       return rows.map(r => ({
