@@ -259,7 +259,7 @@
 <div class="appbar"><span class="brand">Material Compass</span><span class="page">AI Take-off Assistant · Classic view</span><span class="projhead" id="projHead"></span><span id="saveInd" role="button" tabindex="0" title="Saves by itself after every change. Click to save now." onclick="saveNow()" style="font-size:11px;color:var(--mut);margin-left:12px;cursor:pointer"></span>
   <span id="aiCost" class="aicost" style="display:none"></span>
   <a id="addBtn" href="#" onclick="document.getElementById('addFile').click();return false;" style="margin-left:14px;font-size:12px;color:var(--blue);text-decoration:none;font-weight:600">➕ Add drawings</a>
-  <a id="drawBtn" href="#" onclick="openDrawings(null);return false;" title="The drawings beside the take-off lines. Read-only, opens in a new tab." style="margin-left:14px;font-size:12px;color:var(--blue);text-decoration:none;font-weight:600">▦ Drawings view (new)</a>
+  <a id="drawBtn" href="#" onclick="goCurrentView();return false;" title="Back to the AI Take-off Assistant with its tabs (Setup, Drawings, Material list, Labor, Subcontractors, Components, Quote)" style="margin-left:14px;font-size:12px;color:#fff;background:#5286B4;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:700">Current view ›</a>
   <a id="printBtn" href="#" onclick="printAll();return false;" style="margin-left:14px;font-size:12px;color:var(--blue);text-decoration:none;font-weight:600">🖨 Print</a>
   <a id="newRun" href="#" style="margin-left:14px;font-size:12px;color:var(--blue);text-decoration:none;font-weight:600">↻ New take-off</a></div>
 <input type="file" id="addFile" accept="application/pdf" multiple style="display:none" onchange="addDrawings(this)">
@@ -339,6 +339,14 @@
       "&manufacturer_id="+encodeURIComponent(params.manufacturer_id||"")+(window.MC_TOKEN?"&t="+encodeURIComponent(window.MC_TOKEN):"")+
       (show&&show.sheet?"&sheet="+encodeURIComponent(show.sheet):"")+(show&&show.mark?"&mark="+encodeURIComponent(show.mark):"");
   }
+  // Classic view -> the Assistant (drawings.html with its tabs), in this tab (Mark 12-01). Unsaved edits
+  // are flushed first; the Assistant reads the same working copy of the take-off.
+  function goCurrentView(){
+    if(!params.project_id) return;
+    try{ flushZohoSave(); }catch(e){}
+    setTimeout(function(){ location.href=drawingsUrl(null); },150);
+  }
+  window.goCurrentView=goCurrentView;
   function openDrawings(show){
     if(!params.project_id) return;
     // Inside the Assistant the drawings are the page around this frame: ask it to show the sheet.
