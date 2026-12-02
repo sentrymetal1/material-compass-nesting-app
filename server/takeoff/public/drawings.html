@@ -81,7 +81,23 @@ button:disabled{opacity:.5;cursor:default}
 .bar a{color:#cfe0f0;font-size:13px;text-decoration:none}.bar a:hover{color:#fff}
 .mapnote{display:flex;align-items:center;gap:8px;font-size:13px;background:#f3a712;color:#1d1300;border-radius:8px;padding:4px 6px 4px 10px}
 .mapnote button{min-height:30px;border:0;background:#1d1300;color:#fff;font-weight:600}
-.main{display:grid;grid-template-columns:48px minmax(0,1fr) 310px;min-height:0;position:relative}
+.main{display:grid;grid-template-columns:48px minmax(0,1fr) var(--pw,310px);min-height:0;position:relative}
+/* TWO VIEWS (Mark 2026-12-02: "a lot in that area … a full screen would be preferred; or drag the border to make it
+   larger"). The panel's left edge drags (width kept in this browser); Full screen hides the drawings and gives the
+   Plan / Check this drawing / All lines the whole page. Clicking a line there goes back to it on its drawing. */
+.main>.panel{position:relative}
+.pdrag{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:6;touch-action:none}
+.pdrag:hover,.pdrag.on{background:linear-gradient(90deg,transparent 3px,var(--brand) 3px,var(--brand) 5px,transparent 5px)}
+.pfbtn{float:right;min-height:22px;font-size:10.5px;padding:0 6px;margin:-2px 4px 4px 0;border-color:var(--brand);color:#1d4670;font-weight:600}
+.main.pfull{grid-template-columns:minmax(0,1fr)}
+.main.pfull .tools,.main.pfull .stages,.main.pfull .pshow,.main.pfull .pdrag,.main.pfull .phide{display:none}
+.main.pfull .panel{border-left:0;font-size:13px}
+.main.pfull .panel .ph,.main.pfull .panel .list{width:100%;max-width:1040px;margin:0 auto;box-sizing:border-box}
+.main.pfull .panel .cl{font-size:13px;padding:8px 10px}.main.pfull .panel .cl .q,.main.pfull .panel .cl .w{font-size:12px}
+.panel .cl .nt{display:none}
+.main.pfull .panel .cl{grid-template-rows:auto auto auto}
+.main.pfull .panel .cl .nt{display:block;grid-column:2/4;grid-row:3;font-size:11.5px;line-height:1.35;color:#6b7480;margin-top:2px}
+.main.pfull .panel .plsh .pt{font-size:14px}.main.pfull .panel .plsm,.main.pfull .panel .plhow{font-size:12px}
 .panel{font-size:12.5px}
 .tools{display:flex;flex-direction:column;gap:6px;padding:10px 4px;background:var(--card);border-right:1px solid var(--line)}
 .tools button{width:40px;height:40px;padding:0;display:grid;place-items:center;border:0;background:transparent}
@@ -365,7 +381,7 @@ button:disabled{opacity:.5;cursor:default}
     </div>
     <div class="stages" id="stages"></div>
     <aside class="panel">
-      <div class="ph"><button class="phide" id="phide" title="Hide this panel: the drawing gets the full width">Hide ›</button><div id="wcheck"></div>
+      <div class="pdrag" id="pdrag" title="Drag to make this panel wider or narrower" aria-hidden="true"></div><div class="ph"><button class="phide" id="phide" title="Hide this panel: the drawing gets the full width">Hide ›</button><button class="pfbtn" id="pfull" title="Give these lists the whole page; the drawings come back when you click a line">⤢ Full screen</button><div id="wcheck"></div>
         <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The big pieces first: confirm the take-off system by system, heaviest first">Plan</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines (whole job)</button></div>
         <div class="srow" id="srow" hidden><input class="search" id="q" placeholder="Find a mark or size, e.g. p512" aria-label="Find a mark or size"><button id="flagBtn" class="flagbtn" hidden></button></div></div>
       <div class="list" id="list"></div>
@@ -384,7 +400,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.20 · 2026-12-02 · Plan tab: confirm the big pieces first, system by system, heaviest first";
+const VERSION="drawings v1.21 · 2026-12-02 · panel: drag its edge wider, or Full screen (lists get the whole page; a line click goes back to its drawing)";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1409,7 +1425,7 @@ function planLineHtml(x){const r=x.r,live=Number(r.quantity)>0,w=live?rowWeight(
     rs.red.length?'<span class="ic bad" title="'+esc(tip)+'" aria-label="Doesn\'t add up: '+esc(tip)+'">⚑</span>':
     rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':'<span class="ic no">·</span>';
   const dims=Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × "+esc(ftin(r.length_ft)):esc(ftin(r.length_ft));
-  let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
+  let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span>${r.note?`<span class="nt">${esc(String(r.note))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
   if(sel)h+=`<div class="plmv"><label>System <select data-psys="${x.i}">${TakeoffStore.SYSTEMS.map(n=>`<option${n===TakeoffStore.systemOf(r)?" selected":""}>${esc(n)}</option>`).join("")}</select></label><span>${live?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`;
   return h}
 function renderPlan(){
@@ -1836,7 +1852,7 @@ $("list").addEventListener("change",e=>{if(e.target.id!=="cmpSel")return;const g
    and save it themselves; a change on either is passed over the "mc-drawings-<project>" channel. */
 const ATABS=[["setup","Setup"],["drawings","Drawings"],["material","Material list"],["labor","Labor"],["subs","Subcontractors"],["components","Components"],["quote","Quote"]];
 S.atab="drawings";S.ai=false;
-try{S.panelOff=localStorage.getItem("mc_dw_panel_off")==="1"}catch(e){}
+try{S.panelOff=localStorage.getItem("mc_dw_panel_off")==="1";S.panelFull=localStorage.getItem("mc_dw_panel_full")==="1"}catch(e){}
 const withQ=extra=>{const u=new URLSearchParams(location.search);for(const k in extra)u.set(k,extra[k]);return "?"+u.toString()};
 function wtState(){const live=arr(S.R&&S.R.rows).filter(r=>r&&!r.deleted&&Number(r.quantity)>0);let lb=0;live.forEach(r=>{const w=rowWeight(r);if(w)lb+=w});
   const ew=Number(S.R&&S.R.expected_weight_lb)>0?Number(S.R.expected_weight_lb):null,pw=S.head&&Number(S.head.total_weight)>0?Number(S.head.total_weight):null,ref=ew||pw;
@@ -1905,6 +1921,8 @@ function panelTo(p){const f=$("revFrame"),sub=p==="material"&&S.msub?S.msub:"";S
 function layout(){
   const t=S.atab,onDw=t==="drawings",drawer=S.ai&&onDw;
   $("main").hidden=!onDw;$("main").classList.toggle("nopanel",!!S.panelOff);$("pshow").hidden=!S.panelOff;
+  $("main").classList.toggle("pfull",!!S.panelFull&&!S.panelOff);$("pfull").textContent=S.panelFull?"◧ Show drawings":"⤢ Full screen";
+  $("pfull").title=S.panelFull?"Bring the drawings back beside these lists":"Give these lists the whole page; the drawings come back when you click a line";
   const h=$("host");h.hidden=onDw&&!S.ai;h.classList.toggle("drawer",drawer);h.classList.toggle("ai",S.ai&&!onDw);
   // With no take-off yet, the tabs that show it say so (and the review page is not loaded at all).
   const setup=t==="setup"&&!S.ai,none=!setup&&!S.R&&S.noTakeoff;
@@ -1934,7 +1952,24 @@ $("stat").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(
 $("aiClose").onclick=()=>{S.ai=false;layout()};
 $("hostMsg").addEventListener("click",e=>{if(e.target.closest("[data-go-setup]")){e.preventDefault();setATab("setup")}});
 const panelVis=off=>{S.panelOff=off;try{localStorage.setItem("mc_dw_panel_off",off?"1":"0")}catch(e){}layout()};
-$("phide").onclick=()=>panelVis(true);$("pshow").onclick=()=>panelVis(false);
+$("phide").onclick=()=>{S.panelFull=false;panelVis(true)};$("pshow").onclick=()=>panelVis(false);
+const panelFull=on=>{S.panelFull=on;try{localStorage.setItem("mc_dw_panel_full",on?"1":"0")}catch(e){}layout()};
+$("pfull").onclick=()=>panelFull(!S.panelFull);
+// Full screen: a click on a line (not its tick, a button or a menu) goes back to the drawings to show it there,
+// where its editor is. Runs before the list's own handler, which then selects the line as usual.
+$("list").addEventListener("click",e=>{if(!S.panelFull)return;
+  if(e.target.closest("button,select,input,label,a,summary,[data-plok],[data-lok],[data-po]"))return;
+  if(e.target.closest("[data-pi],.cf [data-r],.row[data-r],.grp[data-g],[data-mk]"))panelFull(false)},true);
+// The panel's width: drag its left edge. Kept in this browser; the drawing refits when you let go.
+(function(){const d=$("pdrag"),M=$("main");let x0=0,w0=0,on=false;
+  const clamp=w=>Math.round(Math.max(260,Math.min(w,M.clientWidth-360)));
+  try{const w=+localStorage.getItem("mc_dw_pw");if(w>0)M.style.setProperty("--pw",w+"px")}catch(e){}
+  d.addEventListener("pointerdown",e=>{on=true;x0=e.clientX;w0=document.querySelector(".panel").getBoundingClientRect().width;d.classList.add("on");d.setPointerCapture(e.pointerId);e.preventDefault()});
+  d.addEventListener("pointermove",e=>{if(!on)return;M.style.setProperty("--pw",clamp(w0+(x0-e.clientX))+"px")});
+  const up=e=>{if(!on)return;on=false;d.classList.remove("on");const w=clamp(w0+(x0-e.clientX));M.style.setProperty("--pw",w+"px");
+    try{localStorage.setItem("mc_dw_pw",String(w))}catch(err){}dispatchEvent(new Event("resize"))};
+  d.addEventListener("pointerup",up);d.addEventListener("pointercancel",up);
+  d.addEventListener("dblclick",()=>{M.style.removeProperty("--pw");try{localStorage.removeItem("mc_dw_pw")}catch(e){}dispatchEvent(new Event("resize"))})})();
 // From the frames: a line clicked in the Material list shows its drawing; a new run reloads the Assistant.
 addEventListener("message",e=>{if(e.origin!==location.origin)return;const m=e.data||{};
   if(m.type==="mc-show"){setATab("drawings");if(S.R)showFromReview(m)}
