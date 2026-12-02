@@ -228,7 +228,15 @@ button:disabled{opacity:.5;cursor:default}
 .plmo{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;justify-content:flex-end}.plmo .plrm{color:#b42318}
 .plnm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px}.plnm input{flex:1 1 180px;min-height:30px;font-size:12.5px;border:1px solid #c9d3dc;border-radius:6px;padding:0 8px}.plnm button{min-height:30px;font-size:11.5px;padding:0 10px}.plnm button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.plnm .edmsg{flex-basis:100%}
 .pladd{width:100%;min-height:34px;margin-top:4px;border:1px dashed #a9b8c6;background:transparent;color:#1d4670;font-size:12px;font-weight:600;border-radius:8px}.pladd:hover{background:var(--soft)}
-.pls.un{border-color:#e5b567;background:#fffaf0}.pls.un .plsh .pn{background:#d9a13b;color:#fff}.plmo button{min-height:26px;font-size:10.5px;padding:0 8px}
+.pls.un{border-color:#e5b567;background:#fffaf0}
+.cpq{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 4px 2px;font-size:11.5px}.cpq input{min-height:28px;border:1px solid #c9d3dc;border-radius:6px;padding:0 6px}.cpq button{min-height:28px;font-size:11.5px;padding:0 10px}.cpq button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.cpq .k,.plan .k{color:var(--mute);font-size:10.5px}
+.cpd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;align-items:center;padding:5px 6px;border-bottom:1px solid #f0f3f6;font-size:11.5px}
+.cpd label{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}.cpd label .t{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpd input{width:16px;height:16px;flex:none}
+.cpd .k{font-size:10.5px;color:var(--mute);white-space:nowrap}.cpd button{min-height:24px;font-size:10.5px;padding:0 8px}.cpd .fl{grid-column:1/-1;font-size:10px;color:#b45309;font-weight:600;padding-left:22px}
+.cpd.on{background:#f6fbf7}.cpd.gap{background:#fffaf0}
+.cpmore{width:100%;margin:6px 0 2px;min-height:28px;font-size:11px;border:1px dashed #a9b8c6;border-radius:6px;color:#1d4670;background:#fff}
+.plnm label.k{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mute)}.plnm select{min-height:30px;font-size:11.5px}
+.main.pfull .cpd{font-size:13px;padding:7px 8px}.main.pfull .cpd .k{font-size:12px}.pls.un .plsh .pn{background:#d9a13b;color:#fff}.plmo button{min-height:26px;font-size:10.5px;padding:0 8px}
 .panel .cfd{margin:8px 0 2px}.panel .cfd summary{font-size:11px;font-weight:700;color:#b42318;cursor:pointer;padding:3px 0}
 .panel .cl .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .panel .cl .q{color:var(--mute);white-space:nowrap;font-size:10.5px;font-variant-numeric:tabular-nums}
@@ -387,7 +395,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="stages" id="stages"></div>
     <aside class="panel">
       <div class="pdrag" id="pdrag" title="Drag to make this panel wider or narrower" aria-hidden="true"></div><div class="ph"><button class="phide" id="phide" title="Hide this panel: the drawing gets the full width">Hide ›</button><button class="pfbtn" id="pfull" title="Give these lists the whole page; the drawings come back when you click a line">⤢ Full screen</button><div id="wcheck"></div>
-        <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The quote breakdown: confirm the take-off section by section, largest assemblies first. Rename, add or move sections to suit this project.">Quote breakdown</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines (whole job)</button></div>
+        <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The quote breakdown: confirm the take-off section by section, largest assemblies first. Rename, add or move sections to suit this project.">Quote breakdown</button><button id="tabComps" role="tab" title="The take-off by component: each component's drawings and lines. File drawings, rename components, change how many are built.">Components</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines</button></div>
         <div class="srow" id="srow" hidden><input class="search" id="q" placeholder="Find a mark or size, e.g. p512" aria-label="Find a mark or size"><button id="flagBtn" class="flagbtn" hidden></button></div></div>
       <div class="list" id="list"></div>
       <div class="used" id="used" hidden></div>
@@ -405,7 +413,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.23 · 2026-12-02 · Quote breakdown: rename and move on every section heading";
+const VERSION="drawings v1.24 · 2026-12-02 · Components tab: each component's drawings and lines; file drawings, rename, change how many are built";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -571,6 +579,7 @@ function rdText(rd){return (rd.what.length?"The AI wasn't sure of "+rd.what.join
 function rowMatch(r){if(S.onlyFlags&&!flagsOf(r).length)return false;if(!S.q)return true;const t=(r.member_mark+" "+r.size+" "+r.form_type+" "+r.source_sheet+" "+(r.note||"")).toLowerCase();return t.indexOf(S.q)>-1}
 function renderList(){
   if(S.tab==="plan")return renderPlan();
+  if(S.tab==="comps")return renderComps();
   if(S.tab==="confirm")return renderConfirm();
   let h="";const cur=act()?act().cur:-1;
   S.sheets.forEach((g,gi)=>{
@@ -1366,8 +1375,8 @@ $("used").addEventListener("click",e=>{
   const st=e.target.closest("[data-step]");if(st){e.preventDefault();act().focusBox(act().boxI+1);return}
   const tr=e.target.closest("tr.go");if(!tr)return;const gi=+tr.dataset.g,ri=+tr.dataset.r;
   if(ri>-1)selectRow(gi,ri);else openFor(act(),gi)});
-function setTab(tb){S.tab=tb;$("tabPlan").classList.toggle("on",tb==="plan");$("tabConfirm").classList.toggle("on",tb==="confirm");$("tabLines").classList.toggle("on",tb==="lines");$("srow").hidden=tb!=="lines";renderList()}
-$("tabPlan").onclick=()=>setTab("plan");$("tabConfirm").onclick=()=>setTab("confirm");$("tabLines").onclick=()=>{S.onlyFlags=false;setTab("lines")};   // the tab itself always opens on every line
+function setTab(tb){S.tab=tb;$("tabPlan").classList.toggle("on",tb==="plan");$("tabComps").classList.toggle("on",tb==="comps");$("tabConfirm").classList.toggle("on",tb==="confirm");$("tabLines").classList.toggle("on",tb==="lines");$("srow").hidden=tb!=="lines";renderList()}
+$("tabPlan").onclick=()=>setTab("plan");$("tabComps").onclick=()=>setTab("comps");$("tabConfirm").onclick=()=>setTab("confirm");$("tabLines").onclick=()=>{S.onlyFlags=false;setTab("lines")};   // the tab itself always opens on every line
 $("prog").onclick=()=>{setTab("confirm");const A=act(),n=nextTodo(A.cur);if(n>-1&&n!==A.cur){clearPart();A.open(n)}};
 $("measBtn").onclick=()=>setTool(S.tool==="measure"||S.tool==="cal"?"pan":"measure");
 $("boxBtn").onclick=()=>setTool(S.tool==="box"?"pan":"box");
@@ -1434,7 +1443,8 @@ function planLineHtml(x){const r=x.r,live=Number(r.quantity)>0,w=live?rowWeight(
     rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':'<span class="ic no">·</span>';
   const dims=Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × "+esc(ftin(r.length_ft)):esc(ftin(r.length_ft));
   let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span>${r.note?`<span class="nt">${esc(String(r.note))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
-  if(sel){const cur=TakeoffStore.systemOf(r,S.R);
+  if(sel&&S.tab==="comps")h+=compLineMove(x);
+  else if(sel){const cur=TakeoffStore.systemOf(r,S.R);
     h+=`<div class="plmv"><label>Section <select data-psys="${x.i}">${cur===TakeoffStore.UNSORTED?`<option selected disabled>${esc(cur)}</option>`:""}${TakeoffStore.planSections(S.R).map(n=>`<option${n===cur?" selected":""}>${esc(n)}</option>`).join("")}</select></label><span>${live?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`}
   return h}
 // A section's heading, or the box to rename it / name a new one.
@@ -1514,11 +1524,128 @@ $("list").addEventListener("keydown",e=>{if(S.tab!=="plan"||e.target.tagName!=="
 $("list").addEventListener("change",e=>{const s=e.target.closest&&e.target.closest("[data-psys]");if(!s||S.tab!=="plan")return;
   const r=arr(S.R&&S.R.rows)[+s.dataset.psys];if(!r)return;const v=s.value;
   const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:"sys",i:rowIdx(r),fp:fpOf(r),value:v}));if(why)alert(why);S.planOpen=v;reloadTakeoff()});
+/* ---- COMPONENTS TAB (Mark 2026-12-02: "add Components, so the user can view the drawings for each component
+   and confirm what drawings belong in each component, and another way to check how the quote is broken down.
+   The components can be renamed and changed on this tab") ----
+   The take-off by what the shop builds: each project component with how many are built, its weight, the
+   drawings filed under it (tick to file / untick to take off, View opens it) and its lines (a click opens the
+   line on its drawing; it can be moved to another component). Rename and the unit count are saved on the
+   project and followed through the take-off (renameComp, compUnitsAsk). Names the take-off uses that the
+   project doesn't have, and lines with no component, show as their own cards so nothing hides. */
+function compGroups(){
+  const by=new Map(),mk=(name,c)=>({name,c,items:[],lb:0,live:0,gaps:0,ok:0});
+  projComps().forEach(c=>by.set(cname(c.name).toLowerCase(),mk(cname(c.name),c)));
+  arr(S.R&&S.R.rows).forEach((r,i)=>{if(!r||r.deleted)return;const n=cname(r.component),k=n?n.toLowerCase():"\u0000none";
+    if(!by.has(k))by.set(k,mk(n,null));const g=by.get(k);g.items.push({r,i});
+    if(Number(r.quantity)>0){g.live++;const w=rowWeight(r);if(w)g.lb+=w;if(r.line_ok)g.ok++}else g.gaps++});
+  const list=[...by.values()];
+  list.forEach(g=>{g.key=g.c?"p:"+g.c.id:g.name?"s:"+g.name:"none";g.drw=compSheets(g);g.filed=g.drw.filter(x=>x.on).length;g.unfiled=g.drw.filter(x=>x.n&&!x.on).length});
+  list.sort((a,b)=>(!!b.c-!!a.c)||(!!b.name-!!a.name)||b.lb-a.lb||a.name.localeCompare(b.name));
+  return list}
+// The drawings a component is filed under, and the ones holding its lines that are not filed under it yet.
+function compSheets(g){const out=[],k=g.name.toLowerCase();
+  S.sheets.forEach((s,gi)=>{const on=!!(g.c&&filedIds(s).has(String(g.c.id))),rs=s.rows.filter(r=>cname(r.component).toLowerCase()===k);
+    if(on||rs.length)out.push({s,gi,on,n:rs.length,lb:rs.reduce((a,r)=>a+(rowWeight(r)||0),0)})});
+  return out}
+function compLineMove(x){const r=x.r,cur=cname(r.component),pc=compOnProject(cur);
+  return `<div class="plmv"><label>Component <select data-lcomp="${x.i}">${pc?"":`<option selected disabled>${esc(cur||"No component")}</option>`}${projComps().map(c=>`<option value="${esc(c.id)}"${pc&&String(pc.id)===String(c.id)?" selected":""}>${esc(c.name)} (× ${c.quantity})</option>`).join("")}</select></label><span>${Number(r.quantity)>0?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`}
+function compNameBox(id,val,label,withQty){const need=withQty&&!ptypeId(),types=arr(S.ptypes);
+  return `<div class="plnm"><input id="${id}" maxlength="80" value="${esc(val||"")}" placeholder="Component name, e.g. Mezzanine" aria-label="Component name">${withQty?`<label class="k">Built <input id="${id}Qty" type="number" min="1" step="1" value="1" style="width:56px;flex:none"></label>`:""}${need?`<select id="${id}Type" aria-label="Type of project"><option value="">${types.length?"Type of project…":"loading…"}</option>${types.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>`:""}<button class="pri" data-cpsave="${id}">${label}</button><button data-cpcancel="1">Cancel</button></div>`}
+function renderComps(){
+  const list=compGroups(),onP=list.filter(g=>g.c),tot=list.reduce((a,g)=>a+g.lb,0)||1;
+  const nFiled=new Set(S.sheets.filter(s=>filedIds(s).size).map(s=>key(s.number))).size,nDw=S.sheets.length;
+  if(S.compOpen===undefined)S.compOpen=(list.find(g=>g.unfiled)||list[0]||{}).key||null;
+  let h=`<div class="plan"><div class="plh"><b>Components</b><span>${onP.length} on the project · ${nFiled} of ${nDw} drawing${nDw===1?"":"s"} filed</span></div>
+    <div class="plhow">The take-off by what the shop builds. Open a component to see its drawings and lines, tick the drawings it uses, and rename it or change how many are built.</div>`;
+  if(S.cpMsg&&Date.now()<S.cpMsg.until)h+=`<div class="edmsg ${S.cpMsg.cls||""}" style="margin-bottom:6px">${S.cpMsg.html}</div>`;
+  h+=`<div class="plbar" aria-hidden="true">${list.filter(g=>g.lb>0).map(g=>`<span class="${g.c?"":"changed"}" style="flex:${Math.max(g.lb/tot,.015)}" title="${esc(g.name||"No component")}: ${fmtLb(g.lb)} lb"></span>`).join("")}</div>`;
+  list.forEach(g=>{const open=S.compOpen===g.key,pct=Math.round(g.lb/tot*100),nm=g.name||"No component";
+    const pill=!g.name?'<span class="pill changed">Give these a component</span>':!g.c?'<span class="pill changed">Not on the project yet</span>':g.unfiled?`<span class="pill changed">${g.unfiled} drawing${g.unfiled===1?"":"s"} not filed</span>`:"";
+    h+=`<div class="pls ${open?"open":""} ${g.c?"":"un"}">`;
+    if(S.compRename===g.key)h+=compNameBox("cpRen",g.name,"Rename",false);
+    else h+=`<div class="plhd"><button class="plsh" data-co="${esc(g.key)}" aria-expanded="${open}"><span class="pt">${esc(nm)}</span>${g.c?`<span class="pill nx">× ${esc(g.c.quantity)} built</span>`:""}${pill}<span class="pw">${g.lb?fmtLb(g.lb)+" lb · "+pct+"%":g.items.length?"not weighed":"no lines"}</span></button>${g.name?`<span class="plctl"><button data-cpren="${esc(g.key)}" title="Rename this component${g.c?" on the project and in the take-off":" in the take-off"}" aria-label="Rename ${esc(nm)}">✎</button></span>`:""}</div>`;
+    h+=`<div class="plsm">${[g.c?g.filed+" drawing"+(g.filed===1?"":"s"):"",g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":""].filter(Boolean).join(" · ")||"No lines or drawings yet"}</div>`;
+    if(open){h+=`<div class="plb">`;
+      if(g.c)h+=`<div class="cpq"><label>Built <input id="cpQty" type="number" min="1" step="1" value="${esc(g.c.quantity)}" style="width:60px"></label><button data-cpq="${esc(g.c.id)}">Save</button><span class="k">How many of this the job builds.</span></div>`;
+      else if(g.name)h+=`<div class="cpq"><span class="k">“${esc(g.name)}” is the take-off's name; the project doesn't have it.</span><button class="pri" data-cpaddname="${esc(g.name)}">Add it to the project</button></div>`;
+      h+=`<div class="cfs">Drawings</div>`;
+      if(!g.c)h+=`<div class="k" style="padding:2px 4px 6px">${g.name?"Add it to the project first, then file its drawings.":"Give these lines a component (click one below), then file its drawings."}</div>`;
+      g.drw.forEach(x=>{h+=`<div class="cpd ${x.on?"on":""} ${x.n&&!x.on?"gap":""}"><label><input type="checkbox" data-cpf="${x.gi}" data-cid="${esc(g.c?g.c.id:"")}"${x.on?" checked":""}${g.c?"":" disabled"}><b>${esc(x.s.number)}</b><span class="t">${esc(x.s.title||"")}</span></label><span class="k">${x.n?x.n+" line"+(x.n===1?"":"s")+(x.lb?" · "+fmtLb(x.lb)+" lb":""):"no lines here"}</span><button data-cpv="${x.gi}" title="Open this drawing">View</button>${x.n&&!x.on?'<span class="fl">lines here, not filed</span>':""}</div>`});
+      if(g.c){const others=S.sheets.map((s,gi)=>({s,gi})).filter(x=>!g.drw.some(y=>y.gi===x.gi));
+        if(others.length)h+=`<select class="cpmore" data-cpadd="${esc(g.c.id)}" aria-label="File another drawing under ${esc(nm)}"><option value="">+ File another drawing under ${esc(nm)}…</option>${others.map(x=>`<option value="${x.gi}">${esc(x.s.number)}${x.s.title?" · "+esc(x.s.title):""}</option>`).join("")}</select>`}
+      h+=`<div class="edmsg" id="fcMsg"></div><div class="cfs">Lines</div>${g.items.length?planOrder(g.items).map(planLineHtml).join(""):'<div class="k" style="padding:2px 4px">No take-off lines on this component.</div>'}</div>`}
+    h+=`</div>`});
+  h+=S.compAdd?compNameBox("cpAdd",S.compAdd.name||"","Add to the project",true):`<button class="pladd" data-cpnew="1">+ Add a component</button>`;
+  $("list").innerHTML=h+"</div>";
+  const fm=S.lastMsg;if(fm&&fm.id==="fcMsg"&&Date.now()<fm.until){const el=$("fcMsg");if(el){el.className=fm.cls;el.innerHTML=fm.html}}
+  if(S.compRename||S.compAdd){const el=$(S.compAdd?"cpAdd":"cpRen");if(el&&document.activeElement!==el&&!S.cpBusy){el.focus();el.select()}}
+  else document.querySelector(`.pl[data-pi="${S.planSel}"]`)?.scrollIntoView({block:"nearest"});
+}
+function cpSay(html,cls){S.cpMsg={html,cls,until:Date.now()+(cls==="bad"?20000:6000)};renderList()}
+async function compRenameSave(){const g=compGroups().find(x=>x.key===S.compRename),el=$("cpRen");if(!g||!el)return;
+  const to=cname(el.value);if(!to)return cpSay("Type a name for the component.","bad");
+  if(to===g.name){S.compRename=null;renderList();return}
+  if(projComps().some(c=>c!==g.c&&cname(c.name).toLowerCase()===to.toLowerCase()))return cpSay("There is already a component called "+esc(to)+".","bad");
+  S.cpBusy=true;cpSay('<span class="spin"></span>Renaming '+esc(g.name)+"…");
+  try{if(g.c)await scopePost("update",{kind:"component",id:g.c.id,value:to});
+    const why=renameComp(g.name,to);if(g.c)await refreshScope();
+    S.compRename=null;if(S.compOpen===g.key)S.compOpen=g.c?g.key:"s:"+to;
+    cpSay(why?"Renamed on the project, but the take-off didn't follow: "+esc(why):"✓ Renamed to "+esc(to)+(g.c?" on the project and in the take-off.":" in the take-off."),why?"bad":"ok")}
+  catch(e){cpSay("Not renamed: "+esc(e.message||e),"bad")}
+  S.cpBusy=false;renderStatus()}
+async function compQtySave(cid){const c=projComps().find(x=>String(x.id)===String(cid)),q=Math.round(Number($("cpQty")&&$("cpQty").value)||0);if(!c)return;
+  if(!(q>=1))return cpSay("How many does the job build? 1 or more.","bad");if(q===Number(c.quantity))return;
+  S.cpBusy=true;cpSay('<span class="spin"></span>Saving…');
+  try{await scopePost("update",{kind:"component",id:c.id,quantity:q});await refreshScope();cpSay("✓ "+esc(c.name)+" is "+q+" built.","ok");compUnitsAsk(c.name,q)}
+  catch(e){cpSay("Not saved: "+esc(e.message||e),"bad")}
+  S.cpBusy=false;renderStatus();renderList()}
+async function compAddSave(){const name=cname($("cpAdd")&&$("cpAdd").value),qty=Math.round(Number($("cpAddQty")&&$("cpAddQty").value)||0);
+  const type=ptypeId()||($("cpAddType")&&$("cpAddType").value)||"";
+  if(!name)return cpSay("Type a name for the component.","bad");if(!(qty>=1))return cpSay("How many does the job build? 1 or more.","bad");
+  if(compOnProject(name))return cpSay("The project already has "+esc(name)+".","bad");
+  if(!type)return cpSay("Choose the Type of project. The project needs it on every component.","bad");
+  S.cpBusy=true;cpSay('<span class="spin"></span>Adding '+esc(name)+" to the project…");
+  try{const r=await scopePost("add",{kind:"component",value:name,type_of_project:type});if(!r.id)throw new Error("the project did not return the new component");
+    if(qty>1)await scopePost("update",{kind:"component",id:r.id,quantity:qty});
+    try{localStorage.setItem("mc_ptype_"+P.project_id,type)}catch(e){}
+    await refreshScope();S.compAdd=null;S.compOpen="p:"+r.id;cpSay("✓ "+esc(name)+" is on the project. File its drawings and move its lines here.","ok")}
+  catch(e){cpSay("Couldn't add the component: "+esc(e.message||e),"bad")}
+  S.cpBusy=false;renderStatus()}
+function compView(gi){if(S.panelFull)panelFull(false);const A=act();if(!A||!S.sheets[gi])return;clearPart();Promise.resolve(A.open(gi)).then(()=>renderList())}
+function compsClick(e){
+  const lk=e.target.closest("[data-plok]");
+  if(lk){e.stopPropagation();const r=arr(S.R&&S.R.rows)[+lk.dataset.plok];if(!r)return;
+    const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:r.line_ok?"lineUnok":"lineOk",i:rowIdx(r),fp:fpOf(r)}));if(why)alert(why);reloadTakeoff();return}
+  if(S.cpBusy||e.target.closest("select,input"))return;
+  const sv=e.target.closest("[data-cpsave]");if(sv){if(sv.dataset.cpsave==="cpAdd")compAddSave();else compRenameSave();return}
+  if(e.target.closest("[data-cpcancel]")){S.compAdd=null;S.compRename=null;renderList();return}
+  if(e.target.closest("[data-cpnew]")){S.compAdd={name:""};S.compRename=null;loadPtypes();renderList();return}
+  const an=e.target.closest("[data-cpaddname]");if(an){S.compAdd={name:an.dataset.cpaddname};S.compRename=null;loadPtypes();renderList();
+    setTimeout(()=>{const el=$("cpAdd");if(el)el.value=S.compAdd&&S.compAdd.name||""},0);return}
+  const rn=e.target.closest("[data-cpren]");if(rn){S.compRename=rn.dataset.cpren;S.compAdd=null;renderList();return}
+  const q=e.target.closest("[data-cpq]");if(q){compQtySave(q.dataset.cpq);return}
+  const v=e.target.closest("[data-cpv]");if(v){compView(+v.dataset.cpv);return}
+  const co=e.target.closest("[data-co]");if(co){const k=co.dataset.co;S.compOpen=S.compOpen===k?null:k;renderList();return}
+  const pi=e.target.closest("[data-pi]");if(pi){planShow(+pi.dataset.pi);return}}
+$("list").addEventListener("change",async e=>{if(S.tab!=="comps")return;
+  const f=e.target.closest&&e.target.closest("[data-cpf]");
+  if(f){const s=S.sheets[+f.dataset.cpf];if(s&&f.dataset.cid){S.cpBusy=true;await toggleFiled(s,f.dataset.cid,f.checked);S.cpBusy=false;renderList()}return}
+  const ad=e.target.closest&&e.target.closest("[data-cpadd]");
+  if(ad){const s=S.sheets[+ad.value];if(s){S.cpBusy=true;await toggleFiled(s,ad.dataset.cpadd,true);S.cpBusy=false;renderList()}return}
+  const lc=e.target.closest&&e.target.closest("[data-lcomp]");
+  if(lc){const r=arr(S.R&&S.R.rows)[+lc.dataset.lcomp],c=projComps().find(x=>String(x.id)===lc.value);if(!r||!c)return;
+    const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:"comp",i:rowIdx(r),fp:fpOf(r),value:c.name,units:c.quantity}));if(why){alert(why);return}
+    S.compOpen="p:"+c.id;reloadTakeoff();
+    const s=S.sheets.find(x=>key(x.number)===key(r.source_sheet));
+    if(s&&!filedIds(s).has(String(c.id)))cpSay(esc(r.source_sheet)+" isn't filed under "+esc(c.name)+" yet. Tick it under Drawings to file it.","")}});
+$("list").addEventListener("keydown",e=>{if(S.tab!=="comps"||e.target.tagName!=="INPUT")return;
+  if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(e.target.id.indexOf("cpAdd")===0)compAddSave();else if(e.target.id==="cpRen")compRenameSave();else if(e.target.id==="cpQty"){const b=document.querySelector("[data-cpq]");if(b)compQtySave(b.dataset.cpq)}}
+  else if(e.key==="Escape"){S.compAdd=null;S.compRename=null;renderList()}},true);
 $("find").onclick=()=>{setTab("lines");$("q").focus()};
 $("q").oninput=e=>{S.q=e.target.value.trim().toLowerCase();renderList()};
 const pick=el=>{const g=+el.dataset.g;if(el.dataset.r!=null)return selectRow(g,+el.dataset.r);if(g!==act().cur)act().open(g);else renderList()};
-$("list").addEventListener("click",e=>{if(S.tab==="plan")return planClick(e);if(S.tab==="confirm")return confClick(e);const el=e.target.closest("[data-g]");if(el)pick(el)});
-$("list").addEventListener("keydown",e=>{if(e.key!=="Enter")return;if(S.tab==="plan")return planClick(e);if(S.tab==="confirm")return confClick(e);const el=e.target.closest("[data-g]");if(el)pick(el)});
+$("list").addEventListener("click",e=>{if(S.tab==="plan")return planClick(e);if(S.tab==="comps")return compsClick(e);if(S.tab==="confirm")return confClick(e);const el=e.target.closest("[data-g]");if(el)pick(el)});
+$("list").addEventListener("keydown",e=>{if(e.key!=="Enter")return;if(S.tab==="plan")return planClick(e);if(S.tab==="comps")return compsClick(e);if(S.tab==="confirm")return confClick(e);const el=e.target.closest("[data-g]");if(el)pick(el)});
 $("mapnote").addEventListener("click",async e=>{if(e.target.id!=="build")return;const b=e.target;b.disabled=true;b.innerHTML='<span class="spin"></span>Reading drawing numbers…';
   try{const d=await getJSON("/api/takeoff/sheet-map/"+encodeURIComponent(P.project_id)+"/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manufacturer_id:P.manufacturer_id})});
     if(!d.ok)throw new Error(d.error||"failed");S.map=d.map;S.stale=false;const cur=S.sheets[act().cur]&&S.sheets[act().cur].number;buildSheets();
