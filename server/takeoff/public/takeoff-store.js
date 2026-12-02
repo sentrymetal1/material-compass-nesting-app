@@ -319,9 +319,61 @@
   // Every line belongs to one system; the Plan lists them heaviest first. The AI may tag a line (r.system);
   // otherwise it is sorted here from its shape and note, and the estimator can move it (op "sys").
   const SYSTEMS = ["Columns & bases", "Beams & framing", "Bracing", "Stairs, rails & grating", "Bearings, clips & embeds", "Misc. & brackets"];
-  function systemOf(r) {
+  // THE PROJECT'S OWN BREAKDOWN (Mark 2026-12-02: "custom per project … the user can edit the headings, build it,
+  // 1 item or 100, whatever way they want to organize how they quote"). Until the estimator edits it, the
+  // sections are SYSTEMS and each line is sorted by autoSystem. The first edit fixes it: R.plan.sections
+  // becomes the list (in order) and every line gets its section in r.system, so renames and new sections
+  // stay put. A line whose section is gone, or a new line the AI sorted into a section this project
+  // doesn't have, shows under UNSORTED until it is moved.
+  const UNSORTED = "Not sorted yet";
+  function planSections(R) { const p = R && R.plan; return p && Array.isArray(p.sections) && p.sections.length ? p.sections.slice() : SYSTEMS.slice(); }
+  function systemOf(r, R) {
+    const secs = planSections(R);
+    if (r && r.system === UNSORTED) return UNSORTED;
+    if (r && r.system && secs.indexOf(r.system) > -1) return r.system;
+    const a = autoSystem(r);
+    return secs.indexOf(a) > -1 ? a : UNSORTED;
+  }
+  const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  // m: {op: "rename", from, to} | {op: "add", name} | {op: "remove", name} | {op: "order", names}.
+  // `shown` = the sections in the order the page shows them, so the first edit keeps that order.
+  function planEdit(R, m, shown) {
+    R.plan = R.plan && typeof R.plan === "object" ? R.plan : {};
+    const p = R.plan; p.done = p.done && typeof p.done === "object" ? p.done : {};
+    if (!Array.isArray(p.sections) || !p.sections.length) {
+      const names = arr(shown).filter((n) => n && n !== UNSORTED);
+      arr(R.rows).forEach((r) => { if (r && !r.deleted && !r.system) { const s = systemOf(r, R); if (s !== UNSORTED) r.system = s; } });
+      p.sections = names.length ? names : SYSTEMS.slice();
+      delete p.order;
+    }
+    const has = (n) => p.sections.some((x) => x.toLowerCase() === n.toLowerCase());
+    if (m.op === "add") {
+      const n = cleanName(m.name); if (!n) return "Type a name for the section.";
+      if (n === UNSORTED || has(n)) return "There is already a section called " + n + ".";
+      p.sections.push(n);
+    } else if (m.op === "rename") {
+      const from = String(m.from || ""), to = cleanName(m.to), k = p.sections.indexOf(from);
+      if (k < 0) return "That section is gone. It has been refreshed.";
+      if (!to) return "Type a name for the section.";
+      if (to !== from && (to === UNSORTED || (to.toLowerCase() !== from.toLowerCase() && has(to)))) return "There is already a section called " + to + ".";
+      p.sections[k] = to;
+      arr(R.rows).forEach((r) => { if (r && r.system === from) r.system = to; });
+      if (p.done[from]) { p.done[to] = p.done[from]; delete p.done[from]; }
+    } else if (m.op === "remove") {
+      const n = String(m.name || ""), k = p.sections.indexOf(n);
+      if (k < 0) return "That section is gone. It has been refreshed.";
+      p.sections.splice(k, 1);
+      arr(R.rows).forEach((r) => { if (r && r.system === n) r.system = UNSORTED; });
+      delete p.done[n];
+    } else if (m.op === "order") {
+      const names = arr(m.names).filter((n) => p.sections.indexOf(n) > -1);
+      if (names.length !== p.sections.length) return "The sections changed a moment ago. They have been refreshed.";
+      p.sections = names;
+    } else return "Unknown change.";
+    return "";
+  }
+  function autoSystem(r) {
     if (!r) return SYSTEMS[5];
-    if (r.system && SYSTEMS.indexOf(r.system) > -1) return r.system;
     const f = String(r.form_type || "").toLowerCase(), nt = String(r.note || "").toLowerCase();
     const t = [r.form_type, r.size, r.member_mark, r.note, r.component].join(" ").toLowerCase();
     // "between columns", "per column bay" place a part; they don't make it a column part.
@@ -367,7 +419,7 @@
     // Ticked as checked against the estimator's own take-off; any later change to the line clears the tick.
     else if (m.op === "lineOk") r.line_ok = new Date().toISOString();
     else if (m.op === "lineUnok") delete r.line_ok;
-    else if (m.op === "sys") { if (SYSTEMS.indexOf(m.value) < 0) return "Choose a system."; r.system = m.value; }
+    else if (m.op === "sys") { if (planSections(R).indexOf(m.value) < 0) return "Choose a section."; r.system = m.value; }
     else if (m.op === "dblFix") {
       if (!isDouble(r)) return "That line is no longer flagged.";
       const u = units(r); r.qty_was = r.quantity; r.quantity = Math.max(1, Math.round(Number(r.quantity) / u));
@@ -427,5 +479,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, systemOf, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

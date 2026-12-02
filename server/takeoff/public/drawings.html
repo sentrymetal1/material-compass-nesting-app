@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.20"></script>
+<script src="/takeoff/takeoff-store.js?v=1.22"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -223,7 +223,10 @@ button:disabled{opacity:.5;cursor:default}
 .panel .cl.pl.gap .m,.panel .cl.pl.gap .s{color:#6b7480}.panel .cl.pl.gap .q b{color:#b45309;font-weight:700}
 .plmv{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;color:var(--mute);padding:4px 6px 6px 32px;background:var(--soft)}
 .plmv select{min-height:24px;font-size:11px}
-.plmo{display:flex;gap:6px;margin-top:8px}.plmo button{min-height:26px;font-size:10.5px;padding:0 8px}
+.plmo{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.plmo .plrm{margin-left:auto;color:#b42318}
+.plnm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px}.plnm input{flex:1 1 180px;min-height:30px;font-size:12.5px;border:1px solid #c9d3dc;border-radius:6px;padding:0 8px}.plnm button{min-height:30px;font-size:11.5px;padding:0 10px}.plnm button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.plnm .edmsg{flex-basis:100%}
+.pladd{width:100%;min-height:34px;margin-top:4px;border:1px dashed #a9b8c6;background:transparent;color:#1d4670;font-size:12px;font-weight:600;border-radius:8px}.pladd:hover{background:var(--soft)}
+.pls.un{border-color:#e5b567;background:#fffaf0}.pls.un .plsh .pn{background:#d9a13b;color:#fff}.plmo button{min-height:26px;font-size:10.5px;padding:0 8px}
 .panel .cfd{margin:8px 0 2px}.panel .cfd summary{font-size:11px;font-weight:700;color:#b42318;cursor:pointer;padding:3px 0}
 .panel .cl .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .panel .cl .q{color:var(--mute);white-space:nowrap;font-size:10.5px;font-variant-numeric:tabular-nums}
@@ -382,7 +385,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="stages" id="stages"></div>
     <aside class="panel">
       <div class="pdrag" id="pdrag" title="Drag to make this panel wider or narrower" aria-hidden="true"></div><div class="ph"><button class="phide" id="phide" title="Hide this panel: the drawing gets the full width">Hide ›</button><button class="pfbtn" id="pfull" title="Give these lists the whole page; the drawings come back when you click a line">⤢ Full screen</button><div id="wcheck"></div>
-        <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The big pieces first: confirm the take-off system by system, heaviest first">Plan</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines (whole job)</button></div>
+        <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The quote breakdown: confirm the take-off section by section, largest assemblies first. Rename, add or move sections to suit this project.">Quote breakdown</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines (whole job)</button></div>
         <div class="srow" id="srow" hidden><input class="search" id="q" placeholder="Find a mark or size, e.g. p512" aria-label="Find a mark or size"><button id="flagBtn" class="flagbtn" hidden></button></div></div>
       <div class="list" id="list"></div>
       <div class="used" id="used" hidden></div>
@@ -400,7 +403,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.21 · 2026-12-02 · panel: drag its edge wider, or Full screen (lists get the whole page; a line click goes back to its drawing)";
+const VERSION="drawings v1.22 · 2026-12-02 · Quote breakdown: largest assemblies first; rename, add, remove and reorder sections, per project";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1393,28 +1396,31 @@ function confClick(e){
     if(k==="save")newComp(g);else if(k==="cancel"){S.cmpNew=null;renderList()}else if(k==="addSugg")openNewComp(g,sheetComps(g)[0]||"");return}
   const mk=e.target.closest("[data-mk]");if(mk){selectMark(mk.dataset.mk);return}
   const rw=e.target.closest(".cf [data-r]");if(rw){selectRow(act().cur,+rw.dataset.r);return}}
-/* ---- PLAN: THE BIG PIECES FIRST (Mark 2026-12-02) ----
-   "Confirm the larger fabrication items first. It will have a better understanding of what is needed for
-   the project and it will be easier to catch the smaller details." Every line is put in one system
-   (TakeoffStore.systemOf: columns & bases, beams & framing, …), listed heaviest first. The estimator works
-   down the list: opens a system, checks its lines against the drawings (a click shows the line on its
-   drawing, with its editor), ticks them, and confirms the system. They can move a system up or down and
-   move a line to another system. Then the drawing-by-drawing check catches what is left.
-   Stored with the take-off: R.plan = {order:[system names], done:{name:{at,sig}}}. */
+/* ---- QUOTE BREAKDOWN (Mark 2026-12-02) ----
+   "Confirm the larger fabrication items first … then go drawing to drawing", and then: "custom per project …
+   the user can edit the headings, build it, 1 item or 100, whatever way they want to organize how they quote".
+   The take-off's lines are listed by section, largest fabricated assemblies (by weight) first. Until the
+   estimator edits it the sections are the AI's systems (TakeoffStore.systemOf); they can rename, add, remove
+   and reorder sections and move any line to another. The first edit makes it the project's own list
+   (TakeoffStore.planEdit). Work down it: open a section, click a line to see it on its drawing (its editor is
+   there), tick it, confirm the section. Then the drawing-by-drawing check catches what is left.
+   Stored with the take-off: R.plan = {sections:[names, in order], done:{name:{at,sig}}} (+ r.system per line). */
+const planOwn=()=>!!(S.R&&S.R.plan&&Array.isArray(S.R.plan.sections)&&S.R.plan.sections.length);
 function planGroups(){
-  const by={};TakeoffStore.SYSTEMS.forEach(n=>{by[n]={name:n,items:[],lb:0,gaps:0,ok:0,red:0,live:0}});
-  arr(S.R&&S.R.rows).forEach((r,i)=>{if(!r||r.deleted)return;const g=by[TakeoffStore.systemOf(r)];g.items.push({r,i});
+  const secs=TakeoffStore.planSections(S.R),by={},mk=n=>({name:n,items:[],lb:0,gaps:0,ok:0,red:0,live:0});
+  secs.forEach(n=>{by[n]=mk(n)});by[TakeoffStore.UNSORTED]=mk(TakeoffStore.UNSORTED);
+  arr(S.R&&S.R.rows).forEach((r,i)=>{if(!r||r.deleted)return;const g=by[TakeoffStore.systemOf(r,S.R)]||by[TakeoffStore.UNSORTED];g.items.push({r,i});
     if(Number(r.quantity)>0){g.live++;const w=rowWeight(r);if(w)g.lb+=w;if(r.line_ok)g.ok++;if(whyOf(r).red.length)g.red++}else g.gaps++});
-  const list=Object.values(by).filter(g=>g.items.length),saved=arr(S.R&&S.R.plan&&S.R.plan.order);
-  const at=n=>{const k=saved.indexOf(n);return k<0?1e3:k};
-  // Columns first (Mark: "tackle the columns first"): the column count sets the base plates and anchor rods.
-  // Then the rest, heaviest first. Once the estimator moves a system, their order is kept.
-  const pri=g=>g.name===TakeoffStore.SYSTEMS[0]&&g.live?0:1;
-  list.sort((a,b)=>at(a.name)-at(b.name)||pri(a)-pri(b)||b.lb-a.lb||a.gaps-b.gaps);
-  list.forEach(g=>{g.sig=rowsSig({rows:g.items.map(x=>x.r)});const d=S.R&&S.R.plan&&S.R.plan.done&&S.R.plan.done[g.name];
+  const un=by[TakeoffStore.UNSORTED];let list=secs.map(n=>by[n]);
+  // The project's own list keeps its order, empty sections too. Before that: the AI's sections that have
+  // lines, largest assembly first (an earlier version's saved order still counts).
+  if(!planOwn()){const saved=arr(S.R&&S.R.plan&&S.R.plan.order),at=n=>{const k=saved.indexOf(n);return k<0?1e3:k};
+    list=list.filter(g=>g.items.length).sort((a,b)=>at(a.name)-at(b.name)||b.lb-a.lb||a.gaps-b.gaps)}
+  if(un.items.length)list.unshift(un);
+  list.forEach(g=>{g.un=g===un;g.sig=rowsSig({rows:g.items.map(x=>x.r)});const d=!g.un&&S.R&&S.R.plan&&S.R.plan.done&&S.R.plan.done[g.name];
     g.state=d?(d.sig===g.sig?"done":"changed"):"todo";g.at=d&&d.at});
   return list}
-// Within a system: the members first (heaviest first), then the plates and rods on them, then lines still to count.
+// Within a section: the members first (heaviest first), then the plates and rods on them, then lines still to count.
 function planOrder(items){const rank=r=>!(Number(r.quantity)>0)?3:/plate|sheet|bar|rod|bolt/i.test(String(r.form_type||""))?2:1;
   return items.slice().sort((a,b)=>rank(a.r)-rank(b.r)||(rowWeight(b.r)||0)-(rowWeight(a.r)||0)||a.i-b.i)}
 // A tube marked HSS8X6X3/8 doesn't need "8 x 6 x 3/8" after it.
@@ -1426,52 +1432,81 @@ function planLineHtml(x){const r=x.r,live=Number(r.quantity)>0,w=live?rowWeight(
     rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':'<span class="ic no">·</span>';
   const dims=Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × "+esc(ftin(r.length_ft)):esc(ftin(r.length_ft));
   let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span>${r.note?`<span class="nt">${esc(String(r.note))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
-  if(sel)h+=`<div class="plmv"><label>System <select data-psys="${x.i}">${TakeoffStore.SYSTEMS.map(n=>`<option${n===TakeoffStore.systemOf(r)?" selected":""}>${esc(n)}</option>`).join("")}</select></label><span>${live?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`;
+  if(sel){const cur=TakeoffStore.systemOf(r,S.R);
+    h+=`<div class="plmv"><label>Section <select data-psys="${x.i}">${cur===TakeoffStore.UNSORTED?`<option selected disabled>${esc(cur)}</option>`:""}${TakeoffStore.planSections(S.R).map(n=>`<option${n===cur?" selected":""}>${esc(n)}</option>`).join("")}</select></label><span>${live?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`}
   return h}
+// A section's heading, or the box to rename it / name a new one.
+function planNameBox(id,val,saveLabel){return `<div class="plnm"><input id="${id}" maxlength="60" value="${esc(val||"")}" placeholder="Section name, e.g. Columns grid A–D" aria-label="Section name"><button class="pri" data-pn-save="${id}">${saveLabel}</button><button data-pn-cancel="1">Cancel</button><span class="edmsg bad" id="${id}Msg"></span></div>`}
 function renderPlan(){
-  const list=planGroups(),tot=list.reduce((a,g)=>a+g.lb,0)||1,next=list.find(g=>g.state!=="done");
-  if(!list.length){$("list").innerHTML='<div class="cf" style="color:var(--mute)">No take-off lines yet.</div>';return}
+  const list=planGroups(),real=list.filter(g=>!g.un),tot=list.reduce((a,g)=>a+g.lb,0)||1,next=real.find(g=>g.state!=="done");
+  if(!list.length&&!planOwn()){$("list").innerHTML='<div class="cf" style="color:var(--mute)">No take-off lines yet.</div>';return}
   if(S.planOpen===undefined)S.planOpen=next?next.name:null;
-  const nDone=list.filter(g=>g.state==="done").length;
-  let h=`<div class="plan"><div class="plh"><b>Big pieces first</b><span>${nDone} of ${list.length} confirmed</span></div>
-    <div class="plhow">Columns first, then the heaviest. Open a system, click a line to see it on its drawing, tick it, then confirm the system. Then check drawing by drawing for what's left.</div>
-    <div class="plbar" aria-hidden="true">${list.map(g=>`<span class="${g.state}" style="flex:${Math.max(g.lb/tot,.015)}" title="${esc(g.name)}: ${fmtLb(g.lb)} lb"></span>`).join("")}</div>`;
-  list.forEach((g,k)=>{const open=S.planOpen===g.name,pct=Math.round(g.lb/tot*100);
-    const st=g.state==="done"?'<span class="pill done">✓ Confirmed</span>':g.state==="changed"?'<span class="pill changed">Changed since</span>':g===next?'<span class="pill nx">Next</span>':"";
-    h+=`<div class="pls ${g.state} ${open?"open":""}"><button class="plsh" data-po="${esc(g.name)}" aria-expanded="${open}"><span class="pn">${k+1}</span><span class="pt">${esc(g.name)}</span>${st}<span class="pw">${g.lb?fmtLb(g.lb)+" lb · "+pct+"%":"not weighed"}</span></button>
-      <div class="plsm">${[g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":""].filter(Boolean).join(" · ")}${g.red?` · <b class="rd">⚑ ${g.red}</b>`:""}</div>`;
+  const nDone=real.filter(g=>g.state==="done").length;
+  let h=`<div class="plan"><div class="plh"><b>Quote breakdown</b><span>${nDone} of ${real.length} confirmed</span></div>
+    <div class="plhow">${planOwn()?"Your sections for this project.":"Largest fabricated assemblies first."} Rename, add or remove sections and move lines to set up the quote your way. Open a section, click a line to see it on its drawing, tick it, then confirm the section.</div>
+    <div class="plbar" aria-hidden="true">${list.filter(g=>g.lb>0).map(g=>`<span class="${g.state}" style="flex:${Math.max(g.lb/tot,.015)}" title="${esc(g.name)}: ${fmtLb(g.lb)} lb"></span>`).join("")}</div>`;
+  let k=0;
+  list.forEach(g=>{const open=S.planOpen===g.name,pct=Math.round(g.lb/tot*100),num=g.un?"!":String(++k),ki=real.indexOf(g);
+    const st=g.un?'<span class="pill changed">Move these</span>':g.state==="done"?'<span class="pill done">✓ Confirmed</span>':g.state==="changed"?'<span class="pill changed">Changed since</span>':g===next?'<span class="pill nx">Next</span>':"";
+    h+=`<div class="pls ${g.state} ${open?"open":""} ${g.un?"un":""}">`;
+    if(S.planRename===g.name)h+=planNameBox("plRen",g.name,"Rename");
+    else h+=`<button class="plsh" data-po="${esc(g.name)}" aria-expanded="${open}"><span class="pn">${num}</span><span class="pt">${esc(g.name)}</span>${st}<span class="pw">${g.lb?fmtLb(g.lb)+" lb · "+pct+"%":g.items.length?"not weighed":"empty"}</span></button>`;
+    h+=`<div class="plsm">${[g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":"",g.items.length?"":"No lines yet: open a line in another section and choose this one"].filter(Boolean).join(" · ")}${g.red?` · <b class="rd">⚑ ${g.red}</b>`:""}</div>`;
     if(open){h+=`<div class="plb">${planOrder(g.items).map(planLineHtml).join("")}`;
-      if(g.state==="done")h+=`<div class="cfdone">✓ Confirmed${g.at?" on "+esc(new Date(g.at).toLocaleDateString()):""}. <button data-pu="${esc(g.name)}">Undo</button></div>`;
+      if(g.un)h+=`<div class="plhow" style="margin-top:8px">These lines have no section in this project. Click one and choose its section.</div>`;
+      else if(g.state==="done")h+=`<div class="cfdone">✓ Confirmed${g.at?" on "+esc(new Date(g.at).toLocaleDateString()):""}. <button data-pu="${esc(g.name)}">Undo</button></div>`;
       else if(S.planAsk===g.name)h+=`<div class="cfask"><b>${[g.live-g.ok?(g.live-g.ok)+" line"+(g.live-g.ok===1?"":"s")+" not ticked":"",g.gaps?g.gaps+" still to count":"",g.red?g.red+" flagged":""].filter(Boolean).join(", ")}.</b> Confirm ${esc(g.name)} anyway?<br><button data-pd="${esc(g.name)}" data-force="1">Confirm anyway</button><button data-pc="1">Check them first</button></div>`;
-      else h+=`<button class="cfbtn" data-pd="${esc(g.name)}">${g.state==="changed"?"Confirm again":"Confirm "+esc(g.name)}</button>`;
-      h+=`<div class="plmo"><button data-pm="up" data-pn="${esc(g.name)}"${k?"":" disabled"}>↑ Do earlier</button><button data-pm="down" data-pn="${esc(g.name)}"${k<list.length-1?"":" disabled"}>↓ Do later</button></div></div>`}
+      else if(g.items.length)h+=`<button class="cfbtn" data-pd="${esc(g.name)}">${g.state==="changed"?"Confirm again":"Confirm "+esc(g.name)}</button>`;
+      if(!g.un)h+=`<div class="plmo"><button data-pm="up" data-pn="${esc(g.name)}"${ki>0?"":" disabled"}>↑ Earlier</button><button data-pm="down" data-pn="${esc(g.name)}"${ki<real.length-1?"":" disabled"}>↓ Later</button><button data-pren="${esc(g.name)}">Rename</button><button data-prm="${esc(g.name)}" class="plrm">Remove</button></div>`;
+      if(S.planRemove===g.name)h+=`<div class="cfask"><b>Remove ${esc(g.name)}?</b>${g.items.length?` Its ${g.items.length} line${g.items.length===1?"":"s"} move to “${esc(TakeoffStore.UNSORTED)}” until you give them a section.`:""}<br><button data-prm-yes="${esc(g.name)}">Remove</button><button data-prm-no="1">Keep it</button></div>`;
+      h+=`</div>`}
     h+=`</div>`});
+  h+=S.planAdd?planNameBox("plAdd","","Add section"):`<button class="pladd" data-padd="1">+ Add a section</button>`;
   $("list").innerHTML=h+"</div>";
-  document.querySelector(`.pl[data-pi="${S.planSel}"]`)?.scrollIntoView({block:"nearest"});
+  if(S.planRename||S.planAdd){const el=$(S.planAdd?"plAdd":"plRen");if(el&&document.activeElement!==el){el.focus();el.select()}}
+  else document.querySelector(`.pl[data-pi="${S.planSel}"]`)?.scrollIntoView({block:"nearest"});
 }
 function planSave(fn){const why=applyChange(R=>{R.plan=R.plan&&typeof R.plan==="object"?R.plan:{};R.plan.order=arr(R.plan.order);
   R.plan.done=R.plan.done&&typeof R.plan.done==="object"?R.plan.done:{};return fn(R.plan)});if(why)alert(why);reloadTakeoff()}
+// A change to the sections themselves. Returns the reason it was refused, "" when saved.
+function planSections(m){const shown=planGroups().filter(g=>!g.un).map(g=>g.name);
+  const why=applyChange(R=>TakeoffStore.planEdit(R,m,shown));if(!why)reloadTakeoff();return why}
 function planShow(i){const R=S.R,r=arr(R&&R.rows)[i];if(!r)return;S.planSel=i;
   let gi=S.sheets.findIndex(g=>g.rows.indexOf(r)>-1),ri=gi>-1?S.sheets[gi].rows.indexOf(r):-1;
   if(gi<0)gi=S.sheets.findIndex(g=>key(g.number)===key(r.source_sheet));
   const A=act();if(gi<0||!A){renderList();return}
   const go=()=>{if(ri>-1)selectRow(gi,ri);else{clearPart();renderList()}};
   if(A.cur!==gi){clearPart();Promise.resolve(A.open(gi)).then(go)}else go()}
+function planNameSave(id){const el=$(id),msg=$(id+"Msg");if(!el)return;const v=el.value;
+  const why=id==="plAdd"?planSections({op:"add",name:v}):planSections({op:"rename",from:S.planRename,to:v});
+  if(why){if(msg)msg.textContent=why;return}
+  const n=String(v).replace(/\s+/g," ").trim();if(id==="plAdd")S.planAdd=false;else{if(S.planOpen===S.planRename)S.planOpen=n;S.planRename=null}
+  renderList()}
 function planClick(e){
   const lk=e.target.closest("[data-plok]");
   if(lk){e.stopPropagation();const r=arr(S.R&&S.R.rows)[+lk.dataset.plok];if(!r)return;
     const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:r.line_ok?"lineUnok":"lineOk",i:rowIdx(r),fp:fpOf(r)}));if(why)alert(why);reloadTakeoff();return}
-  if(e.target.closest("select"))return;
-  const po=e.target.closest("[data-po]");if(po){const n=po.dataset.po;S.planOpen=S.planOpen===n?null:n;S.planAsk=null;renderList();return}
+  if(e.target.closest("select,input"))return;
+  const ns=e.target.closest("[data-pn-save]");if(ns){planNameSave(ns.dataset.pnSave);return}
+  if(e.target.closest("[data-pn-cancel]")){S.planAdd=false;S.planRename=null;renderList();return}
+  if(e.target.closest("[data-padd]")){S.planAdd=true;S.planRename=null;renderList();return}
+  const rn=e.target.closest("[data-pren]");if(rn){S.planRename=rn.dataset.pren;S.planAdd=false;S.planRemove=null;renderList();return}
+  const rm=e.target.closest("[data-prm]");if(rm){S.planRemove=rm.dataset.prm;renderList();return}
+  const ry=e.target.closest("[data-prm-yes]");if(ry){const n=ry.dataset.prmYes;S.planRemove=null;const why=planSections({op:"remove",name:n});if(why)alert(why);
+    if(S.planOpen===n)S.planOpen=null;renderList();return}
+  if(e.target.closest("[data-prm-no]")){S.planRemove=null;renderList();return}
+  const po=e.target.closest("[data-po]");if(po){const n=po.dataset.po;S.planOpen=S.planOpen===n?null:n;S.planAsk=null;S.planRemove=null;renderList();return}
   const pd=e.target.closest("[data-pd]");if(pd){const n=pd.dataset.pd,g=planGroups().find(x=>x.name===n);if(!g)return;
     if(!pd.dataset.force&&(g.live>g.ok||g.gaps||g.red)){S.planAsk=n;renderList();return}
     S.planAsk=null;planSave(p=>{p.done[n]={at:new Date().toISOString(),sig:g.sig}});
-    const nx=planGroups().find(x=>x.state!=="done");S.planOpen=nx?nx.name:null;renderList();return}
+    const nx=planGroups().find(x=>!x.un&&x.state!=="done");S.planOpen=nx?nx.name:null;renderList();return}
   if(e.target.closest("[data-pc]")){S.planAsk=null;renderList();return}
   const pu=e.target.closest("[data-pu]");if(pu){const n=pu.dataset.pu;planSave(p=>{delete p.done[n]});return}
-  const pm=e.target.closest("[data-pm]");if(pm){const names=planGroups().map(g=>g.name),k=names.indexOf(pm.dataset.pn),j=k+(pm.dataset.pm==="up"?-1:1);
-    if(k<0||j<0||j>=names.length)return;[names[k],names[j]]=[names[j],names[k]];planSave(p=>{p.order=names});return}
+  const pm=e.target.closest("[data-pm]");if(pm){const names=planGroups().filter(g=>!g.un).map(g=>g.name),k=names.indexOf(pm.dataset.pn),j=k+(pm.dataset.pm==="up"?-1:1);
+    if(k<0||j<0||j>=names.length)return;[names[k],names[j]]=[names[j],names[k]];const why=planSections({op:"order",names});if(why)alert(why);return}
   const pi=e.target.closest("[data-pi]");if(pi){planShow(+pi.dataset.pi);return}}
+$("list").addEventListener("keydown",e=>{if(S.tab!=="plan"||e.target.tagName!=="INPUT")return;
+  if(e.key==="Enter"){e.preventDefault();e.stopPropagation();planNameSave(e.target.id)}else if(e.key==="Escape"){S.planAdd=false;S.planRename=null;renderList()}},true);
 $("list").addEventListener("change",e=>{const s=e.target.closest&&e.target.closest("[data-psys]");if(!s||S.tab!=="plan")return;
   const r=arr(S.R&&S.R.rows)[+s.dataset.psys];if(!r)return;const v=s.value;
   const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:"sys",i:rowIdx(r),fp:fpOf(r),value:v}));if(why)alert(why);S.planOpen=v;reloadTakeoff()});
