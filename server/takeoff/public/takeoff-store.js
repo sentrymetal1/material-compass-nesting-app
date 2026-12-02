@@ -427,7 +427,7 @@
       if (f.size != null && !txt(f.size, 80)) return "Type the size.";
       if (f.form_type != null && !txt(f.form_type, 80)) return "Choose the form.";
       let shape = false;
-      [["member_mark", 40], ["form_type", 80], ["material_type", 80], ["size", 80]].forEach(([k, n]) => {
+      [["member_mark", 40], ["form_type", 80], ["material_type", 80], ["specification", 80], ["size", 80]].forEach(([k, n]) => {
         if (f[k] == null) return; const v = txt(f[k], n); if (v === String(r[k] || "")) return;
         if (r[k + "_was"] == null) r[k + "_was"] = r[k] == null ? "" : r[k];
         r[k] = v; if (k !== "member_mark") shape = true;
