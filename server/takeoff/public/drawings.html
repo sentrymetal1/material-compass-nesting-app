@@ -431,7 +431,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.29 · 2026-12-02 · line editor: every material type, Spec, lengths in inches, weight per foot / each / total";
+const VERSION="drawings v1.30 · 2026-12-02 · the drawing no longer shrinks after full screen: a hidden drawing is fitted when it shows again";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -905,6 +905,8 @@ class Pane{
     }catch(e){console.error(e);this.msg(`<b>Couldn't open drawing ${esc(g.number)}.</b><br>${esc(e.message||e)}`)}
   }
   fit(){if(!this.page)return;const st=this.stage.getBoundingClientRect(),v=this.page.getViewport({scale:1});
+    if(st.width<60||st.height<60){this.needFit=true;return}   // hidden (full screen): fit when it shows again
+    this.needFit=false;
     const s=Math.min((st.width-24)/v.width,(st.height-24)/v.height);this.fitS=s;this.view={s,tx:(st.width-v.width*s)/2,ty:(st.height-v.height*s)/2};this.draw()}
   draw(){
     if(!this.page)return;const V=this.view;
@@ -955,6 +957,7 @@ class Pane{
     const hs=hitsOn(this.pageKey,S.selMark);if(!hs.length||!this.page)return;
     this.boxI=((i||0)+hs.length)%hs.length;const w=hs[this.boxI];
     const st=this.stage.getBoundingClientRect(),v=this.page.getViewport({scale:1});
+    if(st.width<60||st.height<60||!(this.fitS>0)){this.needFit=true;return}   // hidden: zoom to it when it shows again
     const s=Math.min(Math.max(this.fitS*3,this.view.s),this.fitS*6);
     const cx=(w[1]+w[3]/2)*v.width,cy=(w[2]+w[4]/2)*v.height;
     this.view={s,tx:st.width/2-cx*s,ty:st.height/2-cy*s};this.draw();this.drawBoxes();if(this===act())renderUsed();
@@ -2180,7 +2183,8 @@ function layout(){
   else if(none){}
   else if(S.ai)panelTo("ai");else if(!onDw)panelTo(t);
   renderStatus();
-  if(onDw)requestAnimationFrame(()=>dispatchEvent(new Event("resize")))}
+  if(onDw)requestAnimationFrame(()=>{dispatchEvent(new Event("resize"));
+    requestAnimationFrame(()=>visiblePanes().forEach(p=>{if(!p.page||!p.needFit)return;p.fit();if(hitsOn(p.pageKey,S.selMark).length)p.focusBox(Math.max(0,p.boxI))}))})}
 function setATab(t){if(!ATABS.some(a=>a[0]===t))return;S.atab=t;S.ai=false;layout()}
 $("atabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.id==="askBtn"){S.ai=!S.ai;layout();return}setATab(b.dataset.at)});
