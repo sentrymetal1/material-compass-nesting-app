@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.32"></script>
+<script src="/takeoff/takeoff-store.js?v=1.34"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -255,7 +255,11 @@ button:disabled{opacity:.5;cursor:default}
 .cpd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;align-items:center;padding:5px 6px;border-bottom:1px solid #f0f3f6;font-size:11.5px}
 .cpd label{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}.cpd label .t{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpd input{width:16px;height:16px;flex:none}
 .cpd .k{font-size:10.5px;color:var(--mute);white-space:nowrap}.cpd button{min-height:24px;font-size:10.5px;padding:0 8px}.cpd .fl{grid-column:1/-1;font-size:10px;color:#b45309;font-weight:600;padding-left:22px}
-.cpd.on{background:#f6fbf7}.cpd input{accent-color:var(--brand)}
+.cpd.on{background:#f6fbf7}
+.ov b.okb{position:absolute;border:2px solid #2f9e57;background:rgba(47,158,87,.18);border-radius:3px;pointer-events:none;box-sizing:border-box}
+#okBtn.on{color:#1f7a3d;border-color:#9fd3b0;background:#e8f6ed}
+.panel .cl.pl.kid{padding-left:26px;background:#fafcfd}.panel .cl.pl.kid .m::before{content:"↳ ";color:#7b8794;font-weight:400}
+.cl .per,.edc .per{color:#1d4670;font-weight:600}.edc .qx{padding-bottom:6px}.cpd input{accent-color:var(--brand)}
 .cplock{min-height:0;min-width:0;width:18px;height:18px;padding:0;border:0;background:none;font-size:12px;line-height:1;cursor:pointer}
 .cpmvr{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 2px 22px}.cpmvr select{min-height:26px;font-size:11.5px}
 .legd .lgp{margin:4px 0 6px;color:#5b6b7a}.legd .lgh{font-weight:700;margin:6px 0 2px}
@@ -421,6 +425,7 @@ button:disabled{opacity:.5;cursor:default}
       <button id="splitBtn" title="Open a second drawing beside this one" aria-label="Open a drawing beside this one"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/></svg></button>
       <button id="measBtn" title="Ruler: measure on the drawing (M)" aria-label="Ruler"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
       <button id="boxBtn" title="Box an item the take-off missed: drag a box around it on the drawing (B)" aria-label="Box a missed item"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2"/><path d="M12 9v6M9 12h6"/></svg></button>
+      <button id="okBtn" class="on" title="Confirmed lines are green on the drawing. Click to hide them." aria-label="Show confirmed lines in green"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 12l3 3 5-6"/></svg></button>
       <button id="find" title="Find a mark or size" aria-label="Find a mark or size"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="17" cy="16" r="3"/><path d="M19.5 18.5L22 21"/></svg></button>
     </div>
     <div class="stages" id="stages"></div>
@@ -444,7 +449,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.33 · 2026-12-02 · decimal inches: the ruler shows them, the editor's length and width use them, .25 is a length";
+const VERSION="drawings v1.34 · 2026-12-02 · confirmed lines stay green on the drawing; parts of a member (per member, follows its count); holes per piece";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -963,8 +968,8 @@ class Pane{
   drawBoxes(){
     if(!this.paper.querySelector("canvas"))return;
     let ov=this.paper.querySelector(".ov");if(!ov){ov=document.createElement("div");ov.className="ov";this.paper.appendChild(ov)}
-    const hs=hitsOn(this.pageKey,S.selMark);
-    ov.innerHTML=hs.map((w,i)=>`<i data-box="${i}" class="${i===this.boxI?"cur":""}" title="${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></i>`).join("");
+    const hs=hitsOn(this.pageKey,S.selMark),okH=okHits(this.pageKey,this.cur);
+    ov.innerHTML=okH.map(w=>`<b class="okb" title="Confirmed: ${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></b>`).join("")+hs.map((w,i)=>`<i data-box="${i}" class="${i===this.boxI?"cur":""}" title="${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></i>`).join("");
   }
   focusBox(i){
     const hs=hitsOn(this.pageKey,S.selMark);if(!hs.length||!this.page)return;
@@ -1285,7 +1290,7 @@ function reloadTakeoff(){
     :S.selG>-1&&selAt>-1?S.sheets[S.selG].rows.indexOf(arr(R.rows)[selAt]):-1;
   if(S.afterAdd){const a=S.afterAdd;S.afterAdd=null;const gi=S.sheets.findIndex(g=>g.number===a.sheet);
     const ri=gi>-1?S.sheets[gi].rows.findIndex(r=>normMark(r.member_mark)===a.mark):-1;if(ri>-1){S.selG=gi;S.sel=ri}}
-  renderCheck();renderList();renderNav();renderUsed();visiblePanes().forEach(p=>{p.renderFollow();p.drawMeas();p.renderMbox()});
+  renderCheck();renderList();renderNav();renderUsed();visiblePanes().forEach(p=>{p.renderFollow();p.drawMeas();p.renderMbox();p.drawBoxes()});
 }
 const CH=STORE&&STORE.channel;
 if(CH)CH.onmessage=e=>{const m=e.data||{};if(!S.R)return;
@@ -1358,7 +1363,7 @@ function inStr(ft){const L=(Number(ft)||0)*12;if(!(L>0))return"";let w=Math.floo
    estimator's own note are a draft (S.edDraft) saved together with "Save changes": form → material → size come
    from the catalog so the line is still weighed, and the weight preview shows what the change does. */
 function edDraftOf(r){const d=S.edDraft;if(d&&d.at===rowIdx(r)&&d.fp===fpOf(r))return d;
-  return{at:rowIdx(r),fp:fpOf(r),mark:r.member_mark||"",form:r.form_type||"",mat:r.material_type||"",spec:r.specification||"",size:r.size||"",note:r.est_note||""}}
+  return{at:rowIdx(r),fp:fpOf(r),mark:r.member_mark||"",form:r.form_type||"",mat:r.material_type||"",spec:r.specification||"",size:r.size||"",note:r.est_note||"",holes:r.holes?String(r.holes):"",dia:r.hole_dia||""}}
 // Materials and specs (the catalog rules, knowledge.md §1): every structural material type, whatever the
 // catalog has sizes for; the specs valid for the material, the ones this take-off already uses first.
 const ED_MATS=["Carbon Steel","Carbon Steel - Galvanized","Aluminum","Stainless Steel"];
@@ -1369,7 +1374,7 @@ const ED_SPECS={"Carbon Steel":["A992","A36","A572 Gr 50","A588","A500 Gr B","A5
 function edSpecs(mat,cur){const used=arr(S.R&&S.R.rows).filter(x=>x&&!x.deleted&&x.material_type===mat&&x.specification).map(x=>String(x.specification));
   return[...new Set([cur].concat(used,ED_SPECS[mat]||[]).filter(Boolean))]}
 const edNz=z=>_wn(z).replace(/×/g,"x");
-const edDirty=(r,d)=>d.mark!==(r.member_mark||"")||d.form!==(r.form_type||"")||d.mat!==(r.material_type||"")||d.spec!==(r.specification||"")||edNz(d.size)!==edNz(r.size||"")||d.note!==(r.est_note||"");
+const edDirty=(r,d)=>d.mark!==(r.member_mark||"")||d.form!==(r.form_type||"")||d.mat!==(r.material_type||"")||d.spec!==(r.specification||"")||edNz(d.size)!==edNz(r.size||"")||d.note!==(r.est_note||"")||(d.holes||"")!==(r.holes?String(r.holes):"")||(d.dia||"")!==(r.hole_dia||"");
 function editorHtml(){
   // COMPACT (Mark 2026-12-02: "way too big, 2 to 3 lines the most, can be stretched at the bottom; no way of closing it").
   // 1: what it is + why it's flagged (hover) + weight + Show on drawing + close. 2: every field on one row.
@@ -1394,9 +1399,9 @@ function editorHtml(){
     ...flagsOf(r).filter(t=>/record number/.test(t)).map(t=>"⚠ "+esc(t)),
     (rd=>rd?`⚠ ${esc(rdText(rd))} <button data-ed="readOk">Checked against the drawing</button>`:"")(TakeoffStore.readDoubt(S.R,r))].filter(Boolean);
   const sel=(id,opts,cur)=>`<select id="${id}">${opts.map(o=>`<option${o===cur?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
-  return `<div class="ed edc"><div class="ech"><b>Editing ${esc(r.member_mark||r.item_no||"this line")} on ${esc(g.number)}</b>${tip?`<span class="${rs.red.length?"rd":"am"}" title="${esc(tip)}" aria-label="${esc(tip)}">${rs.red.length?"⚑":"⚠"}</span>`:""}<span class="k">${(()=>{const wb=weightBasis(r),L1=Number(r.length_ft)||0,ea=wb&&L1>0?wb.per*L1*(wb.area?Number(r.width_ft):1):0;return wb?(wb.area?(Math.round(wb.per*10)/10)+" lb/ft²":(Math.round(wb.per*10)/10)+" lb/ft")+(ea?" · "+fmtLb(ea)+" lb each":"")+(cw?" · <b>"+fmtLb(cw)+" lb</b> total":""):"not weighed: no catalog weight for this size"})()}${u>1?" · × "+u+" built = "+orderQtyOf(r)+" pcs":""}</span>${was.length?`<span class="k was" title="${esc(was.join("\n"))}">changed ⓘ</span>`:""}
+  return `<div class="ed edc"><div class="ech"><b>Editing ${esc(r.member_mark||r.item_no||"this line")} on ${esc(g.number)}</b>${(()=>{const mm=memberOf(r),np=partsOf_(r).length;return mm?`<span class="k per">↳ part of ${esc(mm.item_no)} ${esc(mm.member_mark||sizeTxt(mm.size))}</span>`:np?`<span class="k per">${np} part${np===1?"":"s"} on it</span>`:""})()}${tip?`<span class="${rs.red.length?"rd":"am"}" title="${esc(tip)}" aria-label="${esc(tip)}">${rs.red.length?"⚑":"⚠"}</span>`:""}<span class="k">${(()=>{const wb=weightBasis(r),L1=Number(r.length_ft)||0,ea=wb&&L1>0?wb.per*L1*(wb.area?Number(r.width_ft):1):0;return wb?(wb.area?(Math.round(wb.per*10)/10)+" lb/ft²":(Math.round(wb.per*10)/10)+" lb/ft")+(ea?" · "+fmtLb(ea)+" lb each":"")+(cw?" · <b>"+fmtLb(cw)+" lb</b> total":""):"not weighed: no catalog weight for this size"})()}${u>1?" · × "+u+" built = "+orderQtyOf(r)+" pcs":""}</span>${was.length?`<span class="k was" title="${esc(was.join("\n"))}">changed ⓘ</span>`:""}
      <span class="ecbtns">${S.panelFull?'<button data-edview="1" title="Back to the drawings, with this line shown on its sheet">Show on drawing</button>':""}<button class="ecx" data-edclose="1" title="Close" aria-label="Close the editor">✕</button></span></div>
-   <div class="ecr"><label>Qty<input id="edQty" type="number" min="0" step="1" value="${esc(r.quantity)}" class="n"></label>
+   <div class="ecr">${(()=>{const mm=memberOf(r);return mm?`<label title="How many on each ${esc(mm.member_mark||mm.item_no)}">Per member<input id="edPer" type="number" min="0" step="any" value="${esc(r.per_parent)}" class="n"></label><span class="k qx">× ${esc(mm.quantity)} = <b>${esc(r.quantity)}</b></span>`:`<label>Qty<input id="edQty" type="number" min="0" step="1" value="${esc(r.quantity)}" class="n"></label>`})()}
      <label>Length (in)<input id="edLen" value="${esc(decIn(r.length_ft))}" class="n2" title="${esc(ftin(r.length_ft))}. Type inches: 50.25, .25, 50 1/4, or 4'-2 1/4&quot;"></label>
      ${isAreaForm(d.form||r.form_type)||Number(r.width_ft)>0?`<label>Width (in)<input id="edWid" value="${esc(decIn(r.width_ft))}" class="n2" placeholder="width" title="${esc(ftin(r.width_ft))}. Type inches: 11.25, .25, 11 1/4, or 1'-0&quot;"></label>`:""}
      <label>Mark<input id="edMark" value="${esc(d.mark)}" placeholder="none" maxlength="40" class="n2"></label>
@@ -1406,15 +1411,15 @@ function editorHtml(){
      <label>Size<select id="edSize">${sz}</select></label>
      <label>Component<select id="edComp">${(projComps().length?projComps().map(c=>c.name):[cname(r.component)]).map(n=>`<option${cname(n).toLowerCase()===cname(r.component).toLowerCase()?" selected":""}>${esc(n)}</option>`).join("")}</select></label>
      <label>Section<select id="edSec">${sec===TakeoffStore.UNSORTED?`<option selected disabled>${esc(sec)}</option>`:""}${secs.map(n=>`<option${n===sec?" selected":""}>${esc(n)}</option>`).join("")}</select></label></div>
-   <div class="ecr ecn"><label class="grow">Your note<textarea id="edNote" rows="1" maxlength="1000" placeholder="Anything to remember or reference: a detail, an RFI, what you checked it against">${esc(d.note)}</textarea></label>${r.note?`<span class="k ai" title="${esc("AI's note: "+r.note)}">AI note ⓘ</span>`:""}
-     <button class="pri" data-edsave="1"${dirty?"":" disabled"} title="Saves the mark, form, material, spec, size and your note. Qty, length, component and section save as you change them.">Save</button>${dirty?'<button data-edundo="1">Undo</button>':""}<span class="k" id="edPw">${dirty?(pw?"→ "+fmtLb(pw)+" lb":d.size?'<span style="color:var(--ylw)">not in the catalog: no weight</span>':""):""}</span>
+   <div class="ecr ecn">${(()=>{const np=partsOf_(r).length,mm=memberOf(r);if(np)return`<label>Part of<select id="edPar" disabled title="This line has its own parts, so it is a member"><option>it is a member (${np} part${np===1?"":"s"})</option></select></label>`;const ms=arr(S.R&&S.R.rows).filter(x=>x&&!x.deleted&&x!==r&&!x.parent&&x.item_no&&Number(x.quantity)>0).sort((a,b)=>String(a.item_no).localeCompare(String(b.item_no),undefined,{numeric:true}));return`<label title="A gusset, connection plate or base plate that goes on a member: its quantity follows the member">Part of<select id="edPar"><option value="">— not part of a member —</option>${ms.map(x=>`<option value="${esc(x.item_no)}"${mm===x?" selected":""}>${esc(x.item_no)} ${esc(x.member_mark||sizeTxt(x.size))} × ${esc(x.quantity)}</option>`).join("")}</select></label>`})()}<label title="Holes in each piece">Holes/pc<input id="edHoles" type="number" min="0" step="1" value="${esc(d.holes||"")}" class="n" placeholder="0"></label><label title="Hole diameter, e.g. 13/16&quot;">Ø<input id="edDia" value="${esc(d.dia||"")}" class="n" placeholder="13/16"></label><label class="grow">Your note<textarea id="edNote" rows="1" maxlength="1000" placeholder="Anything to remember or reference: a detail, an RFI, what you checked it against">${esc(d.note)}</textarea></label>${r.note?`<span class="k ai" title="${esc("AI's note: "+r.note)}">AI note ⓘ</span>`:""}
+     <button class="pri" data-edsave="1"${dirty?"":" disabled"} title="Saves the mark, form, material, spec, size, holes and your note. Qty, length, component and section save as you change them.">Save</button>${dirty?'<button data-edundo="1">Undo</button>':""}<span class="k" id="edPw">${dirty?(pw?"→ "+fmtLb(pw)+" lb":d.size?'<span style="color:var(--ylw)">not in the catalog: no weight</span>':""):""}</span>
      <button data-ed="del" class="edrm" title="Take this line out of the take-off. It is kept, so you can restore it.">Remove</button></div>
    ${fix.map(x=>`<div class="edflag">${x}</div>`).join("")}
    <div class="edmsg" id="edMsg"></div></div>`}
 // The draft follows what is typed; a new form or material refreshes the choices below it.
 function edRead(){const r=selRow();if(!r)return null;const d=Object.assign({},edDraftOf(r));
   const v=id=>{const el=$(id);return el?el.value:null};
-  ["mark:edMark","form:edForm","mat:edMat","spec:edSpec","size:edSize","note:edNote"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!=null)d[k]=x});
+  ["mark:edMark","form:edForm","mat:edMat","spec:edSpec","size:edSize","note:edNote","holes:edHoles","dia:edDia"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!=null)d[k]=x});
   S.edDraft=d;return d}
 function edPreview(){const r=selRow(),d=S.edDraft;if(!r||!d)return;const b=document.querySelector("[data-edsave]");const dirty=edDirty(r,d);
   if(b)b.disabled=!dirty;if(!dirty)return;const k=$("edPw");
@@ -1441,13 +1446,15 @@ $("splitBtn").onclick=()=>setSplit(!S.split);
 const selRow=()=>{const g=S.sheets[S.selG];return g?g.rows[S.sel]:null};
 const rowIdx=r=>arr(S.R&&S.R.rows).indexOf(r);
 $("used").addEventListener("change",e=>{const r=selRow();if(!r)return;
+  if(e.target.id==="edPar"){const v=e.target.value;doEdit("parent",{i:rowIdx(r),fp:fpOf(r),value:v,per:Number(r.per_parent)>0?r.per_parent:1},$("edMsg"));return}
+  if(e.target.id==="edPer"){const v=Number(e.target.value);if(!(v>0)){$("edMsg").className="edmsg bad";$("edMsg").textContent="How many on each member? More than 0.";return}doEdit("per",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"));return}
   if(e.target.id==="edSec"){const v=e.target.value;doEdit("sys",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"));return}
   if(e.target.id==="edForm"||e.target.id==="edMat"){const d=edRead(),L=catLists();
     if(e.target.id==="edForm"){const ms=Object.keys(L[d.form]||{}).sort();if(ms.indexOf(d.mat)<0)d.mat=ms[0]||""}
     if(e.target.id==="edMat"||e.target.id==="edForm"){const sp=ED_SPECS[d.mat];if(sp&&sp.indexOf(d.spec)<0&&!edSpecs(d.mat,"").slice(0,1).includes(d.spec))d.spec=edSpecs(d.mat,"")[0]||d.spec}
     {const zs=((L[d.form]||{})[d.mat]||[]).slice().sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));if(zs.length&&!zs.some(z=>edNz(z)===edNz(d.size)))d.size=zs[0]}
     S.usedLater=false;renderUsed();edPreview();return}
-  if(/^(edMark|edSpec|edSize|edNote)$/.test(e.target.id)){edRead();edPreview();return}
+  if(/^(edMark|edSpec|edSize|edNote|edHoles|edDia)$/.test(e.target.id)){edRead();edPreview();return}
   if(e.target.id==="edQty"){const v=Number(e.target.value);if(!(v>=0)||String(v)===String(r.quantity))return;doEdit("qty",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"))}
   else if(e.target.id==="edComp"){const c=projComps().find(x=>x.name===e.target.value);doEdit("comp",{i:rowIdx(r),fp:fpOf(r),value:e.target.value,units:c?c.quantity:1},$("edMsg"))}
   else if(e.target.id==="edLen"){const ft=parseLen(e.target.value),m=$("edMsg");
@@ -1456,7 +1463,7 @@ $("used").addEventListener("change",e=>{const r=selRow();if(!r)return;
   else if(e.target.id==="edWid"){const ft=parseLen(e.target.value),m=$("edMsg");
     if(ft==null){m.className="edmsg bad";m.textContent="Not a width. Type inches, like 11 1/4, or feet and inches, like 1'-0\".";return}
     if(Math.abs(ft-(Number(r.width_ft)||0))<1e-4)return;doEdit("width",{i:rowIdx(r),fp:fpOf(r),value:ft},m)}});
-$("used").addEventListener("input",e=>{if(/^(edMark|edSize|edNote)$/.test(e.target.id)){edRead();edPreview()}});
+$("used").addEventListener("input",e=>{if(/^(edMark|edSize|edNote|edHoles|edDia)$/.test(e.target.id)){edRead();edPreview()}});
 $("used").addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("usedmore"))S.usedMoreOpen=e.target.open},true);
 $("used").addEventListener("focusout",()=>{setTimeout(()=>{if(S.usedLater&&!$("used").contains(document.activeElement))renderUsed()},50)});
 $("used").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="edMark"||e.target.id==="edSize")){e.preventDefault();edRead();const b=document.querySelector("[data-edsave]");if(b&&!b.disabled)b.click();return}
@@ -1466,7 +1473,7 @@ $("used").addEventListener("click",e=>{
   if(e.target.closest("[data-edclose]")){S.planSel=null;clearPart();return}
   if(e.target.closest("[data-edundo]")){S.edDraft=null;S.usedLater=false;renderUsed();return}
   if(e.target.closest("[data-edsave]")){const r=selRow(),d=edRead();if(!r||!d)return;
-    doEdit("fields",{i:rowIdx(r),fp:fpOf(r),f:{member_mark:d.mark,form_type:d.form,material_type:d.mat,specification:d.spec,size:d.size,est_note:d.note}},$("edMsg")).then(x=>{if(x&&x.ok){S.edDraft=null;S.usedLater=false;renderUsed()}});return}
+    doEdit("fields",{i:rowIdx(r),fp:fpOf(r),f:{member_mark:d.mark,form_type:d.form,material_type:d.mat,specification:d.spec,size:d.size,est_note:d.note,holes:d.holes||0,hole_dia:d.dia||""}},$("edMsg")).then(x=>{if(x&&x.ok){S.edDraft=null;S.usedLater=false;renderUsed()}});return}
   const op=e.target.closest("[data-ed]");if(op){const r=selRow();if(r)doEdit(op.dataset.ed,{i:rowIdx(r),fp:fpOf(r)},$("edMsg"));return}
   if(e.target.closest("#addBtn")){const m=S.selMark,g=S.sheets[act().cur];let t=null;for(const h of S.sheets){t=h.rows.find(x=>normMark(x.member_mark)===m);if(t)break}
     const v=Number($("addQty").value);if(!t||!g)return;
@@ -1489,7 +1496,7 @@ function selectMark(m){S.selSize=null;S.selName=null;S.selPipe=null;S.selDet=nul
 function confClick(e){
   const lk=e.target.closest("[data-lok]");
   if(lk){e.stopPropagation();const g=S.sheets[act().cur],r=g&&g.rows[+lk.dataset.lok];if(!r)return;
-    const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:r.line_ok?"lineUnok":"lineOk",i:rowIdx(r),fp:fpOf(r)}));if(why)alert(why);reloadTakeoff();return}
+    tickLine(r);return}
   const cf=e.target.closest("[data-cf]");
   if(cf){const g=S.sheets[act().cur];if(!g)return;const k=cf.dataset.cf;
     if(k==="yes"){if((sheetIssues(g).n||!sheetSorted(g))&&!S.confAsk){S.confAsk=true;renderList();return}confirmAndNext()}
@@ -1534,7 +1541,8 @@ function planGroups(){
     g.state=d?(d.sig===g.sig?"done":"changed"):"todo";g.at=d&&d.at});
   return list}
 // Within a section: the members first (heaviest first), then the plates and rods on them, then lines still to count.
-function planOrder(items){const rank=r=>!(Number(r.quantity)>0)?3:/plate|sheet|bar|rod|bolt/i.test(String(r.form_type||""))?2:1;
+function planOrder(items){return nestItems(planOrder0(items))}
+function planOrder0(items){const rank=r=>!(Number(r.quantity)>0)?3:/plate|sheet|bar|rod|bolt/i.test(String(r.form_type||""))?2:1;
   return items.slice().sort((a,b)=>rank(a.r)-rank(b.r)||(rowWeight(b.r)||0)-(rowWeight(a.r)||0)||a.i-b.i)}
 // A tube marked HSS8X6X3/8 doesn't need "8 x 6 x 3/8" after it.
 const sameAsMark=r=>{const n=t=>String(t||"").toLowerCase().replace(/^hss/,"").replace(/[^0-9a-z\/.]/g,"");return !!r.member_mark&&n(r.member_mark)===n(r.size)};
@@ -1544,7 +1552,8 @@ function planLineHtml(x){const r=x.r,live=Number(r.quantity)>0,w=live?rowWeight(
     rs.red.length?'<span class="ic bad" title="'+esc(tip)+'" aria-label="Doesn\'t add up: '+esc(tip)+'">⚑</span>':
     rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':'<span class="ic no">·</span>';
   const dims=Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × "+esc(ftin(r.length_ft)):esc(ftin(r.length_ft));
-  let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span>${r.note||r.est_note?`<span class="nt">${r.est_note?`<b class="yn">Your note: ${esc(String(r.est_note))}</b>${r.note?" · ":""}`:""}${esc(String(r.note||""))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
+  const mem=memberOf(r),np=partsOf_(r).length;
+  let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"} ${x.kid?"kid":""}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${x.kid||mem?`<span class="per">${esc(r.per_parent)} per ${esc(mem?(mem.member_mark||mem.item_no):"member")}</span> · `:""}${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}${np?` · <span class="per">${np} part${np===1?"":"s"}</span>`:""}${r.holes?` · ${esc(r.holes)} holes${r.hole_dia?" Ø"+esc(r.hole_dia):""}`:""}</span>${r.note||r.est_note?`<span class="nt">${r.est_note?`<b class="yn">Your note: ${esc(String(r.est_note))}</b>${r.note?" · ":""}`:""}${esc(String(r.note||""))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
   if(sel&&S.tab==="comps")h+=compLineMove(x);
   else if(sel){const cur=TakeoffStore.systemOf(r,S.R);
     h+=`<div class="plmv"><label>Section <select data-psys="${x.i}">${cur===TakeoffStore.UNSORTED?`<option selected disabled>${esc(cur)}</option>`:""}${TakeoffStore.planSections(S.R).map(n=>`<option${n===cur?" selected":""}>${esc(n)}</option>`).join("")}</select></label><span>${live?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`}
@@ -1601,7 +1610,7 @@ function planNameSave(id){const el=$(id),msg=$(id+"Msg");if(!el)return;const v=e
 function planClick(e){
   const lk=e.target.closest("[data-plok]");
   if(lk){e.stopPropagation();const r=arr(S.R&&S.R.rows)[+lk.dataset.plok];if(!r)return;
-    const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:r.line_ok?"lineUnok":"lineOk",i:rowIdx(r),fp:fpOf(r)}));if(why)alert(why);reloadTakeoff();return}
+    tickLine(r);return}
   if(e.target.closest("select,input"))return;
   const ns=e.target.closest("[data-pn-save]");if(ns){planNameSave(ns.dataset.pnSave);return}
   if(e.target.closest("[data-pn-cancel]")){S.planAdd=false;S.planRename=null;renderList();return}
@@ -1717,7 +1726,7 @@ function compView(gi){if(S.panelFull)panelFull(false);const A=act();if(!A||!S.sh
 function compsClick(e){
   const lk=e.target.closest("[data-plok]");
   if(lk){e.stopPropagation();const r=arr(S.R&&S.R.rows)[+lk.dataset.plok];if(!r)return;
-    const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:r.line_ok?"lineUnok":"lineOk",i:rowIdx(r),fp:fpOf(r)}));if(why)alert(why);reloadTakeoff();return}
+    tickLine(r);return}
   if(S.cpBusy||e.target.closest("select,input"))return;
   const sv=e.target.closest("[data-cpsave]");if(sv){if(sv.dataset.cpsave==="cpAdd")compAddSave();else compRenameSave();return}
   if(e.target.closest("[data-cpcancel]")){S.compAdd=null;S.compRename=null;renderList();return}
@@ -1789,6 +1798,36 @@ $("list").addEventListener("change",e=>{const n=e.target.closest&&e.target.close
   const x=(TakeoffStore.legState(S.R,g.number)||{items:[]}).items[+n.dataset.lgnote];const v=String(n.value||"").trim();
   if(x&&v)legDo(g,R=>TakeoffStore.legSet(R,g.number,x.t,{note:v}))});
 $("list").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest&&e.target.closest("[data-lgnote]")){e.preventDefault();e.stopPropagation();e.target.blur()}},true);
+/* ---- CONFIRMED STAYS GREEN, AND PARTS OF A MEMBER (Mark 2026-12-02: "as material is confirmed on the drawing, can
+   they be highlighted and stay highlighted … easier to go through the balance of the drawing"; "for a beam it may
+   include gussets or connection plates, number of holes … tie all parts to a member without making it more confusing").
+   A ticked line is drawn green on its drawing wherever it is found: its box (lines added with the box tool), its
+   printed mark, else its size. The ✓ button in the tools hides them. A part (r.parent = its member's item number,
+   r.per_parent = how many on each) sits under its member in the lists; ticking a member offers to tick its parts. */
+function okHits(k,gi){const g=S.sheets[gi];if(!g||S.hideOk)return[];const e=S.marks[k],out=[];
+  g.rows.forEach(r=>{if(!r.line_ok)return;
+    if(r.box&&r.box.pk===k){out.push([r.member_mark||r.size||"",r.box.x,r.box.y,r.box.w,r.box.h]);return}
+    if(!e||!e.words)return;const mk=normMark(r.member_mark);let hs=mk?hitsOn(k,mk):[];
+    if(!hs.length){const fz=findSize(r);if(fz&&parseSize(fz))hs=sizeHits(k,fz)}
+    hs.forEach(w=>out.push(w))});
+  return out}
+$("okBtn").onclick=()=>{S.hideOk=!S.hideOk;try{localStorage.setItem("mc_dw_hideok",S.hideOk?"1":"0")}catch(e){}
+  $("okBtn").classList.toggle("on",!S.hideOk);$("okBtn").title=S.hideOk?"Show confirmed lines in green on the drawing":"Confirmed lines are green on the drawing. Click to hide them.";visiblePanes().forEach(p=>p.drawBoxes())};
+try{S.hideOk=localStorage.getItem("mc_dw_hideok")==="1"}catch(e){}$("okBtn").classList.toggle("on",!S.hideOk);
+const memberOf=r=>r&&r.parent?arr(S.R&&S.R.rows).find(x=>x&&!x.deleted&&String(x.item_no)===String(r.parent))||null:null;
+const partsOf_=r=>r&&r.item_no?arr(S.R&&S.R.rows).filter(c=>c&&!c.deleted&&c!==r&&c.parent===r.item_no):[];
+// Parts right under their member, when both are in the list.
+function nestItems(list){const byNo={},kids={},out=[];list.forEach(x=>{if(x.r.item_no)byNo[x.r.item_no]=x});
+  list.forEach(x=>{const p=x.r.parent&&byNo[x.r.parent];x.kid=!!(p&&p!==x);if(x.kid)(kids[x.r.parent]=kids[x.r.parent]||[]).push(x)});
+  list.forEach(x=>{if(x.kid)return;out.push(x);(kids[x.r.item_no]||[]).forEach(c=>out.push(c))});return out}
+// Tick or untick a line; ticking a member offers its parts too.
+async function tickLine(r){if(!r)return;const on=!r.line_ok,kids=on?partsOf_(r).filter(c=>!c.line_ok&&Number(c.quantity)>0):[];
+  let also=false;
+  if(kids.length)also=await mcConfirm("Tick its "+kids.length+" part"+(kids.length===1?"":"s")+" too?\n\n"+kids.map(c=>"↳ "+(c.member_mark||c.item_no)+"  "+(c.size||"")+"  × "+c.quantity).join("\n"),
+    {title:"Parts of "+(r.member_mark||r.item_no),okText:"Tick them too",cancelText:"Just this line"});
+  const why=applyChange(R=>{const w=TakeoffStore.applyEdit(R,{op:on?"lineOk":"lineUnok",i:rowIdx(r),fp:fpOf(r)});if(w)return w;
+    if(also)kids.forEach(c=>{TakeoffStore.applyEdit(R,{op:"lineOk",i:rowIdx(c),fp:fpOf(c)})});return""});
+  if(why)alert(why);reloadTakeoff()}
 $("find").onclick=()=>{setTab("lines");$("q").focus()};
 $("q").oninput=e=>{S.q=e.target.value.trim().toLowerCase();renderList()};
 const pick=el=>{const g=+el.dataset.g;if(el.dataset.r!=null)return selectRow(g,+el.dataset.r);if(g!==act().cur)act().open(g);else renderList()};

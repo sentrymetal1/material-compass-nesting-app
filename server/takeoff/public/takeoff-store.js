@@ -184,7 +184,7 @@
     const votes = {};
     rows.forEach((r) => { const m = r && String(r.item_no || "").match(/^(\d+)\.(\d+)$/); if (!m) return;
       const c = ck(r); (votes[c] = votes[c] || {})[m[1]] = ((votes[c] || {})[m[1]] || 0) + 1; });
-    const compNo = {}, taken = {}, maxLine = {}; let maxComp = 0, changed = false;
+    const compNo = {}, taken = {}, maxLine = {}, renamed = {}; let maxComp = 0, changed = false;
     Object.keys(votes).sort((x, y) => Math.max(...Object.values(votes[y])) - Math.max(...Object.values(votes[x]))).forEach((c) => {
       const best = Object.keys(votes[c]).sort((x, y) => votes[c][y] - votes[c][x]).find((n) => !taken[n] && (c ? +n > 0 : +n === 0));
       if (best != null) { compNo[c] = +best; taken[best] = 1; }
@@ -201,8 +201,12 @@
       if (m && compNo[c] === +m[1]) return;                      // numbered, and still in its component
       if (compNo[c] == null) compNo[c] = c ? ++maxComp : 0;
       maxLine[c] = (maxLine[c] || 0) + 1;
+      const was = r.item_no;
       r.item_no = compNo[c] + "." + String(maxLine[c]).padStart(2, "0"); changed = true;
+      if (was) renamed[was] = r.item_no;
     });
+    // Parts follow their member to its new number.
+    rows.forEach((r) => { if (r && r.parent && renamed[r.parent]) r.parent = renamed[r.parent]; });
     return changed;
   }
   // SENSE CHECKS ON ONE LINE (PM 2026-12-01, checking the AI against his own manual take-off: "a red flag for
@@ -461,7 +465,38 @@
         r[k] = v; if (k !== "member_mark") shape = true;
       });
       if (f.est_note != null) { const v = String(f.est_note).trim().slice(0, 1000); if (v) r.est_note = v; else delete r.est_note; }
+      // Holes per piece: how many and their size, for the fabricator to confirm (and drilling labor later).
+      if (f.holes != null) { const h = Math.round(Number(f.holes)); if (h > 0) r.holes = Math.min(h, 9999); else delete r.holes; }
+      if (f.hole_dia != null) { const v = String(f.hole_dia).trim().slice(0, 20); if (v) r.hole_dia = v; else delete r.hole_dia; }
       if (shape) { delete r.line_ok; r.fields_fixed = "set in the Drawings view"; }
+    }
+    // PARTS OF A MEMBER (Mark 2026-12-02: "for a beam, it may include gussets or connection plates, number of
+    // holes … tie all parts to a member … without making it more confusing"). A part names its member by item
+    // number (r.parent) and how many go on each (r.per_parent); its quantity is per × the member's, and follows
+    // the member's count. One level only: a member can't be a part, a part can't have parts.
+    else if (m.op === "parent") {
+      const pid = String(m.value || "").trim();
+      if (!pid) { delete r.parent; delete r.per_parent; }
+      else {
+        const p = rows.find((x) => x && !x.deleted && x !== r && String(x.item_no) === pid);
+        if (!p) return "That member isn't in the take-off any more.";
+        if (p.parent) return "That line is itself a part of " + p.parent + ". Choose the member.";
+        if (rows.some((x) => x && !x.deleted && x.parent === r.item_no)) return "This line has its own parts, so it can't be a part.";
+        const per = Number(m.per); if (!(per > 0)) return "How many on each member? 1 or more.";
+        if (r.qty_was == null) r.qty_was = r.quantity;
+        r.parent = pid; r.per_parent = Math.round(per * 1000) / 1000;
+        r.quantity = r.per_parent * (Number(p.quantity) || 0); r.qty_per_unit = r.quantity; r.quantity_total = r.quantity * units(r);
+      }
+      delete r.line_ok;
+    }
+    else if (m.op === "per") {
+      const p = r.parent && rows.find((x) => x && !x.deleted && String(x.item_no) === r.parent);
+      if (!p) return "This line isn't a part of a member.";
+      const per = Number(m.value); if (!(per > 0)) return "How many on each member? 1 or more.";
+      if (r.qty_was == null) r.qty_was = r.quantity;
+      r.per_parent = Math.round(per * 1000) / 1000;
+      r.quantity = r.per_parent * (Number(p.quantity) || 0); r.qty_per_unit = r.quantity; r.quantity_total = r.quantity * units(r);
+      delete r.line_ok;
     }
     else if (m.op === "sys") { if (planSections(R).indexOf(m.value) < 0) return "Choose a section."; r.system = m.value; }
     else if (m.op === "dblFix") {
@@ -519,6 +554,14 @@
       rows.splice(at, 0, nr);
     } else return "Unknown change.";
     if (r && /^(qty|length|width|useMm|useIn|dblFix|comp|del)$/.test(m.op)) delete r.line_ok;   // changed: check it again
+    // A member's count changed: its parts follow (per × count). A part's own count typed in: its per follows.
+    if (r && (m.op === "qty" || m.op === "dblFix") && r.item_no) {
+      if (r.parent) { const p = rows.find((x) => x && !x.deleted && String(x.item_no) === r.parent); if (p && Number(p.quantity) > 0) r.per_parent = Math.round(r.quantity / Number(p.quantity) * 1000) / 1000; }
+      rows.forEach((c) => { if (!c || c.deleted || c === r || c.parent !== r.item_no || !(Number(c.per_parent) > 0)) return;
+        const q = c.per_parent * (Number(r.quantity) || 0); if (q === Number(c.quantity)) return;
+        if (c.qty_was == null) c.qty_was = c.quantity;
+        c.quantity = q; c.qty_per_unit = q; c.quantity_total = q * units(c); delete c.line_ok; });
+    }
     numberItems(R);   // a new line, or one moved to another component, gets its number now
     return "";
   }
