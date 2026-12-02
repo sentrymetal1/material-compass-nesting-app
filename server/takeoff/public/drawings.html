@@ -262,6 +262,8 @@ button:disabled{opacity:.5;cursor:default}
 .cl .m{font-weight:700;overflow:hidden;text-overflow:ellipsis}.cl .w{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cl .lok{width:16px;height:16px;padding:0;border:1.5px solid #9aa7b4;border-radius:3px;background:#fff;color:#fff;font-size:11px;line-height:12px;font-weight:700;cursor:pointer;align-self:center}
 .cl .lok.on{background:var(--grn);border-color:var(--grn)}
+.cl .ic.am{color:#b45309}.iss .one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.edwhy{display:flex;flex-direction:column;gap:3px;margin:2px 0 8px;font-size:12px;line-height:1.4}.edwhy .rd{color:#b42318;font-weight:600}.edwhy .am{color:#b45309}
 .cl .why{grid-column:1/-1;display:flex;flex-direction:column;gap:1px;padding:2px 0 1px 18px;font-size:10.5px;line-height:1.35}
 .cl .why .rd{color:#b42318;font-weight:600}.cl .why .am{color:#b45309}
 .lokn{font-size:11px;color:var(--mute);white-space:nowrap}
@@ -352,7 +354,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.17 · 2026-12-01 · line ticks + red flags; a line with no mark stays on its own drawing; tubes, size marks and details found on the sheet";
+const VERSION="drawings v1.18 · 2026-12-01 · one symbol per line (red ⚑ doesn't add up, amber ⚠ AI not sure), reasons on hover and in the line's editor";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -509,6 +511,8 @@ function flagsOf(r){const f=[],m=noteMmMismatch(r);
   // Sense checks (PM 2026-12-01): the red ones are flags; a ticked line has none.
   if(TakeoffStore.senseFlags)TakeoffStore.senseFlags(S.R,r).forEach(x=>{if(x.lvl==="red")f.push(x.t)});
   return f}
+// A line's reasons, red and amber; none once it is ticked.
+const whyOf=r=>r&&!r.line_ok?{red:flagsOf(r),am:amberOf(r)}:{red:[],am:[]};
 const amberOf=r=>TakeoffStore.senseFlags?TakeoffStore.senseFlags(S.R,r).filter(x=>x.lvl==="amber").map(x=>x.t):[];
 // The AI said it couldn't read this drawing (or this value) clearly.
 function rdText(rd){return (rd.what.length?"The AI wasn't sure of "+rd.what.join(", "):"The AI had trouble reading this drawing")+
@@ -577,7 +581,7 @@ function renderConfirm(){
   if(c.state!=="done")h+=`<div class="cfhow">Check each line against the drawing (click a line to see it on the sheet), fix or add what's wrong, then press <b>Checked</b> below the lines.</div>`;
   const lg=TakeoffStore.sheetLegibility(S.R,g.number);
   if(is.n){h+=`<div class="cfs">To check (${is.n})</div>`;
-    is.flagged.forEach(x=>{h+=`<div class="iss bad" data-r="${x.i}" role="button" tabindex="0"><b>⚠ ${esc(x.r.member_mark||x.r.item_no||"–")}</b><span>${esc(x.f.join(" · "))}</span></div>`});
+    is.flagged.forEach(x=>{h+=`<div class="iss bad" data-r="${x.i}" role="button" tabindex="0" title="${esc(x.f.join("\n"))}"><b>⚑ ${esc(x.r.member_mark||x.r.item_no||"–")}</b><span class="one">${esc(x.f.join(" · "))}</span></div>`});
     is.missing.forEach(x=>{h+=`<div class="iss miss" data-mk="${esc(x.m)}" role="button" tabindex="0"><b>✗ ${esc(markLabel(x.m))}</b><span>Printed on this drawing (${x.n}×) with no take-off line here. Check for a missed quantity.</span></div>`})}
   else if(!is.reading)h+=`<div class="cfs" style="color:var(--grn)">Nothing flagged on this drawing</div>`;
   if(is.reading)h+=`<div style="font-size:12.5px;color:var(--mute);margin-top:8px"><span class="spin"></span>Still reading this drawing for part marks; more may show up.</div>`;
@@ -588,8 +592,12 @@ function renderConfirm(){
     if(multiC&&cname(r.component)!==lastC){lastC=cname(r.component);const cr=g.rows.filter(x=>cname(x.component)===lastC);
       h+=`<div class="clg">${esc(lastC||"No component")} <span>${cr.length} line${cr.length===1?"":"s"} · ${fmtLb(cr.reduce((a,x)=>a+(rowWeight(x)||0),0))} lb</span></div>`}
     const fl=flagsOf(r).length,pr=printedOnSheet(g,r),w=rowWeight(r);
-    const ic=fl?'<span class="ic bad" title="Flagged">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
-    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${matTag(r)}${esc(sizeTxt(r.size))}</span><span class="q">${orderQtyOf(r)} × ${Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × ":isAreaForm(r.form_type)?'<b class="nowid" title="Plate is weighed by its area: type the width on this line">width?</b> × ':""}${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><button class="lok ${r.line_ok?"on":""}" data-lok="${i}" title="${r.line_ok?"Checked against your own take-off. Click to untick.":"Tick when this line matches your own take-off. Changing the line clears the tick."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>${(()=>{if(r.line_ok)return"";const red=fl?flagsOf(r):[],am=amberOf(r);return red.length||am.length?`<div class="why">${red.map(t=>`<span class="rd">⚑ ${esc(t)}</span>`).join("")}${am.map(t=>`<span class="am">${esc(t)}</span>`).join("")}</div>`:""})()}</div>`});
+    // ONE SYMBOL PER LINE (Mark 2026-12-01: "too much crammed in Check this drawing"): red ⚑ = doesn't add up,
+    // amber ⚠ = the AI wasn't sure; the reasons show on hover and in the line's editor when it is clicked.
+    const rs=whyOf(r),tip=rs.red.map(t=>"⚑ "+t).concat(rs.am.map(t=>"⚠ "+t)).join("\n");
+    const ic=rs.red.length?'<span class="ic bad" title="'+esc(tip)+'" aria-label="Doesn\'t add up: '+esc(tip)+'">⚑</span>':
+      rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
+    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${matTag(r)}${esc(sizeTxt(r.size))}</span><span class="q">${orderQtyOf(r)} × ${Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × ":isAreaForm(r.form_type)?'<b class="nowid" title="Plate is weighed by its area: type the width on this line">width?</b> × ':""}${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><button class="lok ${r.line_ok?"on":""}" data-lok="${i}" title="${r.line_ok?"Checked against your own take-off. Click to untick.":"Tick when this line matches your own take-off. Changing the line clears the tick."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button></div>`});
   h+=needCountHtml(g)+removedHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Checked${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to check ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
@@ -1248,7 +1256,8 @@ function inStr(ft){const L=(Number(ft)||0)*12;if(!(L>0))return"";let w=Math.floo
 function editorHtml(){
   const g=S.sheets[S.selG],r=g&&g.rows[S.sel];if(!r)return"";
   const u=Math.max(1,Math.round(Number(r.units)||1)),mm=noteMmMismatch(r),dbl=isDouble(r),ni=TakeoffStore.noteIn(r),gm=TakeoffStore.gradeMismatch(r);
-  return `<div class="ed"><div class="edh">This line on ${esc(g.number)}</div>
+  const rs=whyOf(r),whyH=rs.red.length||rs.am.length?`<div class="edwhy">${rs.red.map(t=>`<div class="rd">⚑ ${esc(t)}</div>`).join("")}${rs.am.map(t=>`<div class="am">⚠ ${esc(t)}</div>`).join("")}</div>`:"";
+  return `<div class="ed"><div class="edh">This line on ${esc(g.number)}</div>${whyH}
    <div class="edrow"><label>Qty <input id="edQty" type="number" min="0" step="1" value="${esc(r.quantity)}"></label>${u>1?`<span class="k">× ${u} built = <b>${orderQtyOf(r)}</b></span>`:""}
    <label>Length <input id="edLen" value="${esc(inStr(r.length_ft))}" title="Inches: 50 3/16, 50.19, or 4'-2 3/16&quot;"> in</label>${isAreaForm(r.form_type)||Number(r.width_ft)>0?`<label>Width <input id="edWid" value="${esc(inStr(r.width_ft))}" placeholder="width" title="Inches: 11 1/4, 11.25, or 1'-0&quot;"> in</label>`:""}</div>
    ${r.width_was_ft!=null?`<div class="k">Width was ${esc(inStr(r.width_was_ft)||"not set")} in.</div>`:""}${r.qty_was!=null||r.length_was_ft!=null?`<div class="k">${r.qty_was!=null?"Qty was "+esc(r.qty_was)+". ":""}${r.length_was_ft!=null?"Length was "+esc(inStr(r.length_was_ft))+" in.":""}</div>`:""}
