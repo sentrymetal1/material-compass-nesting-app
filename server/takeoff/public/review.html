@@ -337,7 +337,7 @@
   function drawingsUrl(show){
     return RAILWAY_URL+"/takeoff/drawings.html?project_id="+encodeURIComponent(params.project_id)+
       "&manufacturer_id="+encodeURIComponent(params.manufacturer_id||"")+(window.MC_TOKEN?"&t="+encodeURIComponent(window.MC_TOKEN):"")+
-      (show&&show.sheet?"&sheet="+encodeURIComponent(show.sheet):"")+(show&&show.mark?"&mark="+encodeURIComponent(show.mark):"");
+      (show&&show.sheet?"&sheet="+encodeURIComponent(show.sheet):"")+(show&&show.mark?"&mark="+encodeURIComponent(show.mark):"")+(show&&show.hard?"&hard=1":"");
   }
   // Classic view -> the Assistant (drawings.html with its tabs), in this tab (Mark 12-01). Unsaved edits
   // are flushed first; the Assistant reads the same working copy of the take-off.
@@ -347,17 +347,18 @@
     setTimeout(function(){ location.href=drawingsUrl(null); },150);
   }
   window.goCurrentView=goCurrentView;
+  document.addEventListener("click",function(e){ const a=e.target.closest&&e.target.closest("[data-hard]"); if(!a) return; e.preventDefault(); openDrawings({sheet:a.getAttribute("data-hard"),hard:true}); });
   function openDrawings(show){
     if(!params.project_id) return;
     // Inside the Assistant the drawings are the page around this frame: ask it to show the sheet.
-    if(PANEL&&window.parent!==window){ try{ window.parent.postMessage({type:"mc-show",sheet:(show&&show.sheet)||"",mark:(show&&show.mark)||""},location.origin); }catch(e){} return; }
+    if(PANEL&&window.parent!==window){ try{ window.parent.postMessage({type:"mc-show",sheet:(show&&show.sheet)||"",mark:(show&&show.mark)||"",hard:!!(show&&show.hard)},location.origin); }catch(e){} return; }
     flushZohoSave();
     const name="mc_drawings_"+params.project_id;
     let w=null; try{ w=window.open("",name); }catch(e){}
     if(!w){ window.open(drawingsUrl(show),"_blank"); return; }
     let blank=true; try{ blank=!w.location||w.location.href==="about:blank"; }catch(e){ blank=false; }
     if(blank){ w.location.href=drawingsUrl(show); return; }
-    if(show&&DRAW_CH){ try{ DRAW_CH.postMessage({type:"show",sheet:show.sheet||"",mark:show.mark||""}); }catch(e){} }
+    if(show&&DRAW_CH){ try{ DRAW_CH.postMessage({type:"show",sheet:show.sheet||"",mark:show.mark||"",hard:!!show.hard}); }catch(e){} }
     try{ w.focus(); }catch(e){}
   }
   // FIXES MADE IN THE DRAWINGS VIEW are applied and saved by that page itself (takeoff-store.js), on the
@@ -455,7 +456,7 @@
                 weld_rules:R.weld_rules||[], drawing_counts:R.drawing_counts||{}, labels_at:R.labels_at||null, labor_methods:R.labor_methods||null, cost_summary:R.cost_summary||null,
                 material_confirm:R.material_confirm||null, plan:R.plan||null, scales:R.scales||null, work:R.work||null,
                 addenda_status:R.addenda_status||null, addenda_found_at:R.addenda_found_at||null, addenda_applied:R.addenda_applied||[],
-                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null, legibility_ok:R.legibility_ok||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
+                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null, legibility_ok:R.legibility_ok||null, legibility_items:R.legibility_items||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
     const body=JSON.stringify({project_id:params.project_id, package:pkg});
     const sig=pkgSig(body);
     let last=null; try{ last=localStorage.getItem(savedSigKey()); }catch(e){}
@@ -5281,10 +5282,16 @@
     const hard=arr((R.synopsis||{}).drawing_scope).filter(function(d){ return d&&d.legibility&&/^(fair|poor)$/i.test(String(d.legibility.quality||"")); });
     if(!hard.length) return "";
     const poor=hard.some(function(d){ return /poor/i.test(d.legibility.quality); });
+    const lk=function(x){ return String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,""); };
+    const done=function(d){ const k=lk(d.sheet), st=((R.legibility_items||{})[k])||{}, u=arr(d.legibility.unreadable);
+      return !!((R.legibility_ok||{})[k]) || (u.length>0 && u.every(function(t){ const x=st[String(t)]; return x&&(x.ok||x.note); })); };
+    const nDone=hard.filter(done).length;
     return '<div class="card" style="border-color:'+(poor?'#efb4b4':'#f1dfb0')+'"><div class="body" style="background:'+(poor?'#fdeeee':'#fff8e6')+';font-size:13px;line-height:1.5">'+
       '<b>⚠ The AI had trouble reading '+(hard.length===1?'a drawing':hard.length+' drawings')+'. Check these values against the drawing before quoting.</b>'+
+      ' <span style="color:#5b6b7a">'+nDone+' of '+hard.length+' checked · click a drawing to check it item by item</span>'+
       '<ul style="margin:4px 0 0 18px;padding:0">'+hard.map(function(d){ const L=d.legibility, u=arr(L.unreadable);
-        return '<li><b>'+esc(d.sheet||'')+'</b> — '+(/poor/i.test(L.quality)?'poor quality':'hard to read in places')+(L.problems?': '+esc(L.problems):'')+
+        if(done(d)) return '<li style="color:#5b6b7a"><a href="#" data-hard="'+esc(d.sheet||'')+'" style="color:#1f6b37;font-weight:700">✓ '+esc(d.sheet||'')+'</a> — checked</li>';
+        return '<li><a href="#" data-hard="'+esc(d.sheet||'')+'" style="font-weight:700;color:#1d4670" title="Open this drawing with its hard-to-read checklist">'+esc(d.sheet||'')+' ›</a> — '+(/poor/i.test(L.quality)?'poor quality':'hard to read in places')+(L.problems?': '+esc(L.problems):'')+
           (u.length?'. Not sure of: '+esc(u.join(', ')):'')+'</li>'; }).join('')+'</ul></div></div>';
   }
   function weightUnitNoticeHtml(R){

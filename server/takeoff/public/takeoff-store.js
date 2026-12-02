@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -134,13 +134,41 @@
   }
   // HOW WELL THE AI COULD READ A DRAWING (Mark 11-24: "if AI is having issues reading a drawing it should
   // say so"). The take-off reports it per sheet in synopsis.drawing_scope[].legibility; only fair/poor count.
+  // HARD-TO-READ, ITEM BY ITEM (Mark 2026-12-02: "for the hard to read sections, can the user go to each area and
+  // zoom in so AI can capture it and ask any questions, or the user can just confirm it?"). Each thing the AI
+  // was not sure of on a drawing is answered on its own: "it's right", a note, or asked about with the box tool.
+  // R.legibility_items = {<sheet key>: {<item text>: {ok, note, asked, at}}}. A drawing stops counting as hard to
+  // read when every item is answered (ok or a note), or when the whole drawing is ticked (legibility_ok).
+  const legKey = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const LEG_ABSENT = /not (?:included|provided|attached|in (?:the|this) (?:document )?package)|missing from|was not (?:read|supplied)/i;
+  function legState(R, sheet) {
+    const d = arr(R && R.synopsis && R.synopsis.drawing_scope).find((x) => x && x.legibility && /^(fair|poor)$/i.test(String(x.legibility.quality || ""))
+      && !LEG_ABSENT.test(String(x.legibility.problems || "")) && sameSheet(x.sheet, sheet));
+    if (!d) return null;
+    const k = legKey(d.sheet), st = ((R.legibility_items || {})[k]) || {};
+    const items = arr(d.legibility.unreadable).map(String).map((t) => Object.assign({ t }, st[t] || {}));
+    const whole = !!((R.legibility_ok || {})[k]);
+    return { sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(), problems: String(d.legibility.problems || ""),
+      unreadable: items.map((x) => x.t), items, whole, done: whole || (items.length > 0 && items.every((x) => x.ok || x.note)) };
+  }
+  function legSet(R, sheet, text, patch) {
+    if (!legState(R, sheet)) return "That drawing is no longer listed as hard to read.";
+    R.legibility_items = R.legibility_items && typeof R.legibility_items === "object" ? R.legibility_items : {};
+    const k = legKey(sheet), m = R.legibility_items[k] = R.legibility_items[k] || {};
+    const n = Object.assign({}, m[text] || {}, patch, { at: new Date().toISOString() });
+    if (n.note != null) { n.note = String(n.note).trim().slice(0, 500); if (!n.note) delete n.note; }
+    if (!n.ok) delete n.ok;
+    if (!n.ok && !n.note && !n.asked) delete m[text]; else m[text] = n;
+    return "";
+  }
   function hardSheets(R) {
     // A sheet the run did not have (left out, not our scope) is not "hard to read": the AI sometimes marks
     // it poor with "not included in the package" (Tonawanda S-02501, 2026-11-29), and it can't be opened.
     const absent = /not (?:included|provided|attached|in (?:the|this) (?:document )?package)|missing from|was not (?:read|supplied)/i;
     const ok = (R && R.legibility_ok && typeof R.legibility_ok === "object") ? R.legibility_ok : {};
     return arr(R && R.synopsis && R.synopsis.drawing_scope).filter((d) => d && d.legibility && /^(fair|poor)$/i.test(String(d.legibility.quality || ""))
-        && !absent.test(String(d.legibility.problems || "")) && !ok[String(d.sheet || "").toUpperCase().replace(/[^A-Z0-9]/g, "")])
+        && !absent.test(String(d.legibility.problems || "")) && !ok[String(d.sheet || "").toUpperCase().replace(/[^A-Z0-9]/g, "")]
+        && !(legState(R, d.sheet) || {}).done)
       .map((d) => ({ sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(), problems: String(d.legibility.problems || ""),
         unreadable: arr(d.legibility.unreadable).map(String) }));
   }
@@ -495,5 +523,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

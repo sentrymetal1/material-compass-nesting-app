@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.29"></script>
+<script src="/takeoff/takeoff-store.js?v=1.32"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -255,7 +255,16 @@ button:disabled{opacity:.5;cursor:default}
 .cpd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;align-items:center;padding:5px 6px;border-bottom:1px solid #f0f3f6;font-size:11.5px}
 .cpd label{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}.cpd label .t{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpd input{width:16px;height:16px;flex:none}
 .cpd .k{font-size:10.5px;color:var(--mute);white-space:nowrap}.cpd button{min-height:24px;font-size:10.5px;padding:0 8px}.cpd .fl{grid-column:1/-1;font-size:10px;color:#b45309;font-weight:600;padding-left:22px}
-.cpd.on{background:#f6fbf7}.cpd.gap{background:#fffaf0}
+.cpd.on{background:#f6fbf7}.cpd input{accent-color:var(--brand)}
+.cplock{min-height:0;min-width:0;width:18px;height:18px;padding:0;border:0;background:none;font-size:12px;line-height:1;cursor:pointer}
+.cpmvr{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 2px 22px}.cpmvr select{min-height:26px;font-size:11.5px}
+.legd .lgp{margin:4px 0 6px;color:#5b6b7a}.legd .lgh{font-weight:700;margin:6px 0 2px}
+.legd .lgi{border-top:1px solid #f0e3c8;padding:6px 0}.legd .lgi.ok .lgt{color:#1f6b37}.legd .lgt{font-weight:600}
+.legd .lgb{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:4px}.legd .lgb button{min-height:24px;font-size:11px;padding:0 8px;margin:0}
+.legd .lgb button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.legd .lgb input{flex:1 1 140px;min-height:24px;font-size:11.5px;border:1px solid #d9c9a3;border-radius:5px;padding:0 6px}
+.legd .lghint{margin-top:4px;padding:4px 6px;background:#e7f1fb;border-radius:5px;color:#1d4670}
+.legd .lgf{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.legd .lgf button{min-height:26px;font-size:11.5px;margin:0}.legd .k{color:#6b7480}
+.legd.ok{background:#f3faf5;border-color:#bfe3c9}.legd.ok summary{color:#1f6b37}.cpd.gap{background:#fffaf0}
 .cpmore{width:100%;margin:6px 0 2px;min-height:28px;font-size:11px;border:1px dashed #a9b8c6;border-radius:6px;color:#1d4670;background:#fff}
 .plnm label.k{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mute)}.plnm select{min-height:30px;font-size:11.5px}
 .main.pfull .cpd{font-size:13px;padding:7px 8px}.main.pfull .cpd .k{font-size:12px}.pls.un .plsh .pn{background:#d9a13b;color:#fff}.plmo button{min-height:26px;font-size:10.5px;padding:0 8px}
@@ -435,7 +444,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.31 · 2026-12-02 · line editor docked at the bottom centre in both views; a mark's across-the-job summary folds under it";
+const VERSION="drawings v1.32 · 2026-12-02 · hard-to-read checklist per item (box it & ask AI, it's right, note, next hard drawing); Components: drawings holding lines are locked, move their lines from there";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -654,7 +663,7 @@ function renderConfirm(){
   if(!g){$("list").innerHTML='<div class="cf" style="color:var(--mute)">Open a drawing to confirm its material.</div>';renderProg();return}
   if(g.noLines){$("list").innerHTML=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t">${esc(g.title||"")}</span><span class="pill todo">No take-off lines</span></div>
     <div class="cfhow">The take-off took nothing off this drawing. If something here is ours, draw a box around it with the box tool (B) and press <b>Ask AI about this area</b>, or add a line by hand.</div>
-    ${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
+    ${legBoxHtml(g)}${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     ${(()=>{const k=g.rows.filter(r=>r.line_ok).length;return`<span class="lokn" title="Lines ticked as matching your own take-off">${k} of ${g.rows.length} lines ticked</span>`})()}<span class="pill ${c.state}">${c.state==="done"?"✓ Checked":c.state==="changed"?"Changed since checked":"Not checked"}</span></div>`;
@@ -688,7 +697,7 @@ function renderConfirm(){
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Press when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Checked again":"Checked"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
 `;
-  if(lg)h+=`<details class="legd ${lg.quality}"><summary>⚠ ${lg.quality==="poor"?"Poor-quality drawing: check every line":"Hard to read in places"} <span>details</span></summary>${esc(lg.problems||"")}${lg.unreadable.length?"<br><b>Not sure of:</b> "+esc(lg.unreadable.join(", ")):""}<div style="margin-top:6px"><button data-legok="${esc(g.number)}" title="You have checked this drawing's lines against the sheet: it stops counting as hard to read">✓ Checked against the drawing</button></div></details>`;
+  h+=legBoxHtml(g);
   // Components this drawing is filed under: folded to one line, opened when something needs doing
   // (lines here on a component the drawing isn't filed under, or no component chosen).
   {const fl=fileCompsHtml(g),filed=projComps().filter(x=>filedIds(g).has(String(x.id))).map(x=>x.name);
@@ -1138,7 +1147,7 @@ const PRINTED_SCALES=[['3" = 1\'-0"',4],['1-1/2" = 1\'-0"',8],['1" = 1\'-0"',12]
   ['1" = 10\'',120],['1" = 20\'',240],['1" = 30\'',360],['1" = 40\'',480],['1" = 50\'',600],
   ['Full size (1:1)',1],['1:2',2],['1:4',4],['1:5',5],['1:8',8],['1:10',10],['1:16',16],['1:20',20],['1:25',25],['1:50',50],['1:100',100]];
 function tolStr(x){if(!(x>0))return'1/16"';if(x>=1)return(Math.round(x*10)/10)+'"';let n=Math.max(1,Math.ceil(x*16)),d=16;while(n%2===0&&d>1){n/=2;d/=2}return n+"/"+d+'"'}
-function setTool(tool){S.tool=tool;S.panes.forEach(p=>p.stage.classList.toggle("boxing",tool==="box"));$("measBtn").classList.toggle("on",tool==="measure"||tool==="cal");$("boxBtn").classList.toggle("on",tool==="box");
+function setTool(tool){S.tool=tool;if(tool!=="box"&&!S.region){S.legAsk=null;S.legAskAt=null}S.panes.forEach(p=>p.stage.classList.toggle("boxing",tool==="box"));$("measBtn").classList.toggle("on",tool==="measure"||tool==="cal");$("boxBtn").classList.toggle("on",tool==="box");
   S.panes.forEach(p=>{p.stage.classList.toggle("meas",tool!=="pan");p.pts=null;p.hover=null;if(tool!=="cal")p.calSeg=null;p.drawMeas();p.renderMbox()})}
 function getDoc(fileId){
   if(!S.docs[fileId])S.docs[fileId]=(async()=>{
@@ -1254,6 +1263,7 @@ function selectRow(gi,ri){S.edDraft=null;S.usedLater=false;
    "show": a ⌖ button or a weight-check flag there — open that drawing, select that part.
    "changed": the take-off was edited and saved there — re-read the working copy, keep the view. */
 function showFromReview(m){
+  if(m&&m.hard){S.legOpen=key(m.sheet);if(S.tab!=="confirm")setTab("confirm");if(S.panelFull)panelFull(false)}
   const want=key(m&&m.sheet),mk=normMark(m&&m.mark);
   let gi=want?S.sheets.findIndex(g=>key(g.number)===want):-1;
   if(gi<0&&mk)gi=S.sheets.findIndex(g=>g.rows.some(r=>normMark(r.member_mark)===mk));
@@ -1661,7 +1671,7 @@ function renderComps(){
       else if(g.name)h+=`<div class="cpq"><span class="k">“${esc(g.name)}” is the take-off's name; the project doesn't have it.</span><button class="pri" data-cpaddname="${esc(g.name)}">Add it to the project</button></div>`;
       h+=`<div class="cfs">Drawings</div>`;
       if(!g.c)h+=`<div class="k" style="padding:2px 4px 6px">${g.name?"Add it to the project first, then file its drawings.":"Give these lines a component (click one below), then file its drawings."}</div>`;
-      g.drw.forEach(x=>{h+=`<div class="cpd ${x.on?"on":""} ${x.n&&!x.on?"gap":""}"><label><input type="checkbox" data-cpf="${x.gi}" data-cid="${esc(g.c?g.c.id:"")}"${x.on?" checked":""}${g.c?"":" disabled"}><b>${esc(x.s.number)}</b><span class="t">${esc(x.s.title||"")}</span></label><span class="k">${x.n?x.n+" line"+(x.n===1?"":"s")+(x.lb?" · "+fmtLb(x.lb)+" lb":""):"no lines here"}</span><button data-cpv="${x.gi}" title="Open this drawing">View</button>${x.n&&!x.on?'<span class="fl">lines here, not filed</span>':""}</div>`});
+      g.drw.forEach(x=>{h+=`<div class="cpd ${x.on?"on":""} ${x.n&&!x.on?"gap":""}"><label>${x.on&&x.n&&g.c?`<button class="cplock" data-cplock="${x.gi}" title="${esc(x.s.number)} has ${x.n} line${x.n===1?"":"s"} on ${esc(nm)}, so it stays filed here. Click to move ${x.n===1?"it":"them"} to another component." aria-label="Locked: ${esc(x.s.number)} has lines on ${esc(nm)}">🔒</button>`:`<input type="checkbox" data-cpf="${x.gi}" data-cid="${esc(g.c?g.c.id:"")}"${x.on?" checked":""}${g.c?"":" disabled"}>`}<b>${esc(x.s.number)}</b><span class="t">${esc(x.s.title||"")}</span></label><span class="k">${x.n?x.n+" line"+(x.n===1?"":"s")+(x.lb?" · "+fmtLb(x.lb)+" lb":""):"no lines here"}</span><button data-cpv="${x.gi}" title="Open this drawing">View</button>${x.n&&!x.on?'<span class="fl">lines here, not filed</span>':""}${S.cpMove===x.gi&&g.c?`<div class="cpmvr"><select data-cpmv="${x.gi}" data-cid="${esc(g.c.id)}"><option value="">Move ${esc(x.s.number)}'s ${x.n} line${x.n===1?"":"s"} on ${esc(nm)} to…</option>${projComps().filter(c=>String(c.id)!==String(g.c.id)).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select><span class="k">The drawing is filed under that component and taken off ${esc(nm)}.</span></div>`:""}</div>`});
       if(g.c){const others=S.sheets.map((s,gi)=>({s,gi})).filter(x=>!g.drw.some(y=>y.gi===x.gi));
         if(others.length)h+=`<select class="cpmore" data-cpadd="${esc(g.c.id)}" aria-label="File another drawing under ${esc(nm)}"><option value="">+ File another drawing under ${esc(nm)}…</option>${others.map(x=>`<option value="${x.gi}">${esc(x.s.number)}${x.s.title?" · "+esc(x.s.title):""}</option>`).join("")}</select>`}
       h+=`<div class="edmsg" id="fcMsg"></div><div class="cfs">Lines</div>${g.items.length?planOrder(g.items).map(planLineHtml).join(""):'<div class="k" style="padding:2px 4px">No take-off lines on this component.</div>'}</div>`}
@@ -1715,6 +1725,7 @@ function compsClick(e){
     setTimeout(()=>{const el=$("cpAdd");if(el)el.value=S.compAdd&&S.compAdd.name||""},0);return}
   const rn=e.target.closest("[data-cpren]");if(rn){S.compRename=rn.dataset.cpren;S.compAdd=null;renderList();return}
   const q=e.target.closest("[data-cpq]");if(q){compQtySave(q.dataset.cpq);return}
+  const lkb=e.target.closest("[data-cplock]");if(lkb){const gi=+lkb.dataset.cplock;S.cpMove=S.cpMove===gi?null:gi;renderList();return}
   const v=e.target.closest("[data-cpv]");if(v){compView(+v.dataset.cpv);return}
   const co=e.target.closest("[data-co]");if(co){const k=co.dataset.co;S.compOpen=S.compOpen===k?null:k;renderList();return}
   const pi=e.target.closest("[data-pi]");if(pi){planShow(+pi.dataset.pi);return}}
@@ -1723,6 +1734,15 @@ $("list").addEventListener("change",async e=>{if(S.tab!=="comps")return;
   if(f){const s=S.sheets[+f.dataset.cpf];if(s&&f.dataset.cid){S.cpBusy=true;await toggleFiled(s,f.dataset.cid,f.checked);S.cpBusy=false;renderList()}return}
   const ad=e.target.closest&&e.target.closest("[data-cpadd]");
   if(ad){const s=S.sheets[+ad.value];if(s){S.cpBusy=true;await toggleFiled(s,ad.dataset.cpadd,true);S.cpBusy=false;renderList()}return}
+  const mv=e.target.closest&&e.target.closest("[data-cpmv]");
+  if(mv){const s=S.sheets[+mv.dataset.cpmv],from=projComps().find(c=>String(c.id)===mv.dataset.cid),to=projComps().find(c=>String(c.id)===mv.value);if(!s||!from||!to)return;
+    const want=new Set(s.rows.filter(r=>cname(r.component).toLowerCase()===cname(from.name).toLowerCase()).map(fpOf));
+    const why=applyChange(R=>{arr(R.rows).forEach(r=>{if(r&&!r.deleted&&want.has(fpOf(r))){r.component=to.name;r.units=to.quantity;r.quantity_total=(Number(r.quantity)||0)*to.quantity}})});
+    if(why){alert(why);return}S.cpMove=null;reloadTakeoff();S.cpBusy=true;
+    try{const s2=S.sheets.find(x=>key(x.number)===key(s.number));if(s2&&!filedIds(s2).has(String(to.id)))await toggleFiled(s2,to.id,true);
+      const s3=S.sheets.find(x=>key(x.number)===key(s.number));if(s3&&filedIds(s3).has(String(from.id)))await toggleFiled(s3,from.id,false);
+      cpSay("✓ "+esc(s.number)+"'s lines are on "+esc(to.name)+", and the drawing is filed there.","ok")}catch(err){cpSay("The lines moved, but the drawing's filing didn't change: "+esc(err.message||err),"bad")}
+    S.cpBusy=false;renderList();return}
   const lc=e.target.closest&&e.target.closest("[data-lcomp]");
   if(lc){const r=arr(S.R&&S.R.rows)[+lc.dataset.lcomp],c=projComps().find(x=>String(x.id)===lc.value);if(!r||!c)return;
     const why=applyChange(R=>TakeoffStore.applyEdit(R,{op:"comp",i:rowIdx(r),fp:fpOf(r),value:c.name,units:c.quantity}));if(why){alert(why);return}
@@ -1732,6 +1752,42 @@ $("list").addEventListener("change",async e=>{if(S.tab!=="comps")return;
 $("list").addEventListener("keydown",e=>{if(S.tab!=="comps"||e.target.tagName!=="INPUT")return;
   if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(e.target.id.indexOf("cpAdd")===0)compAddSave();else if(e.target.id==="cpRen")compRenameSave();else if(e.target.id==="cpQty"){const b=document.querySelector("[data-cpq]");if(b)compQtySave(b.dataset.cpq)}}
   else if(e.key==="Escape"){S.compAdd=null;S.compRename=null;renderList()}},true);
+/* ---- HARD TO READ, ITEM BY ITEM (Mark 2026-12-02: "for the hard to read sections, can the user go to each area and
+   zoom in so AI can capture it and ask any questions, or the user can just confirm it?") ----
+   Each thing the AI wasn't sure of on this drawing is a row: "Box it & ask AI" turns on the box tool with the
+   question filled in (the AI reads a close-up of the box), "✓ It's right", or a note. The drawing stops counting as
+   hard to read when every row is answered, or the whole drawing is ticked. "Next hard drawing" goes to the next. */
+function legNext(g){const H=TakeoffStore.hardSheets(S.R);if(!H.length)return -1;const cur=S.sheets.indexOf(g);
+  const xs=S.sheets.map((s,gi)=>({s,gi})).filter(x=>x.gi!==cur&&H.some(h=>key(h.sheet)===key(x.s.number)));
+  if(!xs.length)return -1;return((xs.find(x=>x.gi>cur)||xs[0]).gi)}
+function legBoxHtml(g){const L=TakeoffStore.legState(S.R,g.number);if(!L)return"";
+  const left=L.items.filter(x=>!x.ok&&!x.note).length,open=S.legOpen===key(g.number)||(!L.done&&L.quality==="poor"),nx=legNext(g);
+  let h=`<details class="legd ${L.done?"ok":L.quality}"${open?" open":""}><summary>${L.done?"✓ Hard-to-read drawing checked":"⚠ "+(L.quality==="poor"?"Poor-quality drawing":"Hard to read in places")+(L.items.length?` · ${left} of ${L.items.length} to check`:"")} <span>details</span></summary>
+    ${L.problems?`<div class="lgp">${esc(L.problems)}</div>`:""}`;
+  if(L.items.length){h+=`<div class="lgh">The AI wasn't sure of:</div>`;
+    L.items.forEach((x,i)=>{const done=x.ok||x.note;
+      h+=`<div class="lgi ${done?"ok":""}"><div class="lgt">${done?"✓ ":""}${esc(x.t)}${x.asked&&!done?' <span class="k">· you asked the AI</span>':""}</div><div class="lgb">`+
+        (done?`<span class="k">${x.note?"Note: "+esc(x.note):"Checked: it's right"}</span><button data-lgun="${i}">Undo</button>`:
+          `<button class="pri" data-lgask="${i}" title="Turns on the box tool: drag a box around it on the drawing and the AI reads a close-up">Box it &amp; ask AI</button><button data-lgok="${i}">✓ It's right</button><input data-lgnote="${i}" placeholder="or a note, e.g. RFI sent" maxlength="500">`)+
+        `</div>${S.legAskAt&&S.legAskAt.sheet===key(g.number)&&S.legAskAt.i===i&&!done?'<div class="lghint">Drag a box around it on the drawing, then press <b>Ask AI about this area</b>. Esc cancels.</div>':""}</div>`})}
+  else if(!L.done)h+=`<div class="lgh">No single item named: check the drawing's lines against the sheet, then tick the whole drawing.</div>`;
+  h+=`<div class="lgf">${L.whole?`<span class="k">Whole drawing ticked as checked.</span><button data-legun="${esc(g.number)}">Undo</button>`:L.done?"":`<button data-legok="${esc(g.number)}" title="You have checked this whole drawing against the take-off">✓ Whole drawing checked</button>`}`+
+    `${nx>-1?`<button class="cfnext" data-lgnext="${nx}">Next hard drawing ›</button>`:'<span class="k">No other hard-to-read drawings left.</span>'}</div></details>`;
+  return h}
+function legDo(g,fn){const L=TakeoffStore.legState(S.R,g.number);if(!L)return;const why=applyChange(R=>fn(R,L));if(why){alert(why);return}S.legOpen=key(g.number);reloadTakeoff();renderStatus()}
+$("list").addEventListener("click",e=>{const box=e.target.closest(".legd");if(!box)return;const A=act(),g=S.sheets[A?A.cur:-1];if(!g)return;
+  const it=(n)=>(TakeoffStore.legState(S.R,g.number)||{items:[]}).items[+n];
+  const ask=e.target.closest("[data-lgask]");if(ask){const x=it(ask.dataset.lgask);if(!x)return;
+    S.legAsk={sheet:g.number,text:x.t};S.legAskAt={sheet:key(g.number),i:+ask.dataset.lgask};S.legOpen=key(g.number);
+    if(S.panelFull)panelFull(false);setTool("box");renderList();return}
+  const ok=e.target.closest("[data-lgok]");if(ok){const x=it(ok.dataset.lgok);if(x)legDo(g,R=>TakeoffStore.legSet(R,g.number,x.t,{ok:true}));return}
+  const un=e.target.closest("[data-lgun]");if(un){const x=it(un.dataset.lgun);if(x)legDo(g,R=>TakeoffStore.legSet(R,g.number,x.t,{ok:false,note:""}));return}
+  const wu=e.target.closest("[data-legun]");if(wu){legDo(g,R=>{if(R.legibility_ok)delete R.legibility_ok[key(wu.dataset.legun)]});return}
+  const nx=e.target.closest("[data-lgnext]");if(nx){const gi=+nx.dataset.lgnext,s=S.sheets[gi];if(!s)return;S.legOpen=key(s.number);S.legAsk=null;S.legAskAt=null;clearPart();act().open(gi);return}});
+$("list").addEventListener("change",e=>{const n=e.target.closest&&e.target.closest("[data-lgnote]");if(!n)return;const A=act(),g=S.sheets[A?A.cur:-1];if(!g)return;
+  const x=(TakeoffStore.legState(S.R,g.number)||{items:[]}).items[+n.dataset.lgnote];const v=String(n.value||"").trim();
+  if(x&&v)legDo(g,R=>TakeoffStore.legSet(R,g.number,x.t,{note:v}))});
+$("list").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest&&e.target.closest("[data-lgnote]")){e.preventDefault();e.stopPropagation();e.target.blur()}},true);
 $("find").onclick=()=>{setTab("lines");$("q").focus()};
 $("q").oninput=e=>{S.q=e.target.value.trim().toLowerCase();renderList()};
 const pick=el=>{const g=+el.dataset.g;if(el.dataset.r!=null)return selectRow(g,+el.dataset.r);if(g!==act().cur)act().open(g);else renderList()};
@@ -1825,7 +1881,9 @@ function boxDone(pane,a,b){
   if(S.addLine.form&&!(L[S.addLine.form]||{})[S.addLine.mat])S.addLine.mat=Object.keys(L[S.addLine.form]||{}).sort()[0]||"";
   // The form for typing a line by hand is kept ready but not opened: the box's pop-up offers it.
   const prefill=S.addLine;S.addLine=null;
-  S.region={gi:pane.cur,pane:pane.idx,pk:pane.pageKey,box:{x0,y0,x1,y1},res:null,busy:false,err:"",prefill};
+  S.region={gi:pane.cur,pane:pane.idx,pk:pane.pageKey,box:{x0,y0,x1,y1},res:null,busy:false,err:"",prefill,
+    note:S.legAsk?"Read this closely: "+S.legAsk.text+". What does the drawing show here? Give the exact values you can read.":"",legAsk:S.legAsk||null};
+  S.legAsk=null;S.legAskAt=null;
   S.also=null;setTool("pan");pane.drawMeas();pane.renderRegionPop();renderList()}
 function clearRegion(){const P0=S.region&&S.panes[S.region.pane];S.region=null;if(P0){P0.placeRegion()}renderList()}
 // The box moved or was resized: the read text and the hand-entry prefill follow it; an earlier answer is marked out of date.
@@ -1893,7 +1951,7 @@ async function askRegionNow(g){const R0=S.region;if(!R0)return;const pane=S.pane
     const d=await getJSON("/api/takeoff/region",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     if(!d||!d.ok)throw new Error((d&&d.error)||"no answer");
     d.items.forEach(x=>{x.__on=x.already_line<0&&x.disposition!=="by-others"&&!!x.size&&x.quantity>0});
-    R0.res=d}
+    R0.res=d;if(R0.legAsk){const la=R0.legAsk;applyChange(R=>TakeoffStore.legSet(R,la.sheet,la.text,{asked:true}));S.legOpen=key(la.sheet);reloadTakeoff()}}
   catch(e){R0.err="Could not read the area: "+(e.message||e)}
   R0.busy=false;renderRegion()}
 function regionRead(){const r=S.region&&S.region.res;if(!r)return;
@@ -2291,7 +2349,7 @@ function strayFixer(){const st=strayComps();if(!st.length)return;const used={};a
   buildSheets();renderCheck();renderList();renderNav();
   if(!S.sheets.length){A.msg("<b>The take-off has no lines to show.</b>");return}
   // Opened from a ⌖ on the review page: straight to that drawing and part. Else the first drawing.
-  const ask={sheet:q.get("sheet")||"",mark:q.get("mark")||""};
+  const ask={sheet:q.get("sheet")||"",mark:q.get("mark")||"",hard:q.get("hard")==="1"};
   if(!((ask.sheet||ask.mark)&&showFromReview(ask)))await A.open(Math.max(0,S.sheets.findIndex(g=>g.loc)));
   const t0=q.get("tab");if(t0&&t0!=="drawings")setATab(t0);   // e.g. ?tab=setup from "New take-off"
   pollMarks().then(()=>startOcr(A.pageKey,false));
