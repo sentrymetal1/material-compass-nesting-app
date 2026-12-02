@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.22"></script>
+<script src="/takeoff/takeoff-store.js?v=1.26"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -96,7 +96,7 @@ button:disabled{opacity:.5;cursor:default}
 .main.pfull .panel .cl{font-size:13px;padding:8px 10px}.main.pfull .panel .cl .q,.main.pfull .panel .cl .w{font-size:12px}
 .panel .cl .nt{display:none}
 .main.pfull .panel .cl{grid-template-rows:auto auto auto}
-.main.pfull .panel .cl .nt{display:block;grid-column:2/4;grid-row:3;font-size:11.5px;line-height:1.35;color:#6b7480;margin-top:2px}
+.panel .cl .nt .yn{color:#1d4670;font-weight:600}.main.pfull .panel .cl .nt{display:block;grid-column:2/4;grid-row:3;font-size:11.5px;line-height:1.35;color:#6b7480;margin-top:2px}
 .main.pfull .panel .plsh .pt{font-size:14px}.main.pfull .panel .ptabs button{font-size:12.5px}.main.pfull .plctl button{min-height:26px;min-width:26px;font-size:12px}.main.pfull .panel .plsm,.main.pfull .panel .plhow{font-size:12px}
 .panel{font-size:12.5px}
 .tools{display:flex;flex-direction:column;gap:6px;padding:10px 4px;background:var(--card);border-right:1px solid var(--line)}
@@ -158,7 +158,15 @@ button:disabled{opacity:.5;cursor:default}
 @keyframes blink{50%{opacity:.35}}
 .ocr{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cfe0f0}
 /* Where used: the selected part across the whole job. */
-.used{border-top:1px solid var(--line);background:#f8fafc;max-height:42%;overflow:auto;padding:10px 14px}
+.used{border-top:3px solid var(--brand);background:#fff;max-height:55%;overflow:auto;padding:12px 16px;box-shadow:0 -8px 20px -10px #0004}
+.main.pfull .used{width:100%;max-width:1040px;margin:0 auto;box-sizing:border-box;border:2px solid var(--brand);border-bottom:0;border-radius:12px 12px 0 0;max-height:60%}
+.used .ed .edh{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}.used .edview{margin-left:auto;min-height:30px;font-size:12.5px;border-color:var(--brand);color:#1d4670;font-weight:600}
+.used .edsec{border-top:1px solid #eef1f4;padding:8px 0 6px}.used .edst{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5b6b7a;margin-bottom:5px}
+.used .edgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px}.used .edgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}.used .edgrid .w2{grid-column:span 2}
+.used .ed .edgrid input,.used .ed .edgrid select{width:100%;margin:0;min-height:32px;font-size:14px;border:1px solid #c9d3dc;border-radius:6px;padding:0 8px;box-sizing:border-box;color:var(--ink)}
+.used .ednote{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}.used .ednote textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;color:var(--ink);border:1px solid #c9d3dc;border-radius:6px;padding:6px 8px;resize:vertical}
+.used .edai{font-size:12px;color:#5b6b7a;margin-top:6px;line-height:1.4}.used .edfoot{margin-top:8px;padding-top:8px;border-top:1px solid #eef1f4}.used .edfoot .edrm{margin-left:auto}
+.used .edrow select{min-height:30px;font-size:13px;margin-left:4px}.used .k{font-size:12px;color:var(--mute)}
 .used[hidden]{display:none}
 .used h4{margin:0 0 2px;font-size:14px}.used .sub{font-size:12.5px;color:var(--mute);margin-bottom:8px}
 .used .tot{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 8px;font-size:13px}.used .tot b{font-size:16px}
@@ -414,7 +422,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.25 · 2026-12-02 · smaller panel tabs and section headings; weight under the name";
+const VERSION="drawings v1.26 · 2026-12-02 · line editor: a prominent card (centred in full screen); change mark, form, material, size, section; your own note; full screen stays when you pick another line";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1150,7 +1158,7 @@ function renderUsed(){
   const box=$("used");const m=S.selMark,A=act();
   if(!A||(!m&&!selRow())){box.hidden=true;return}
   // Not while someone is typing in it: the marks poll redraws this every few seconds.
-  const fe=document.activeElement;if(fe&&fe.tagName==="INPUT"&&box.contains(fe)){S.usedLater=true;return}
+  const fe=document.activeElement;if(fe&&/^(INPUT|TEXTAREA)$/.test(fe.tagName)&&box.contains(fe)){S.usedLater=true;return}
   S.usedLater=false;
   // A line with no piece mark (design drawings): just the line and its editor — there is no mark to
   // follow across the job.
@@ -1213,7 +1221,7 @@ async function startOcr(firstKey,onlyFirst){
   pollMarks();
 }
 // A line in the list: select its part, open its drawing in the active pane, box it in both panes.
-function selectRow(gi,ri){
+function selectRow(gi,ri){S.edDraft=null;S.usedLater=false;
   const g=S.sheets[gi],r=g&&g.rows[ri];S.selG=gi;S.sel=ri;S.selMark=r?normMark(r.member_mark):null;
   const fz=r?findSize(r):"";
   S.selMarkSize=(r&&S.selMark&&parseSize(r.member_mark))?String(r.member_mark):(r&&S.selMark&&parseSize(fz))?fz:null;
@@ -1317,23 +1325,60 @@ function parseLen(s){
   return Number.isFinite(inch)&&inch>0?inch/12:null}
 function inStr(ft){const L=(Number(ft)||0)*12;if(!(L>0))return"";let w=Math.floor(L),fr=Math.round((L-w)*16);if(fr===16){w++;fr=0}
   if(!fr)return String(w);let n=fr,d=16;while(n%2===0){n/=2;d/=2}return w+" "+n+"/"+d}
+/* THE LINE EDITOR (Mark 2026-12-02: "center the bottom panel with the information and allow the user to fully
+   change this item if needed; also a note if he needs to reference something; make this more prominent").
+   Qty, length, width, component and section save as soon as they change. Mark, form, material, size and the
+   estimator's own note are a draft (S.edDraft) saved together with "Save changes": form → material → size come
+   from the catalog so the line is still weighed, and the weight preview shows what the change does. */
+function edDraftOf(r){const d=S.edDraft;if(d&&d.at===rowIdx(r)&&d.fp===fpOf(r))return d;
+  return{at:rowIdx(r),fp:fpOf(r),mark:r.member_mark||"",form:r.form_type||"",mat:r.material_type||"",size:r.size||"",note:r.est_note||""}}
+const edDirty=(r,d)=>d.mark!==(r.member_mark||"")||d.form!==(r.form_type||"")||d.mat!==(r.material_type||"")||d.size!==(r.size||"")||d.note!==(r.est_note||"");
 function editorHtml(){
   const g=S.sheets[S.selG],r=g&&g.rows[S.sel];if(!r)return"";
   const u=Math.max(1,Math.round(Number(r.units)||1)),mm=noteMmMismatch(r),dbl=isDouble(r),ni=TakeoffStore.noteIn(r),gm=TakeoffStore.gradeMismatch(r);
   const rs=whyOf(r),whyH=rs.red.length||rs.am.length?`<div class="edwhy">${rs.red.map(t=>`<div class="rd">⚑ ${esc(t)}</div>`).join("")}${rs.am.map(t=>`<div class="am">⚠ ${esc(t)}</div>`).join("")}</div>`:"";
-  return `<div class="ed"><div class="edh">This line on ${esc(g.number)}</div>${whyH}
+  const d=edDraftOf(r),L=catLists(),forms=Object.keys(L).sort();if(d.form&&forms.indexOf(d.form)<0)forms.unshift(d.form);
+  const mats=d.form&&L[d.form]?Object.keys(L[d.form]).sort():[];if(d.mat&&mats.indexOf(d.mat)<0)mats.unshift(d.mat);
+  const sizes=d.form&&d.mat&&L[d.form]&&L[d.form][d.mat]?L[d.form][d.mat]:[];
+  const dirty=edDirty(r,d),pv=Object.assign({},r,{form_type:d.form,material_type:d.mat,size:d.size}),pw=rowWeight(pv),cw=rowWeight(r);
+  const secs=TakeoffStore.planSections(S.R),sec=TakeoffStore.systemOf(r,S.R);
+  const was=["member_mark","form_type","material_type","size"].filter(k=>r[k+"_was"]!=null&&String(r[k+"_was"])!==String(r[k]||"")).map(k=>({member_mark:"Mark",form_type:"Form",material_type:"Material",size:"Size"})[k]+" was "+(r[k+"_was"]||"blank"));
+  return `<div class="ed"><div class="edh">Editing ${esc(r.member_mark||r.item_no||"this line")} on ${esc(g.number)}${S.panelFull?'<button class="edview" data-edview="1" title="Back to the drawings, with this line shown on its sheet">Show on drawing</button>':""}</div>${whyH}
+   <div class="edsec"><div class="edst">Quantity and size on the job</div>
    <div class="edrow"><label>Qty <input id="edQty" type="number" min="0" step="1" value="${esc(r.quantity)}"></label>${u>1?`<span class="k">× ${u} built = <b>${orderQtyOf(r)}</b></span>`:""}
-   <label>Length <input id="edLen" value="${esc(inStr(r.length_ft))}" title="Inches: 50 3/16, 50.19, or 4'-2 3/16&quot;"> in</label>${isAreaForm(r.form_type)||Number(r.width_ft)>0?`<label>Width <input id="edWid" value="${esc(inStr(r.width_ft))}" placeholder="width" title="Inches: 11 1/4, 11.25, or 1'-0&quot;"> in</label>`:""}</div>
-   ${r.width_was_ft!=null?`<div class="k">Width was ${esc(inStr(r.width_was_ft)||"not set")} in.</div>`:""}${r.qty_was!=null||r.length_was_ft!=null?`<div class="k">${r.qty_was!=null?"Qty was "+esc(r.qty_was)+". ":""}${r.length_was_ft!=null?"Length was "+esc(inStr(r.length_was_ft))+" in.":""}</div>`:""}
+   <label>Length <input id="edLen" value="${esc(inStr(r.length_ft))}" title="Inches: 50 3/16, 50.19, or 4'-2 3/16&quot;"> in</label>${isAreaForm(d.form||r.form_type)||Number(r.width_ft)>0?`<label>Width <input id="edWid" value="${esc(inStr(r.width_ft))}" placeholder="width" title="Inches: 11 1/4, 11.25, or 1'-0&quot;"> in</label>`:""}<span class="k">${cw?"<b>"+fmtLb(cw)+" lb</b>":"not weighed"}</span></div>
+   ${r.width_was_ft!=null?`<div class="k">Width was ${esc(inStr(r.width_was_ft)||"not set")} in.</div>`:""}${r.qty_was!=null||r.length_was_ft!=null?`<div class="k">${r.qty_was!=null?"Qty was "+esc(r.qty_was)+". ":""}${r.length_was_ft!=null?"Length was "+esc(inStr(r.length_was_ft))+" in.":""}</div>`:""}</div>
    ${mm?`<div class="edflag">⚠ Length ${Math.round(mm.row_in*10)/10}" but the note says ${mm.mm} mm = ${Math.round(mm.note_in*10)/10}" <button data-ed="useMm">Use ${Math.round(mm.note_in*10)/10}"</button><button data-ed="keepMm">Keep ${Math.round(mm.row_in*10)/10}"</button></div>`:""}
    ${dbl?`<div class="edflag">⚠ May be counted twice: the Qty already covers the assemblies <button data-ed="dblFix">Qty ÷ ${u}</button><button data-ed="dblKeep">Keep</button></div>`:""}
    ${ni?`<div class="edflag">⚠ Length ${esc(inStr(r.length_ft))}" but the note says ${ni.note_in}" — a conversion slip <button data-ed="useIn">Use ${ni.note_in}"</button><button data-ed="keepIn">Keep ${esc(inStr(r.length_ft))}"</button></div>`:""}
-   ${gm?`<div class="edflag">⚠ The drawing says ${gm.drawing} stainless; this line is ${esc(gm.line)}. Change the spec on the Material list, or <button data-ed="gradeOk">${esc(gm.line)} is right</button></div>`:""}
+   ${gm?`<div class="edflag">⚠ The drawing says ${gm.drawing} stainless; this line is ${esc(gm.line)}. Change the material below, or <button data-ed="gradeOk">${esc(gm.line)} is right</button></div>`:""}
    ${flagsOf(r).filter(t=>/record number/.test(t)).map(t=>`<div class="edflag">⚠ ${esc(t)}</div>`).join("")}
    ${(rd=>rd?`<div class="edflag">⚠ ${esc(rdText(rd))}. <button data-ed="readOk">Checked against the drawing</button></div>`:"")(TakeoffStore.readDoubt(S.R,r))}
+   <div class="edsec"><div class="edst">What it is</div>
+   <div class="edgrid"><label>Mark <input id="edMark" value="${esc(d.mark)}" placeholder="none" maxlength="40"></label>
+     <label>Form <select id="edForm">${forms.map(f=>`<option${f===d.form?" selected":""}>${esc(f)}</option>`).join("")}</select></label>
+     <label>Material <select id="edMat">${mats.length?mats.map(m=>`<option${m===d.mat?" selected":""}>${esc(m)}</option>`).join(""):'<option value="">—</option>'}</select></label>
+     <label class="w2">Size <input id="edSize" list="edSizes" value="${esc(d.size)}" autocomplete="off" placeholder="${esc(sizes[0]||"size")}"></label>
+     <datalist id="edSizes">${sizes.slice(0,600).map(z=>`<option value="${esc(z)}">`).join("")}</datalist></div>
+   ${was.length?`<div class="k">${esc(was.join(" · "))}.</div>`:""}</div>
+   <div class="edsec"><div class="edst">Where it goes</div>
    <div class="edrow"><label>Component <select id="edComp">${(projComps().length?projComps().map(c=>c.name):[cname(r.component)]).map(n=>`<option${cname(n).toLowerCase()===cname(r.component).toLowerCase()?" selected":""}>${esc(n)}</option>`).join("")}</select></label>
+     <label>Section <select id="edSec">${sec===TakeoffStore.UNSORTED?`<option selected disabled>${esc(sec)}</option>`:""}${secs.map(n=>`<option${n===sec?" selected":""}>${esc(n)}</option>`).join("")}</select></label></div></div>
+   <div class="edsec"><div class="edst">Notes</div>
+   <label class="ednote">Your note <textarea id="edNote" rows="2" maxlength="1000" placeholder="Anything to remember or reference: a detail, an RFI, what you checked it against">${esc(d.note)}</textarea></label>
+   ${r.note?`<div class="edai"><b>AI's note:</b> ${esc(r.note)}</div>`:""}</div>
+   <div class="edrow edfoot"><button class="pri" data-edsave="1"${dirty?"":" disabled"}>Save changes</button>${dirty?`<button data-edundo="1">Undo changes</button><span class="k">${pw?"New weight <b>"+fmtLb(pw)+" lb</b>":d.size?'<span style="color:var(--ylw)">That size isn\'t in the catalog for this form and material: it would not be weighed.</span>':""}</span>`:'<span class="k">Mark, form, material, size and your note save with this button. Qty, length, component and section save as you change them.</span>'}
      <button data-ed="del" class="edrm" title="Take this line out of the take-off. It is kept, so you can restore it.">Remove line</button></div>
    <div class="edmsg" id="edMsg"></div></div>`}
+// The draft follows what is typed; a new form or material refreshes the choices below it.
+function edRead(){const r=selRow();if(!r)return null;const d=Object.assign({},edDraftOf(r));
+  const v=id=>{const el=$(id);return el?el.value:null};
+  ["mark:edMark","form:edForm","mat:edMat","size:edSize","note:edNote"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!=null)d[k]=x});
+  S.edDraft=d;return d}
+function edPreview(){const r=selRow(),d=S.edDraft;if(!r||!d)return;const b=document.querySelector("[data-edsave]");const dirty=edDirty(r,d);
+  if(b)b.disabled=!dirty;if(!dirty)return;const k=document.querySelector(".edfoot .k");
+  if(k){const pw=rowWeight(Object.assign({},r,{form_type:d.form,material_type:d.mat,size:d.size}));
+    k.innerHTML=pw?"New weight <b>"+fmtLb(pw)+" lb</b>":d.size?'<span style="color:var(--ylw)">That size isn\'t in the catalog for this form and material: it would not be weighed.</span>':""}}
 // On a drawing where the part is printed but not taken off: add a line for it here.
 function addHtml(){
   const m=S.selMark,A=act(),g=S.sheets[A&&A.cur];if(!m||!g||!printedOnly(g,m))return"";
@@ -1355,6 +1400,11 @@ $("splitBtn").onclick=()=>setSplit(!S.split);
 const selRow=()=>{const g=S.sheets[S.selG];return g?g.rows[S.sel]:null};
 const rowIdx=r=>arr(S.R&&S.R.rows).indexOf(r);
 $("used").addEventListener("change",e=>{const r=selRow();if(!r)return;
+  if(e.target.id==="edSec"){const v=e.target.value;doEdit("sys",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"));return}
+  if(e.target.id==="edForm"||e.target.id==="edMat"){const d=edRead(),L=catLists();
+    if(e.target.id==="edForm"){const ms=Object.keys(L[d.form]||{}).sort();if(ms.indexOf(d.mat)<0)d.mat=ms[0]||""}
+    S.usedLater=false;renderUsed();edPreview();return}
+  if(/^(edMark|edSize|edNote)$/.test(e.target.id)){edRead();edPreview();return}
   if(e.target.id==="edQty"){const v=Number(e.target.value);if(!(v>=0)||String(v)===String(r.quantity))return;doEdit("qty",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"))}
   else if(e.target.id==="edComp"){const c=projComps().find(x=>x.name===e.target.value);doEdit("comp",{i:rowIdx(r),fp:fpOf(r),value:e.target.value,units:c?c.quantity:1},$("edMsg"))}
   else if(e.target.id==="edLen"){const ft=parseLen(e.target.value),m=$("edMsg");
@@ -1363,9 +1413,15 @@ $("used").addEventListener("change",e=>{const r=selRow();if(!r)return;
   else if(e.target.id==="edWid"){const ft=parseLen(e.target.value),m=$("edMsg");
     if(ft==null){m.className="edmsg bad";m.textContent="Not a width. Type inches, like 11 1/4, or feet and inches, like 1'-0\".";return}
     if(Math.abs(ft-(Number(r.width_ft)||0))<1e-4)return;doEdit("width",{i:rowIdx(r),fp:fpOf(r),value:ft},m)}});
+$("used").addEventListener("input",e=>{if(/^(edMark|edSize|edNote)$/.test(e.target.id)){edRead();edPreview()}});
 $("used").addEventListener("focusout",()=>{setTimeout(()=>{if(S.usedLater&&!$("used").contains(document.activeElement))renderUsed()},50)});
-$("used").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();if(e.target.id==="addQty")$("addBtn").click();else e.target.blur()}});
+$("used").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="edMark"||e.target.id==="edSize")){e.preventDefault();edRead();const b=document.querySelector("[data-edsave]");if(b&&!b.disabled)b.click();return}
+  if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();if(e.target.id==="addQty")$("addBtn").click();else e.target.blur()}});
 $("used").addEventListener("click",e=>{
+  if(e.target.closest("[data-edview]")){panelFull(false);return}
+  if(e.target.closest("[data-edundo]")){S.edDraft=null;S.usedLater=false;renderUsed();return}
+  if(e.target.closest("[data-edsave]")){const r=selRow(),d=edRead();if(!r||!d)return;
+    doEdit("fields",{i:rowIdx(r),fp:fpOf(r),f:{member_mark:d.mark,form_type:d.form,material_type:d.mat,size:d.size,est_note:d.note}},$("edMsg")).then(x=>{if(x&&x.ok){S.edDraft=null;S.usedLater=false;renderUsed()}});return}
   const op=e.target.closest("[data-ed]");if(op){const r=selRow();if(r)doEdit(op.dataset.ed,{i:rowIdx(r),fp:fpOf(r)},$("edMsg"));return}
   if(e.target.closest("#addBtn")){const m=S.selMark,g=S.sheets[act().cur];let t=null;for(const h of S.sheets){t=h.rows.find(x=>normMark(x.member_mark)===m);if(t)break}
     const v=Number($("addQty").value);if(!t||!g)return;
@@ -1443,7 +1499,7 @@ function planLineHtml(x){const r=x.r,live=Number(r.quantity)>0,w=live?rowWeight(
     rs.red.length?'<span class="ic bad" title="'+esc(tip)+'" aria-label="Doesn\'t add up: '+esc(tip)+'">⚑</span>':
     rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':'<span class="ic no">·</span>';
   const dims=Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × "+esc(ftin(r.length_ft)):esc(ftin(r.length_ft));
-  let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span>${r.note?`<span class="nt">${esc(String(r.note))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
+  let h=`<div class="cl pl ${sel?"sel":""} ${live?"":"gap"}" data-pi="${x.i}" tabindex="0" role="button" title="${esc(String(r.note||""))}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span>${sameAsMark(r)?"":' <span class="s">'+matTag(r)+esc(sizeTxt(r.size))+'</span>'}</span><span class="q">${live?orderQtyOf(r)+" × "+dims:"<b>still to count</b>"} · ${esc(r.source_sheet||"no drawing")}</span>${r.note||r.est_note?`<span class="nt">${r.est_note?`<b class="yn">Your note: ${esc(String(r.est_note))}</b>${r.note?" · ":""}`:""}${esc(String(r.note||""))}</span>`:""}<span class="w">${w?fmtLb(w)+" lb":"–"}</span>${live?`<button class="lok ${r.line_ok?"on":""}" data-plok="${x.i}" title="${r.line_ok?"Checked. Click to untick.":"Tick when this line matches your own take-off."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button>`:""}</div>`;
   if(sel&&S.tab==="comps")h+=compLineMove(x);
   else if(sel){const cur=TakeoffStore.systemOf(r,S.R);
     h+=`<div class="plmv"><label>Section <select data-psys="${x.i}">${cur===TakeoffStore.UNSORTED?`<option selected disabled>${esc(cur)}</option>`:""}${TakeoffStore.planSections(S.R).map(n=>`<option${n===cur?" selected":""}>${esc(n)}</option>`).join("")}</select></label><span>${live?"Edit it on the drawing.":"Count it on "+esc(r.source_sheet||"its drawing")+"."}</span></div>`}
@@ -2126,7 +2182,7 @@ $("pfull").onclick=()=>panelFull(!S.panelFull);
 // where its editor is. Runs before the list's own handler, which then selects the line as usual.
 $("list").addEventListener("click",e=>{if(!S.panelFull)return;
   if(e.target.closest("button,select,input,label,a,summary,[data-plok],[data-lok],[data-po]"))return;
-  if(e.target.closest("[data-pi],.cf [data-r],.row[data-r],.grp[data-g],[data-mk]"))panelFull(false)},true);
+  if(e.target.closest(".grp[data-g],[data-mk]"))panelFull(false)},true);
 // The panel's width: drag its left edge. Kept in this browser; the drawing refits when you let go.
 (function(){const d=$("pdrag"),M=$("main");let x0=0,w0=0,on=false;
   const clamp=w=>Math.round(Math.max(260,Math.min(w,M.clientWidth-360)));

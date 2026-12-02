@@ -419,6 +419,22 @@
     // Ticked as checked against the estimator's own take-off; any later change to the line clears the tick.
     else if (m.op === "lineOk") r.line_ok = new Date().toISOString();
     else if (m.op === "lineUnok") delete r.line_ok;
+    // THE WHOLE LINE (Mark 2026-12-02: "allow the user to fully change this item if needed, also a note if he
+    // needs to reference something"). Mark, form, material, size and the estimator's own note (est_note,
+    // kept apart from the AI's note). The first value of each is kept (*_was) so the change can be seen.
+    else if (m.op === "fields") {
+      const f = m.f || {}, txt = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+      if (f.size != null && !txt(f.size, 80)) return "Type the size.";
+      if (f.form_type != null && !txt(f.form_type, 80)) return "Choose the form.";
+      let shape = false;
+      [["member_mark", 40], ["form_type", 80], ["material_type", 80], ["size", 80]].forEach(([k, n]) => {
+        if (f[k] == null) return; const v = txt(f[k], n); if (v === String(r[k] || "")) return;
+        if (r[k + "_was"] == null) r[k + "_was"] = r[k] == null ? "" : r[k];
+        r[k] = v; if (k !== "member_mark") shape = true;
+      });
+      if (f.est_note != null) { const v = String(f.est_note).trim().slice(0, 1000); if (v) r.est_note = v; else delete r.est_note; }
+      if (shape) { delete r.line_ok; r.fields_fixed = "set in the Drawings view"; }
+    }
     else if (m.op === "sys") { if (planSections(R).indexOf(m.value) < 0) return "Choose a section."; r.system = m.value; }
     else if (m.op === "dblFix") {
       if (!isDouble(r)) return "That line is no longer flagged.";
