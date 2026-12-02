@@ -127,6 +127,12 @@ app.use(tenantToken.middleware);
 const subscriptions = require('./billing/subscriptions');
 app.use(subscriptions.paywall((p) => tenantToken.TENANT_ROUTES.some((re) => re.test(p))));
 app.get('/api/admin/token-report', (req, res) => res.json(Object.assign({ ok: true }, tenantToken.report())));
+// A page swaps its token for a fresh one for the same shop (see tenantToken.renew).
+app.get('/api/token/renew', (req, res) => {
+  const t = tenantToken.renew(req.get('X-MC-Token') || (req.query && req.query.t) || '');
+  if (!t) return res.status(401).json({ ok: false });
+  res.json({ ok: true, token: t });
+});
 // What the AI has cost: per day, by kind of call, by project and by shop, from the ledger on the volume.
 app.get('/api/admin/ai-cost', (req, res) => res.json(Object.assign({ ok: true }, require('./costLedger').summarize(req.query.days))));
 // Zoho calls per day: which pages and jobs spent the shared allowance, and on which reports.
@@ -2278,8 +2284,38 @@ app.get('/api/takeoff/project-outside/:project_id', async (req, res) => {
 });
 
 // AI take-off LOAD — fetch the saved package for a project (for re-opening the take-off).
+// WHOSE PROJECT IS IT (2026-12-02). A shop's token must open only that shop's take-offs: the token
+// alone proved the shop, not that the project id in the URL is theirs. A project never changes shop,
+// so its shop is kept on the volume after the first read: one data call per project, ever.
+// In warn mode a mismatch is logged and reported ("foreign_project") and still served; in enforce
+// mode it is refused.
+const PROJECT_SHOP_FILE = 'project-shop.json';
+async function projectShop(pid) {
+  pid = String(pid || '');
+  if (!/^\d+$/.test(pid)) return '';
+  const m = filestore.readJson(PROJECT_SHOP_FILE, null) || {};
+  if (m[pid]) return m[pid];
+  const h = await projectHeader(pid, await getAccessToken(), creatorApiBase());
+  const s = String((h && h.manufacture) || '');
+  if (/^\d+$/.test(s)) { m[pid] = s; try { filestore.writeJson(PROJECT_SHOP_FILE, m); } catch (e) {} }
+  return /^\d+$/.test(s) ? s : '';
+}
+async function refuseForeignProject(req, res, pid) {
+  const t = req.tenant;
+  if (!t || t.kind !== 'm') return false;   // no token or a bad one: the tenant middleware has recorded it
+  let shop = '';
+  try { shop = await projectShop(pid); } catch (e) { return false; }   // can't tell: never block on a lookup failure
+  if (!shop || shop === t.id) return false;
+  console.warn('[tenant] foreign_project ' + req.method + ' ' + req.path + ' token m' + t.id + ', project shop ' + shop);
+  tenantToken.note(req, 'foreign_project');
+  if ((process.env.MC_TOKEN_MODE || 'warn').toLowerCase() !== 'enforce') return false;
+  res.status(401).json({ ok: false, error: 'Please reopen this page from Material Compass.', reason: 'foreign_project' });
+  return true;
+}
+
 app.get('/api/takeoff/saved/:project_id', async (req, res) => {
   try {
+    if (await refuseForeignProject(req, res, req.params.project_id)) return;
     const s = await loadSavedTakeoff(req.params.project_id);
     if (!s.found) return res.json(s.damaged ? { ok: true, found: false, damaged: true } : { ok: true, found: false });
     return res.json({ ok: true, found: true, package: s.package, updated_at: s.updated_at, id: s.id });

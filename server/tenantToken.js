@@ -75,7 +75,7 @@ function verify(token) {
   if (!variant) return { error: "bad_signature" };
   lastVariant = variant;
   const exp = Number(expS);
-  if (Date.now() > exp) return { error: "expired", kind, id };
+  if (Date.now() > exp) return { error: "expired", kind, id: kind === "s" ? id.toLowerCase() : id, exp };
   return { kind, id: kind === "s" ? id.toLowerCase() : id, exp, variant };
 }
 
@@ -168,9 +168,29 @@ function middleware(req, res, next) {
   return res.status(401).json({ ok: false, error: "Please reopen this page from Material Compass.", reason: outcome });
 }
 
+// RENEWAL (2026-12-02). A token lives ~12 h, but an estimator keeps a take-off open for days, and every
+// call after that showed "expired" in the report; enforcing would have sent them back to Zoho mid-job.
+// A page trades its token for a fresh one for the SAME shop (mc-token.js, every 20 minutes). Only a
+// token this server signed can be renewed, so nobody gets a shop they weren't given; one that ran out
+// in the last 24 h still renews, for a page left open overnight. Quote links ("q") are never renewed.
+const RENEW_GRACE_MS = 24 * 3600 * 1000;
+function renew(token) {
+  const v = verify(token);
+  if (v.kind !== "m" && v.kind !== "s") return null;
+  if (!v.error || (v.error === "expired" && Date.now() - Number(v.exp) < RENEW_GRACE_MS)) return mint(v.kind, v.id);
+  return null;
+}
+// A route that finds a problem only after reading the record (a project of another shop) records it here.
+function note(req, outcome) {
+  const route = req.method + " " + req.path.replace(/\/\d{6,25}(?=\/|$)/g, "/:id");
+  let page = "";
+  try { const ref = req.get("Referer") || ""; page = ref ? new URL(ref).pathname : ""; } catch (e) {}
+  tally(route, outcome, page);
+}
+
 function report() {
   return { mode: MODE(), secret_configured: SECRET().length >= 32, variant_seen: lastVariant,
            pinned_variant: process.env.MC_TOKEN_VARIANT || null, since, routes: stats, pages };
 }
 
-module.exports = { verify, mint, middleware, report, resetStats, candidates, TENANT_ROUTES };
+module.exports = { verify, mint, renew, note, middleware, report, resetStats, candidates, TENANT_ROUTES };
