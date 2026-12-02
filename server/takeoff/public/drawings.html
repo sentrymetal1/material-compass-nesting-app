@@ -158,8 +158,17 @@ button:disabled{opacity:.5;cursor:default}
 @keyframes blink{50%{opacity:.35}}
 .ocr{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cfe0f0}
 /* Where used: the selected part across the whole job. */
-.used{border-top:3px solid var(--brand);background:#fff;max-height:55%;overflow:auto;padding:12px 16px;box-shadow:0 -8px 20px -10px #0004}
-.main.pfull .used{width:100%;max-width:1040px;margin:0 auto;box-sizing:border-box;border:2px solid var(--brand);border-bottom:0;border-radius:12px 12px 0 0;max-height:60%}
+.used{border-top:3px solid var(--brand);background:#fff;max-height:80%;overflow:auto;padding:8px 12px;box-shadow:0 -8px 20px -10px #0004;resize:vertical;flex:none}
+.ed.edc{font-size:12px}.used .ed.edc{border:0;padding:0;margin:0;background:none;box-shadow:none}.edc .ech{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}.edc .ech b{font-size:13px}.edc .ech .rd{color:#b42318;cursor:help}.edc .ech .am{color:#b45309;cursor:help}
+.edc .ech .was{cursor:help;text-decoration:underline dotted}.edc .ecbtns{margin-left:auto;display:flex;gap:4px}.edc .ecbtns button{min-height:24px;font-size:11.5px;padding:0 8px;margin:0}.edc .ecx{min-width:26px;font-size:13px!important}
+.edc .ecr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:5px 8px;margin-top:4px}.edc .ecr label{display:flex;flex-direction:column;gap:1px;font-size:10.5px;color:var(--mute)}
+.used .edc .ecr input,.used .edc .ecr select{margin:0;min-height:26px;height:26px;font-size:12.5px;border:1px solid #c9d3dc;border-radius:5px;padding:0 5px;width:auto;max-width:190px;box-sizing:border-box;color:var(--ink)}
+.used .edc .ecr input.n{width:56px}.used .edc .ecr input.n2{width:78px}
+.edc .ecn .grow{flex:1 1 260px}.edc .ecn textarea{width:100%;box-sizing:border-box;min-height:26px;font:inherit;font-size:12.5px;color:var(--ink);border:1px solid #c9d3dc;border-radius:5px;padding:4px 6px;resize:vertical}
+.edc .ecn button{min-height:26px;font-size:12px;padding:0 10px;margin:0}.edc .ecn button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.edc .ecn button.pri:disabled{opacity:.45}
+.edc .ecn .edrm{margin-left:auto;color:#b42318}.edc .ai{cursor:help;text-decoration:underline dotted;padding-bottom:6px}.edc .k{font-size:11.5px;color:var(--mute)}.edc #edPw{padding-bottom:6px}
+.edc .edflag{font-size:12px;margin-top:4px}.edc .edflag button{min-height:22px;font-size:11px;padding:0 6px;margin-left:4px}
+.main.pfull .used{width:100%;max-width:1040px;margin:0 auto;box-sizing:border-box;border:2px solid var(--brand);border-bottom:0;border-radius:10px 10px 0 0;max-height:80%}
 .used .ed .edh{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}.used .edview{margin-left:auto;min-height:30px;font-size:12.5px;border-color:var(--brand);color:#1d4670;font-weight:600}
 .used .edsec{border-top:1px solid #eef1f4;padding:8px 0 6px}.used .edst{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5b6b7a;margin-bottom:5px}
 .used .edgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px}.used .edgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}.used .edgrid .w2{grid-column:span 2}
@@ -422,7 +431,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.27 · 2026-12-02 · line editor: Size lists every catalog size for the form and material";
+const VERSION="drawings v1.28 · 2026-12-02 · line editor: three lines, a close button, stretch it from its bottom corner";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1163,7 +1172,7 @@ function renderUsed(){
   // A line with no piece mark (design drawings): just the line and its editor — there is no mark to
   // follow across the job.
   if(!m){const r=selRow();box.hidden=false;
-    box.innerHTML=`<h4>${esc([r.size,r.form_type].filter(Boolean).join(" "))}</h4><div class="sub">${esc(cname(r.component)||"no component")} · no piece mark${S.selSize?" · found on the sheet by its size":""}</div>${editorHtml()}`;
+    box.innerHTML=editorHtml();
     const lm=S.lastMsg;if(lm&&Date.now()<lm.until&&lm.id==="edMsg"){const el=$("edMsg");if(el){el.className=lm.cls;el.innerHTML=lm.html}}return}
   const per=[];let qty=0,lb=0;const sizes={};
   S.sheets.forEach((g,gi)=>{const rs=g.rows.filter(r=>normMark(r.member_mark)===m);if(!rs.length)return;
@@ -1335,40 +1344,43 @@ function edDraftOf(r){const d=S.edDraft;if(d&&d.at===rowIdx(r)&&d.fp===fpOf(r))r
 const edNz=z=>_wn(z).replace(/×/g,"x");
 const edDirty=(r,d)=>d.mark!==(r.member_mark||"")||d.form!==(r.form_type||"")||d.mat!==(r.material_type||"")||edNz(d.size)!==edNz(r.size||"")||d.note!==(r.est_note||"");
 function editorHtml(){
+  // COMPACT (Mark 2026-12-02: "way too big, 2 to 3 lines the most, can be stretched at the bottom; no way of closing it").
+  // 1: what it is + why it's flagged (hover) + weight + Show on drawing + close. 2: every field on one row.
+  // 3: your note (the AI's on hover) + Save / Undo / Remove. Rare fix-it prompts add a line only when they apply.
   const g=S.sheets[S.selG],r=g&&g.rows[S.sel];if(!r)return"";
   const u=Math.max(1,Math.round(Number(r.units)||1)),mm=noteMmMismatch(r),dbl=isDouble(r),ni=TakeoffStore.noteIn(r),gm=TakeoffStore.gradeMismatch(r);
-  const rs=whyOf(r),whyH=rs.red.length||rs.am.length?`<div class="edwhy">${rs.red.map(t=>`<div class="rd">⚑ ${esc(t)}</div>`).join("")}${rs.am.map(t=>`<div class="am">⚠ ${esc(t)}</div>`).join("")}</div>`:"";
+  const rs=whyOf(r),tip=rs.red.map(t=>"⚑ "+t).concat(rs.am.map(t=>"⚠ "+t)).join("\n");
   const d=edDraftOf(r),L=catLists(),forms=Object.keys(L).sort();if(d.form&&forms.indexOf(d.form)<0)forms.unshift(d.form);
   const mats=d.form&&L[d.form]?Object.keys(L[d.form]).sort():[];if(d.mat&&mats.indexOf(d.mat)<0)mats.unshift(d.mat);
   const sizes=d.form&&d.mat&&L[d.form]&&L[d.form][d.mat]?L[d.form][d.mat]:[];
   const dirty=edDirty(r,d),pv=Object.assign({},r,{form_type:d.form,material_type:d.mat,size:d.size}),pw=rowWeight(pv),cw=rowWeight(r);
   const secs=TakeoffStore.planSections(S.R),sec=TakeoffStore.systemOf(r,S.R);
   const was=["member_mark","form_type","material_type","size"].filter(k=>r[k+"_was"]!=null&&String(r[k+"_was"])!==String(r[k]||"")).map(k=>({member_mark:"Mark",form_type:"Form",material_type:"Material",size:"Size"})[k]+" was "+(r[k+"_was"]||"blank"));
-  return `<div class="ed"><div class="edh">Editing ${esc(r.member_mark||r.item_no||"this line")} on ${esc(g.number)}${S.panelFull?'<button class="edview" data-edview="1" title="Back to the drawings, with this line shown on its sheet">Show on drawing</button>':""}</div>${whyH}
-   <div class="edsec"><div class="edst">Quantity and size on the job</div>
-   <div class="edrow"><label>Qty <input id="edQty" type="number" min="0" step="1" value="${esc(r.quantity)}"></label>${u>1?`<span class="k">× ${u} built = <b>${orderQtyOf(r)}</b></span>`:""}
-   <label>Length <input id="edLen" value="${esc(inStr(r.length_ft))}" title="Inches: 50 3/16, 50.19, or 4'-2 3/16&quot;"> in</label>${isAreaForm(d.form||r.form_type)||Number(r.width_ft)>0?`<label>Width <input id="edWid" value="${esc(inStr(r.width_ft))}" placeholder="width" title="Inches: 11 1/4, 11.25, or 1'-0&quot;"> in</label>`:""}<span class="k">${cw?"<b>"+fmtLb(cw)+" lb</b>":"not weighed"}</span></div>
-   ${r.width_was_ft!=null?`<div class="k">Width was ${esc(inStr(r.width_was_ft)||"not set")} in.</div>`:""}${r.qty_was!=null||r.length_was_ft!=null?`<div class="k">${r.qty_was!=null?"Qty was "+esc(r.qty_was)+". ":""}${r.length_was_ft!=null?"Length was "+esc(inStr(r.length_was_ft))+" in.":""}</div>`:""}</div>
-   ${mm?`<div class="edflag">⚠ Length ${Math.round(mm.row_in*10)/10}" but the note says ${mm.mm} mm = ${Math.round(mm.note_in*10)/10}" <button data-ed="useMm">Use ${Math.round(mm.note_in*10)/10}"</button><button data-ed="keepMm">Keep ${Math.round(mm.row_in*10)/10}"</button></div>`:""}
-   ${dbl?`<div class="edflag">⚠ May be counted twice: the Qty already covers the assemblies <button data-ed="dblFix">Qty ÷ ${u}</button><button data-ed="dblKeep">Keep</button></div>`:""}
-   ${ni?`<div class="edflag">⚠ Length ${esc(inStr(r.length_ft))}" but the note says ${ni.note_in}" — a conversion slip <button data-ed="useIn">Use ${ni.note_in}"</button><button data-ed="keepIn">Keep ${esc(inStr(r.length_ft))}"</button></div>`:""}
-   ${gm?`<div class="edflag">⚠ The drawing says ${gm.drawing} stainless; this line is ${esc(gm.line)}. Change the material below, or <button data-ed="gradeOk">${esc(gm.line)} is right</button></div>`:""}
-   ${flagsOf(r).filter(t=>/record number/.test(t)).map(t=>`<div class="edflag">⚠ ${esc(t)}</div>`).join("")}
-   ${(rd=>rd?`<div class="edflag">⚠ ${esc(rdText(rd))}. <button data-ed="readOk">Checked against the drawing</button></div>`:"")(TakeoffStore.readDoubt(S.R,r))}
-   <div class="edsec"><div class="edst">What it is</div>
-   <div class="edgrid"><label>Mark <input id="edMark" value="${esc(d.mark)}" placeholder="none" maxlength="40"></label>
-     <label>Form <select id="edForm">${forms.map(f=>`<option${f===d.form?" selected":""}>${esc(f)}</option>`).join("")}</select></label>
-     <label>Material <select id="edMat">${mats.length?mats.map(m=>`<option${m===d.mat?" selected":""}>${esc(m)}</option>`).join(""):'<option value="">—</option>'}</select></label>
-     <label class="w2">Size <select id="edSize">${(()=>{const cur=edNz(d.size),list=sizes.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),hit=list.find(z=>edNz(z)===cur);return (hit||!d.size?"":`<option value="${esc(d.size)}" selected>${esc(d.size)} (not in the catalog)</option>`)+(list.length?list.map(z=>`<option value="${esc(z)}"${z===hit?" selected":""}>${esc(z)}</option>`).join(""):(d.size?"":'<option value="">Choose the form and material first</option>'))})()}</select></label></div>
-   ${was.length?`<div class="k">${esc(was.join(" · "))}.</div>`:""}</div>
-   <div class="edsec"><div class="edst">Where it goes</div>
-   <div class="edrow"><label>Component <select id="edComp">${(projComps().length?projComps().map(c=>c.name):[cname(r.component)]).map(n=>`<option${cname(n).toLowerCase()===cname(r.component).toLowerCase()?" selected":""}>${esc(n)}</option>`).join("")}</select></label>
-     <label>Section <select id="edSec">${sec===TakeoffStore.UNSORTED?`<option selected disabled>${esc(sec)}</option>`:""}${secs.map(n=>`<option${n===sec?" selected":""}>${esc(n)}</option>`).join("")}</select></label></div></div>
-   <div class="edsec"><div class="edst">Notes</div>
-   <label class="ednote">Your note <textarea id="edNote" rows="2" maxlength="1000" placeholder="Anything to remember or reference: a detail, an RFI, what you checked it against">${esc(d.note)}</textarea></label>
-   ${r.note?`<div class="edai"><b>AI's note:</b> ${esc(r.note)}</div>`:""}</div>
-   <div class="edrow edfoot"><button class="pri" data-edsave="1"${dirty?"":" disabled"}>Save changes</button>${dirty?`<button data-edundo="1">Undo changes</button><span class="k">${pw?"New weight <b>"+fmtLb(pw)+" lb</b>":d.size?'<span style="color:var(--ylw)">That size isn\'t in the catalog for this form and material: it would not be weighed.</span>':""}</span>`:'<span class="k">Mark, form, material, size and your note save with this button. Qty, length, component and section save as you change them.</span>'}
-     <button data-ed="del" class="edrm" title="Take this line out of the take-off. It is kept, so you can restore it.">Remove line</button></div>
+  if(r.qty_was!=null)was.push("Qty was "+r.qty_was);if(r.length_was_ft!=null)was.push("Length was "+inStr(r.length_was_ft)+" in");if(r.width_was_ft!=null)was.push("Width was "+(inStr(r.width_was_ft)||"not set")+" in");
+  const sz=(()=>{const cur=edNz(d.size),list=sizes.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),hit=list.find(z=>edNz(z)===cur);
+    return (hit||!d.size?"":`<option value="${esc(d.size)}" selected>${esc(d.size)} (not in the catalog)</option>`)+(list.length?list.map(z=>`<option value="${esc(z)}"${z===hit?" selected":""}>${esc(z)}</option>`).join(""):(d.size?"":'<option value="">—</option>'))})();
+  const fix=[mm?`⚠ Length ${Math.round(mm.row_in*10)/10}" but the note says ${mm.mm} mm = ${Math.round(mm.note_in*10)/10}" <button data-ed="useMm">Use ${Math.round(mm.note_in*10)/10}"</button><button data-ed="keepMm">Keep</button>`:"",
+    dbl?`⚠ May be counted twice: the Qty already covers the assemblies <button data-ed="dblFix">Qty ÷ ${u}</button><button data-ed="dblKeep">Keep</button>`:"",
+    ni?`⚠ Length ${esc(inStr(r.length_ft))}" but the note says ${ni.note_in}" <button data-ed="useIn">Use ${ni.note_in}"</button><button data-ed="keepIn">Keep</button>`:"",
+    gm?`⚠ The drawing says ${gm.drawing} stainless; this line is ${esc(gm.line)} <button data-ed="gradeOk">${esc(gm.line)} is right</button>`:"",
+    ...flagsOf(r).filter(t=>/record number/.test(t)).map(t=>"⚠ "+esc(t)),
+    (rd=>rd?`⚠ ${esc(rdText(rd))} <button data-ed="readOk">Checked against the drawing</button>`:"")(TakeoffStore.readDoubt(S.R,r))].filter(Boolean);
+  const sel=(id,opts,cur)=>`<select id="${id}">${opts.map(o=>`<option${o===cur?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
+  return `<div class="ed edc"><div class="ech"><b>Editing ${esc(r.member_mark||r.item_no||"this line")} on ${esc(g.number)}</b>${tip?`<span class="${rs.red.length?"rd":"am"}" title="${esc(tip)}" aria-label="${esc(tip)}">${rs.red.length?"⚑":"⚠"}</span>`:""}<span class="k">${cw?fmtLb(cw)+" lb":"not weighed"}${u>1?" · × "+u+" built = "+orderQtyOf(r):""}</span>${was.length?`<span class="k was" title="${esc(was.join("\n"))}">changed ⓘ</span>`:""}
+     <span class="ecbtns">${S.panelFull?'<button data-edview="1" title="Back to the drawings, with this line shown on its sheet">Show on drawing</button>':""}<button class="ecx" data-edclose="1" title="Close" aria-label="Close the editor">✕</button></span></div>
+   <div class="ecr"><label>Qty<input id="edQty" type="number" min="0" step="1" value="${esc(r.quantity)}" class="n"></label>
+     <label>Length<input id="edLen" value="${esc(inStr(r.length_ft))}" class="n2" title="Inches: 50 3/16, 50.19, or 4'-2 3/16&quot;"></label>
+     ${isAreaForm(d.form||r.form_type)||Number(r.width_ft)>0?`<label>Width<input id="edWid" value="${esc(inStr(r.width_ft))}" class="n2" placeholder="width" title="Inches: 11 1/4, 11.25, or 1'-0&quot;"></label>`:""}
+     <label>Mark<input id="edMark" value="${esc(d.mark)}" placeholder="none" maxlength="40" class="n2"></label>
+     <label>Form${sel("edForm",forms,d.form)}</label>
+     <label>Material${mats.length?sel("edMat",mats,d.mat):'<select id="edMat"><option value="">—</option></select>'}</label>
+     <label>Size<select id="edSize">${sz}</select></label>
+     <label>Component<select id="edComp">${(projComps().length?projComps().map(c=>c.name):[cname(r.component)]).map(n=>`<option${cname(n).toLowerCase()===cname(r.component).toLowerCase()?" selected":""}>${esc(n)}</option>`).join("")}</select></label>
+     <label>Section<select id="edSec">${sec===TakeoffStore.UNSORTED?`<option selected disabled>${esc(sec)}</option>`:""}${secs.map(n=>`<option${n===sec?" selected":""}>${esc(n)}</option>`).join("")}</select></label></div>
+   <div class="ecr ecn"><label class="grow">Your note<textarea id="edNote" rows="1" maxlength="1000" placeholder="Anything to remember or reference: a detail, an RFI, what you checked it against">${esc(d.note)}</textarea></label>${r.note?`<span class="k ai" title="${esc("AI's note: "+r.note)}">AI note ⓘ</span>`:""}
+     <button class="pri" data-edsave="1"${dirty?"":" disabled"} title="Saves the mark, form, material, size and your note. Qty, length, component and section save as you change them.">Save</button>${dirty?'<button data-edundo="1">Undo</button>':""}<span class="k" id="edPw">${dirty?(pw?"→ "+fmtLb(pw)+" lb":d.size?'<span style="color:var(--ylw)">not in the catalog: no weight</span>':""):""}</span>
+     <button data-ed="del" class="edrm" title="Take this line out of the take-off. It is kept, so you can restore it.">Remove</button></div>
+   ${fix.map(x=>`<div class="edflag">${x}</div>`).join("")}
    <div class="edmsg" id="edMsg"></div></div>`}
 // The draft follows what is typed; a new form or material refreshes the choices below it.
 function edRead(){const r=selRow();if(!r)return null;const d=Object.assign({},edDraftOf(r));
@@ -1376,9 +1388,9 @@ function edRead(){const r=selRow();if(!r)return null;const d=Object.assign({},ed
   ["mark:edMark","form:edForm","mat:edMat","size:edSize","note:edNote"].forEach(p=>{const[k,id]=p.split(":"),x=v(id);if(x!=null)d[k]=x});
   S.edDraft=d;return d}
 function edPreview(){const r=selRow(),d=S.edDraft;if(!r||!d)return;const b=document.querySelector("[data-edsave]");const dirty=edDirty(r,d);
-  if(b)b.disabled=!dirty;if(!dirty)return;const k=document.querySelector(".edfoot .k");
+  if(b)b.disabled=!dirty;if(!dirty)return;const k=$("edPw");
   if(k){const pw=rowWeight(Object.assign({},r,{form_type:d.form,material_type:d.mat,size:d.size}));
-    k.innerHTML=pw?"New weight <b>"+fmtLb(pw)+" lb</b>":d.size?'<span style="color:var(--ylw)">That size isn\'t in the catalog for this form and material: it would not be weighed.</span>':""}}
+    k.innerHTML=pw?"→ "+fmtLb(pw)+" lb":d.size?'<span style="color:var(--ylw)">That size isn\'t in the catalog for this form and material: it would not be weighed.</span>':""}}
 // On a drawing where the part is printed but not taken off: add a line for it here.
 function addHtml(){
   const m=S.selMark,A=act(),g=S.sheets[A&&A.cur];if(!m||!g||!printedOnly(g,m))return"";
@@ -1420,6 +1432,7 @@ $("used").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="edM
   if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();if(e.target.id==="addQty")$("addBtn").click();else e.target.blur()}});
 $("used").addEventListener("click",e=>{
   if(e.target.closest("[data-edview]")){panelFull(false);return}
+  if(e.target.closest("[data-edclose]")){S.planSel=null;clearPart();return}
   if(e.target.closest("[data-edundo]")){S.edDraft=null;S.usedLater=false;renderUsed();return}
   if(e.target.closest("[data-edsave]")){const r=selRow(),d=edRead();if(!r||!d)return;
     doEdit("fields",{i:rowIdx(r),fp:fpOf(r),f:{member_mark:d.mark,form_type:d.form,material_type:d.mat,size:d.size,est_note:d.note}},$("edMsg")).then(x=>{if(x&&x.ok){S.edDraft=null;S.usedLater=false;renderUsed()}});return}
