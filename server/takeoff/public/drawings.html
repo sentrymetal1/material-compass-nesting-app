@@ -178,7 +178,16 @@ button:disabled{opacity:.5;cursor:default}
 .panel .row .m,.panel .row .s,.panel .row .w{font-size:11px}.panel .row .meta,.panel .row .fl{font-size:10px}
 .panel .cfh{gap:6px}.panel .cfh h3{font-size:13px}.panel .cfh .t{font-size:10.5px}
 .panel .cfs{font-size:9.5px;margin:9px 0 3px}.panel .iss{font-size:10.5px;padding:4px 7px;margin:3px 0}
-.panel .cl{font-size:11px;grid-template-columns:12px 44px minmax(0,1fr) auto auto 18px;gap:0 6px;align-items:center;padding:3px 2px}
+/* A LINE IN TWO ROWS (Mark 2026-12-01: "the check box is smooshed against the wall; organize the information"):
+   symbol | mark + size | weight | tick, and under it the quantity × dimensions. */
+.panel .cl{font-size:11.5px;grid-template-columns:18px minmax(0,1fr) auto 22px;grid-template-rows:auto auto;gap:1px 8px;align-items:center;padding:6px 8px 6px 6px}
+.panel .cl .ic{grid-column:1;grid-row:1/3;align-self:center;font-size:13px}
+.panel .cl .ms{grid-column:2;grid-row:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel .cl .ms .m{font-weight:700}
+.panel .cl .w{grid-column:3;grid-row:1;text-align:right}
+.panel .cl .q{grid-column:2/4;grid-row:2}
+.panel .cl .lok{grid-column:4;grid-row:1/3;justify-self:center;align-self:center;width:18px;height:18px;min-height:0;min-width:0;box-sizing:border-box;font-size:12px;line-height:14px}
+.panel .cfd{margin:8px 0 2px}.panel .cfd summary{font-size:11px;font-weight:700;color:#b42318;cursor:pointer;padding:3px 0}
 .panel .cl .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .panel .cl .q{color:var(--mute);white-space:nowrap;font-size:10.5px;font-variant-numeric:tabular-nums}
 .panel .cl .q .nowid{color:#b42318;font-weight:700}
@@ -354,7 +363,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.18 · 2026-12-01 · one symbol per line (red ⚑ doesn't add up, amber ⚠ AI not sure), reasons on hover and in the line's editor";
+const VERSION="drawings v1.19 · 2026-12-01 · lines in two rows (mark + size, weight, tick / qty × size); To check folded; one save message";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -580,9 +589,11 @@ function renderConfirm(){
   // components this drawing is filed under are folded away below them.
   if(c.state!=="done")h+=`<div class="cfhow">Check each line against the drawing (click a line to see it on the sheet), fix or add what's wrong, then press <b>Checked</b> below the lines.</div>`;
   const lg=TakeoffStore.sheetLegibility(S.R,g.number);
-  if(is.n){h+=`<div class="cfs">To check (${is.n})</div>`;
+  // Folded to one line: each flagged line already carries its ⚑. Open by itself only for parts printed here with
+  // no take-off line, which nothing else on the panel shows.
+  if(is.n){h+=`<details class="cfd"${is.missing.length?" open":""}><summary>⚑ To check (${is.n})${is.flagged.length?` · ${is.flagged.length} line${is.flagged.length===1?"":"s"} flagged`:""}${is.missing.length?` · ${is.missing.length} part${is.missing.length===1?"":"s"} with no line`:""}</summary>`;
     is.flagged.forEach(x=>{h+=`<div class="iss bad" data-r="${x.i}" role="button" tabindex="0" title="${esc(x.f.join("\n"))}"><b>⚑ ${esc(x.r.member_mark||x.r.item_no||"–")}</b><span class="one">${esc(x.f.join(" · "))}</span></div>`});
-    is.missing.forEach(x=>{h+=`<div class="iss miss" data-mk="${esc(x.m)}" role="button" tabindex="0"><b>✗ ${esc(markLabel(x.m))}</b><span>Printed on this drawing (${x.n}×) with no take-off line here. Check for a missed quantity.</span></div>`})}
+    is.missing.forEach(x=>{h+=`<div class="iss miss" data-mk="${esc(x.m)}" role="button" tabindex="0"><b>✗ ${esc(markLabel(x.m))}</b><span>Printed on this drawing (${x.n}×) with no take-off line here. Check for a missed quantity.</span></div>`});h+=`</details>`}
   else if(!is.reading)h+=`<div class="cfs" style="color:var(--grn)">Nothing flagged on this drawing</div>`;
   if(is.reading)h+=`<div style="font-size:12.5px;color:var(--mute);margin-top:8px"><span class="spin"></span>Still reading this drawing for part marks; more may show up.</div>`;
   else if(is.unread)h+=`<div style="font-size:12.5px;color:var(--ylw);margin-top:8px">This drawing couldn't be read for part marks, so missed parts can't be found automatically. Check it by eye.</div>`;
@@ -597,7 +608,7 @@ function renderConfirm(){
     const rs=whyOf(r),tip=rs.red.map(t=>"⚑ "+t).concat(rs.am.map(t=>"⚠ "+t)).join("\n");
     const ic=rs.red.length?'<span class="ic bad" title="'+esc(tip)+'" aria-label="Doesn\'t add up: '+esc(tip)+'">⚑</span>':
       rs.am.length?'<span class="ic am" title="'+esc(tip)+'" aria-label="The AI wasn\'t sure: '+esc(tip)+'">⚠</span>':pr===true?'<span class="ic ok" title="Found printed on this drawing">✓</span>':pr===false?'<span class="ic no" title="Not found printed on this drawing by the reader. Check it is on this drawing.">?</span>':'<span class="ic no">·</span>';
-    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="m">${esc(r.member_mark||r.item_no||"–")}</span><span class="s">${matTag(r)}${esc(sizeTxt(r.size))}</span><span class="q">${orderQtyOf(r)} × ${Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × ":isAreaForm(r.form_type)?'<b class="nowid" title="Plate is weighed by its area: type the width on this line">width?</b> × ':""}${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><button class="lok ${r.line_ok?"on":""}" data-lok="${i}" title="${r.line_ok?"Checked against your own take-off. Click to untick.":"Tick when this line matches your own take-off. Changing the line clears the tick."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button></div>`});
+    h+=`<div class="cl ${gi===S.selG&&i===S.sel?"sel":""}" data-r="${i}" tabindex="0" role="button" title="${esc([r.size,r.form_type].filter(Boolean).join(" "))}${pr===false?" · not found printed on this drawing":""}">${ic}<span class="ms"><span class="m">${esc(r.member_mark||r.item_no||"–")}</span> <span class="s">${matTag(r)}${esc(sizeTxt(r.size))}</span></span><span class="q">${orderQtyOf(r)} × ${Number(r.width_ft)>0?esc(widTxt(r.width_ft))+" × ":isAreaForm(r.form_type)?'<b class="nowid" title="Plate is weighed by its area: type the width on this line">width?</b> × ':""}${esc(ftin(r.length_ft))}</span><span class="w">${w?fmtLb(w)+" lb":"–"}</span><button class="lok ${r.line_ok?"on":""}" data-lok="${i}" title="${r.line_ok?"Checked against your own take-off. Click to untick.":"Tick when this line matches your own take-off. Changing the line clears the tick."}" aria-label="${r.line_ok?"Checked":"Not checked"}">${r.line_ok?"✓":""}</button></div>`});
   h+=needCountHtml(g)+removedHtml(g)+newLineHtml(g)+'<div class="edmsg" id="nlDone"></div>'+alsoHtml();
   if(c.state==="done")h+=`<div class="cfdone">✓ Checked${c.at?" on "+esc(new Date(c.at).toLocaleDateString()):""}. <button data-cf="undo">Undo</button>${nx>-1?'<button class="cfnext" data-cf="next">Next to check ›</button>':""}</div>`;
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
@@ -1236,7 +1247,7 @@ function renderSave(s,detail){const el=$("foot");if(!el)return;
   el.style.color=s==="failed"||s==="full"?"var(--red)":s==="saved"?"var(--grn)":"var(--mute)";
   el.textContent=s==="pending"?"Changes kept in this browser; saving to the project shortly."
     :s==="saving"?"Saving to the project…":s==="saved"?"Saved to the project"+(tm?" · "+tm:"")+"."
-    :s==="failed"?"Not saved to the project yet"+(detail?": "+detail:"")+". Your changes are kept in this browser and save with your next change."
+    :s==="failed"?"Not saved to the project yet"+(detail?": "+String(detail).replace(/[.\s]+$/,""):"")+"."+(/kept in this browser/i.test(String(detail||""))?"":" Your changes are kept in this browser and save with your next change.")
     :s==="full"?detail:"Changes you make here are saved to the project."}
 if(STORE)STORE.onStatus(renderSave);
 if(STORE)STORE.onStatus(()=>renderSaveChip());
