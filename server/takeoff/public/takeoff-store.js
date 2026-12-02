@@ -17,7 +17,7 @@
   const PKG_FIELDS = { rows: null, fittings: null, synopsis: null, notes: null, cost_usd: null, drawing_files: [], labor: null, quote_notes: [],
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
-    labor_methods: null, cost_summary: null, material_confirm: null, scales: null, work: null,
+    labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
     addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
@@ -315,6 +315,29 @@
     arr(R && R.rows).forEach((x) => { if (x && !x.deleted && String(x.component || "").trim().toLowerCase() === k) { n++; u = Math.max(u, Math.round(Number(x.units) || 1)); } });
     return { lines: n, units: u || 1 };
   }
+  // CHECK BY SYSTEM (Mark 2026-12-02: "confirm the larger fabrication items first … then go drawing to drawing").
+  // Every line belongs to one system; the Plan lists them heaviest first. The AI may tag a line (r.system);
+  // otherwise it is sorted here from its shape and note, and the estimator can move it (op "sys").
+  const SYSTEMS = ["Columns & bases", "Beams & framing", "Bracing", "Stairs, rails & grating", "Bearings, clips & embeds", "Misc. & brackets"];
+  function systemOf(r) {
+    if (!r) return SYSTEMS[5];
+    if (r.system && SYSTEMS.indexOf(r.system) > -1) return r.system;
+    const f = String(r.form_type || "").toLowerCase(), nt = String(r.note || "").toLowerCase();
+    const t = [r.form_type, r.size, r.member_mark, r.note, r.component].join(" ").toLowerCase();
+    // "between columns", "per column bay" place a part; they don't make it a column part.
+    const near = /\b(between|at|to|from|per|each|by|beside|near|along|over)\s+(the\s+)?(each\s+)?columns?(\s+(bays?|lines?|grids?))?\b|\bcolumn\s+(bays?|lines?|grids?)\b/g;
+    const tc = t.replace(near, " "), nc = nt.replace(near, " ");
+    if (/stair|ladder|rail|guard|stringer|\btreads?\b|landing|grating|toe ?plate|kick ?plate/.test(t)) return SYSTEMS[3];
+    if (/bracket/.test(t)) return SYSTEMS[5];
+    if (/\bbrac(e|es|ed|ing)\b|x-brace|kicker/.test(t)) return SYSTEMS[2];
+    if (/beam|channel|joist/.test(f)) return /\bcolumns?\b/.test(nc) && !/beam|girder|header|lintel/.test(nt) ? SYSTEMS[0] : SYSTEMS[1];
+    if (/stiffener|\bon w\d|w-beam/.test(t)) return SYSTEMS[1];
+    if (/\bcolumns?\b|base ?plate|cap ?plate|anchor ?(rod|bolt)|\bab-?\d|leveling plate/.test(tc)) return SYSTEMS[0];
+    if (/bearing|embed|\bclips?\b|lintel|uplift|masonry|mounting plate|\bsill/.test(t)) return SYSTEMS[4];
+    if (/beam|girder|joist|\bgirts?\b|purlin|header|framing|track|transfer/.test(t)) return SYSTEMS[1];
+    return SYSTEMS[5];
+  }
+
   function applyEdit(R, m) {
     const rows = arr(R.rows), i = Number(m.i), r = rows[i];
     if (m.op !== "add" && m.op !== "new" && (!r || fp(r) !== m.fp)) return "That line changed a moment ago. It has been refreshed; try again.";
@@ -344,6 +367,7 @@
     // Ticked as checked against the estimator's own take-off; any later change to the line clears the tick.
     else if (m.op === "lineOk") r.line_ok = new Date().toISOString();
     else if (m.op === "lineUnok") delete r.line_ok;
+    else if (m.op === "sys") { if (SYSTEMS.indexOf(m.value) < 0) return "Choose a system."; r.system = m.value; }
     else if (m.op === "dblFix") {
       if (!isDouble(r)) return "That line is no longer flagged.";
       const u = units(r); r.qty_was = r.quantity; r.quantity = Math.max(1, Math.round(Number(r.quantity) / u));
@@ -403,5 +427,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, senseFlags, sameSheet, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, systemOf, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();
