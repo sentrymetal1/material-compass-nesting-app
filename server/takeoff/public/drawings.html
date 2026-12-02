@@ -168,7 +168,11 @@ button:disabled{opacity:.5;cursor:default}
 .edc .ecn button{min-height:26px;font-size:12px;padding:0 10px;margin:0}.edc .ecn button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.edc .ecn button.pri:disabled{opacity:.45}
 .edc .ecn .edrm{margin-left:auto;color:#b42318}.edc .ai{cursor:help;text-decoration:underline dotted;padding-bottom:6px}.edc .k{font-size:11.5px;color:var(--mute)}.edc #edPw{padding-bottom:6px}
 .edc .edflag{font-size:12px;margin-top:4px}.edc .edflag button{min-height:22px;font-size:11px;padding:0 6px;margin-left:4px}
-.main.pfull .used{width:100%;max-width:1040px;margin:0 auto;box-sizing:border-box;border:2px solid var(--brand);border-bottom:0;border-radius:10px 10px 0 0;max-height:80%}
+.main .used{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(1040px,calc(100vw - 40px));box-sizing:border-box;z-index:30;border:2px solid var(--brand);border-bottom:0;border-radius:10px 10px 0 0;max-height:70vh;box-shadow:0 -10px 30px -8px #0005}
+.main:not(.pfull):not(.nopanel) .used{left:calc((100vw - var(--pw,310px) + 48px) / 2);width:min(1040px,calc(100vw - var(--pw,310px) - 88px))}
+.used .usedmore{margin-top:6px;border-top:1px solid #eef1f4;padding-top:5px;font-size:12px}.used .usedmore summary{cursor:pointer;color:#44525f}.used .usedmore summary .warn{color:var(--ylw);font-weight:600}
+.used .usedmore table{margin-top:4px}.used .usedmore .sub{margin:4px 0}
+@media(max-width:900px){.main .used{position:static;transform:none;width:auto;border-radius:0;border-width:3px 0 0}}
 .used .ed .edh{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}.used .edview{margin-left:auto;min-height:30px;font-size:12.5px;border-color:var(--brand);color:#1d4670;font-weight:600}
 .used .edsec{border-top:1px solid #eef1f4;padding:8px 0 6px}.used .edst{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5b6b7a;margin-bottom:5px}
 .used .edgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px}.used .edgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}.used .edgrid .w2{grid-column:span 2}
@@ -431,7 +435,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.30 · 2026-12-02 · the drawing no longer shrinks after full screen: a hidden drawing is fitted when it shows again";
+const VERSION="drawings v1.31 · 2026-12-02 · line editor docked at the bottom centre in both views; a mark's across-the-job summary folds under it";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1187,17 +1191,17 @@ function renderUsed(){
   const cell=h=>!h.parts?"–":h.read<h.parts?'<span title="Still being read">reading…</span>':String(h.n);
   const pending=S.sheets.some(g=>partsOf(g).some(p=>!S.marks[keyOf(p)]));
   box.hidden=false;
-  box.innerHTML=`<h4>${esc(markLabel(m))}</h4>
-   <div class="sub">${esc(sz.join(" · "))}${sz.length>1?' <span class="warn">· '+sz.length+" different sizes use this mark</span>":""}</div>
-   <div class="tot"><span>Total in take-off <b>${qty.toLocaleString()}</b> pcs</span><span><b>${lb?fmtLb(lb):"–"}</b> lb</span><span>on <b>${per.length}</b> drawing${per.length===1?"":"s"}</span></div>
-   ${editorHtml()}${addHtml()}
+  const edH=editorHtml(),addH=addHtml(),moreOpen=!edH||!!addH||!!S.usedMoreOpen;
+  box.innerHTML=`${edH?"":`<h4>${esc(markLabel(m))}</h4>`}${edH}
+   <details class="usedmore"${moreOpen?" open":""}><summary><b>${esc(markLabel(m))}</b> across the job: <b>${qty.toLocaleString()}</b> pcs · <b>${lb?fmtLb(lb):"–"}</b> lb · on <b>${per.length}</b> drawing${per.length===1?"":"s"}${miss.length?` · <span class="warn">printed on ${miss.length} more with no line</span>`:""}${sz.length>1?` · <span class="warn">${sz.length} sizes use this mark</span>`:""}</summary>
+   <div class="sub">${esc(sz.join(" · "))}</div>${addH}
    ${miss.length?`<div class="sub warn">Also printed on ${miss.length} drawing${miss.length===1?"":"s"} with no take-off line for it. Check ${miss.length===1?"it":"them"} for a missed quantity.</div>`:""}
    ${hk?`<div class="sub">${S.marks[hk]&&S.marks[hk].words?(hereHits?`Boxed on this sheet: <b>${hereHits}</b> place${hereHits===1?"":"s"}${pa?" (printed as <b>"+esc(pa)+"</b>)":""}${hereHits>1?' · <a href="#" data-step="1">next ›</a>':""}`:"Not found printed on this sheet by the drawing reader."):S.marks[hk]&&S.marks[hk].err?"This sheet couldn't be read for part marks.":'<span class="spin"></span>This sheet is still being read for part marks.'}</div>`:""}
    ${all.length>1?`<table><thead><tr><th>Drawing</th><th class="n">Qty</th><th class="n">lb</th><th class="n" title="How often the mark is printed on the drawing: views, callouts and the parts list. Not a quantity.">Printed</th></tr></thead><tbody>
    ${all.map(p=>p.miss?`<tr class="go miss ${p.gi===A.cur?"here":""}" data-g="${p.gi}" data-r="-1" title="Printed on this drawing, but the take-off has no line for it here"><td>${esc(p.g.number)} ⚠</td><td class="n">not in take-off</td><td class="n">–</td><td class="n">${p.miss}</td></tr>`
       :`<tr class="go ${p.gi===A.cur?"here":""}" data-g="${p.gi}" data-r="${p.row}"><td>${esc(p.g.number)}</td><td class="n">${p.q.toLocaleString()}</td><td class="n">${p.w?fmtLb(p.w):"–"}</td><td class="n">${cell(p.h)}</td></tr>`).join("")}
    </tbody></table>`:""}
-   ${pending?'<div class="note">Some drawings are still being read, so more may appear.</div>':""}`;
+   ${pending?'<div class="note">Some drawings are still being read, so more may appear.</div>':""}</details>`;
   // Keep the last "Saved ✓" / "Not saved" across redraws, for a few seconds.
   const lm=S.lastMsg;if(lm&&Date.now()<lm.until){const el=$(lm.id);if(el){el.className=lm.cls;el.innerHTML=lm.html}}
 }
@@ -1442,6 +1446,7 @@ $("used").addEventListener("change",e=>{const r=selRow();if(!r)return;
     if(ft==null){m.className="edmsg bad";m.textContent="Not a width. Type inches, like 11 1/4, or feet and inches, like 1'-0\".";return}
     if(Math.abs(ft-(Number(r.width_ft)||0))<1e-4)return;doEdit("width",{i:rowIdx(r),fp:fpOf(r),value:ft},m)}});
 $("used").addEventListener("input",e=>{if(/^(edMark|edSize|edNote)$/.test(e.target.id)){edRead();edPreview()}});
+$("used").addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("usedmore"))S.usedMoreOpen=e.target.open},true);
 $("used").addEventListener("focusout",()=>{setTimeout(()=>{if(S.usedLater&&!$("used").contains(document.activeElement))renderUsed()},50)});
 $("used").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="edMark"||e.target.id==="edSize")){e.preventDefault();edRead();const b=document.querySelector("[data-edsave]");if(b&&!b.disabled)b.click();return}
   if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();if(e.target.id==="addQty")$("addBtn").click();else e.target.blur()}});
