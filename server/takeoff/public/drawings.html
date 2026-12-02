@@ -422,7 +422,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.26 · 2026-12-02 · line editor: a prominent card (centred in full screen); change mark, form, material, size, section; your own note; full screen stays when you pick another line";
+const VERSION="drawings v1.27 · 2026-12-02 · line editor: Size lists every catalog size for the form and material";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1332,7 +1332,8 @@ function inStr(ft){const L=(Number(ft)||0)*12;if(!(L>0))return"";let w=Math.floo
    from the catalog so the line is still weighed, and the weight preview shows what the change does. */
 function edDraftOf(r){const d=S.edDraft;if(d&&d.at===rowIdx(r)&&d.fp===fpOf(r))return d;
   return{at:rowIdx(r),fp:fpOf(r),mark:r.member_mark||"",form:r.form_type||"",mat:r.material_type||"",size:r.size||"",note:r.est_note||""}}
-const edDirty=(r,d)=>d.mark!==(r.member_mark||"")||d.form!==(r.form_type||"")||d.mat!==(r.material_type||"")||d.size!==(r.size||"")||d.note!==(r.est_note||"");
+const edNz=z=>_wn(z).replace(/×/g,"x");
+const edDirty=(r,d)=>d.mark!==(r.member_mark||"")||d.form!==(r.form_type||"")||d.mat!==(r.material_type||"")||edNz(d.size)!==edNz(r.size||"")||d.note!==(r.est_note||"");
 function editorHtml(){
   const g=S.sheets[S.selG],r=g&&g.rows[S.sel];if(!r)return"";
   const u=Math.max(1,Math.round(Number(r.units)||1)),mm=noteMmMismatch(r),dbl=isDouble(r),ni=TakeoffStore.noteIn(r),gm=TakeoffStore.gradeMismatch(r);
@@ -1358,8 +1359,7 @@ function editorHtml(){
    <div class="edgrid"><label>Mark <input id="edMark" value="${esc(d.mark)}" placeholder="none" maxlength="40"></label>
      <label>Form <select id="edForm">${forms.map(f=>`<option${f===d.form?" selected":""}>${esc(f)}</option>`).join("")}</select></label>
      <label>Material <select id="edMat">${mats.length?mats.map(m=>`<option${m===d.mat?" selected":""}>${esc(m)}</option>`).join(""):'<option value="">—</option>'}</select></label>
-     <label class="w2">Size <input id="edSize" list="edSizes" value="${esc(d.size)}" autocomplete="off" placeholder="${esc(sizes[0]||"size")}"></label>
-     <datalist id="edSizes">${sizes.slice(0,600).map(z=>`<option value="${esc(z)}">`).join("")}</datalist></div>
+     <label class="w2">Size <select id="edSize">${(()=>{const cur=edNz(d.size),list=sizes.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),hit=list.find(z=>edNz(z)===cur);return (hit||!d.size?"":`<option value="${esc(d.size)}" selected>${esc(d.size)} (not in the catalog)</option>`)+(list.length?list.map(z=>`<option value="${esc(z)}"${z===hit?" selected":""}>${esc(z)}</option>`).join(""):(d.size?"":'<option value="">Choose the form and material first</option>'))})()}</select></label></div>
    ${was.length?`<div class="k">${esc(was.join(" · "))}.</div>`:""}</div>
    <div class="edsec"><div class="edst">Where it goes</div>
    <div class="edrow"><label>Component <select id="edComp">${(projComps().length?projComps().map(c=>c.name):[cname(r.component)]).map(n=>`<option${cname(n).toLowerCase()===cname(r.component).toLowerCase()?" selected":""}>${esc(n)}</option>`).join("")}</select></label>
@@ -1403,6 +1403,7 @@ $("used").addEventListener("change",e=>{const r=selRow();if(!r)return;
   if(e.target.id==="edSec"){const v=e.target.value;doEdit("sys",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"));return}
   if(e.target.id==="edForm"||e.target.id==="edMat"){const d=edRead(),L=catLists();
     if(e.target.id==="edForm"){const ms=Object.keys(L[d.form]||{}).sort();if(ms.indexOf(d.mat)<0)d.mat=ms[0]||""}
+    {const zs=((L[d.form]||{})[d.mat]||[]).slice().sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));if(zs.length&&!zs.some(z=>edNz(z)===edNz(d.size)))d.size=zs[0]}
     S.usedLater=false;renderUsed();edPreview();return}
   if(/^(edMark|edSize|edNote)$/.test(e.target.id)){edRead();edPreview();return}
   if(e.target.id==="edQty"){const v=Number(e.target.value);if(!(v>=0)||String(v)===String(r.quantity))return;doEdit("qty",{i:rowIdx(r),fp:fpOf(r),value:v},$("edMsg"))}
