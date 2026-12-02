@@ -449,7 +449,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.34 · 2026-12-02 · confirmed lines stay green on the drawing; parts of a member (per member, follows its count); holes per piece";
+const VERSION="drawings v1.35 · 2026-12-02 · ruler stays on: shortcut keys no longer fire while typing a note; the ruler says how it works";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1044,7 +1044,8 @@ class Pane{
     b.hidden=false;const sc=this.scale(),v=this.page.getViewport({scale:1}),i=this.idx;
     const pw=Math.round(v.width/72*10)/10,ph=Math.round(v.height/72*10)/10;
     const ms=S.meas[this.pageKey]||[],last=ms[ms.length-1];
-    let h=`<div class="mtop"><h4>Ruler</h4>${ms.length&&S.tool!=="cal"?`<button class="clr" data-m="clear" title="Remove the lines measured on this sheet (C)">✕ Clear ${ms.length} measurement${ms.length>1?"s":""}</button>`:""}</div>`;
+    let h=`<div class="mtop"><h4>Ruler</h4>${ms.length&&S.tool!=="cal"?`<button class="clr" data-m="clear" title="Remove the lines measured on this sheet (C)">✕ Clear ${ms.length} measurement${ms.length>1?"s":""}</button>`:""}</div>`+
+      (S.tool==="measure"?`<div class="k" style="margin:-2px 0 6px">Click two points to measure; click two more for the next one. Drag to move the drawing. Esc, M or the ruler button turns it off.</div>`:"");
     // Once the sheet has a scale its controls fold away; "Show scale" opens them again.
     const open=!sc||S.tool==="cal"||S.scaleOpen;
     if(sc&&!open)h+=`<div class="k"><span class="ok">✓ Scale set</span> · <a href="#" data-m="scaleshow">Show scale</a></div>`;
@@ -1123,7 +1124,7 @@ class Pane{
           if(d.k.indexOf("n")>-1)b.y0=Math.min(b.y1-0.004,b.y0+dy);if(d.k.indexOf("s")>-1)b.y1=Math.max(b.y0+0.004,b.y1+dy)}
         b.x0=Math.max(0,b.x0);b.y0=Math.max(0,b.y0);b.x1=Math.min(1,b.x1);b.y1=Math.min(1,b.y1);S.region.box=b;this.placeRegion();return}
       if(!d){if(S.tool!=="pan"&&this.pts&&!e.target.closest(".mbox")){this.hover=this.lock(this.toPage(e),e.shiftKey);this.drawMeas()}return}
-      if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>4)d.moved=true;
+      if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>(S.tool==="pan"?4:8))d.moved=true;   // a ruler click on a trackpad drifts a little
       this.view.tx=d.tx+e.clientX-d.x;this.view.ty=d.ty+e.clientY-d.y;this.draw()});
     const end=e=>{if(this.rgDrag){const moved=JSON.stringify(this.rgDrag.b0)!==JSON.stringify(S.region&&S.region.box);this.rgDrag=null;
         if(moved&&S.region){S.region.changed=!!S.region.res;regionBoxChanged(this)}return}
@@ -1838,7 +1839,7 @@ $("mapnote").addEventListener("click",async e=>{if(e.target.id!=="build")return;
     if(!d.ok)throw new Error(d.error||"failed");S.map=d.map;S.stale=false;const cur=S.sheets[act().cur]&&S.sheets[act().cur].number;buildSheets();
     const gi=Math.max(0,S.sheets.findIndex(g=>g.number===cur));renderCheck();act().open(gi);startOcr(act().pageKey,false)}
   catch(err){b.disabled=false;b.textContent="Try again";b.title=String(err.message||err);act().msg("<b>Couldn't read the drawing numbers.</b><br>"+esc(err.message||err))}});
-addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;const A=act();
+addEventListener("keydown",e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;const A=act();
   if(e.key==="PageDown"||e.key==="]")$("next").click();else if(e.key==="PageUp"||e.key==="[")$("prev").click();
   else if(e.key==="+"||e.key==="=")A.zoomAt(1.25);else if(e.key==="-")A.zoomAt(.8);else if(e.key==="0")A.fit();
   else if(e.key==="m"||e.key==="M")setTool(S.tool==="pan"?"measure":"pan");
