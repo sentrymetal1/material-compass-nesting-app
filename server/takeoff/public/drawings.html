@@ -97,7 +97,7 @@ button:disabled{opacity:.5;cursor:default}
 .panel .cl .nt{display:none}
 .main.pfull .panel .cl{grid-template-rows:auto auto auto}
 .main.pfull .panel .cl .nt{display:block;grid-column:2/4;grid-row:3;font-size:11.5px;line-height:1.35;color:#6b7480;margin-top:2px}
-.main.pfull .panel .plsh .pt{font-size:14px}.main.pfull .panel .plsm,.main.pfull .panel .plhow{font-size:12px}
+.main.pfull .panel .plsh .pt{font-size:14px}.main.pfull .panel .ptabs button{font-size:12.5px}.main.pfull .plctl button{min-height:26px;min-width:26px;font-size:12px}.main.pfull .panel .plsm,.main.pfull .panel .plhow{font-size:12px}
 .panel{font-size:12.5px}
 .tools{display:flex;flex-direction:column;gap:6px;padding:10px 4px;background:var(--card);border-right:1px solid var(--line)}
 .tools button{width:40px;height:40px;padding:0;display:grid;place-items:center;border:0;background:transparent}
@@ -188,7 +188,8 @@ button:disabled{opacity:.5;cursor:default}
 .panel .wc b{font-size:11.5px}.panel .wc p{font-size:10.5px;flex-basis:100%;margin:0}.panel .wc.ok p{display:none}
 .panel .search{font-size:11.5px;min-height:28px;padding:0 8px}.panel .srow{margin-top:6px}
 .panel .flagbtn{font-size:11px;min-height:28px}
-.panel .ptabs{margin-top:6px;padding:2px}.panel .ptabs button{font-size:11px;min-height:24px}
+.ptabs .tl{display:none}.main.pfull .ptabs .tl{display:inline}.main.pfull .ptabs .ts{display:none}
+.panel .ptabs{margin-top:6px;padding:2px;overflow-x:auto;clear:both;gap:2px}.panel .ptabs button{flex:1 0 auto;font-size:10px;min-height:24px;white-space:nowrap;padding:0 4px}
 .panel .grp{font-size:11px;padding:5px 10px}
 .panel .row{padding:3px 10px;grid-template-columns:48px minmax(0,1fr) auto}
 .panel .row .m,.panel .row .s,.panel .row .w{font-size:11px}.panel .row .meta,.panel .row .fl{font-size:10px}
@@ -212,15 +213,15 @@ button:disabled{opacity:.5;cursor:default}
 .pls.open{border-color:var(--brand);box-shadow:0 1px 4px #0001}
 .pls.done{background:#f6fbf7}
 .plhd{display:flex;align-items:center;gap:4px;padding-right:6px}.plhd .plsh{flex:1;min-width:0}
-.plctl{display:flex;gap:3px;flex:none}.plctl button{min-height:26px;min-width:26px;padding:0 6px;font-size:12px;line-height:1;border-color:#d5dde5;color:#44525f}.plctl button:hover:not(:disabled){border-color:var(--brand);color:#1d4670}
-.plsh{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;min-height:36px;padding:6px 8px;text-align:left;cursor:pointer;border-radius:8px}
+.plctl{display:flex;gap:3px;flex:none}.plctl button{min-height:22px;min-width:22px;padding:0 4px;font-size:11px;line-height:1;border-color:#d5dde5;color:#44525f}.plctl button:hover:not(:disabled){border-color:var(--brand);color:#1d4670}
+.plsh{display:flex;align-items:center;gap:5px;width:100%;border:0;background:transparent;min-height:30px;padding:5px 6px;text-align:left;cursor:pointer;border-radius:8px}
 .plsh:hover{background:var(--soft)}
 .plsh .pn{width:19px;height:19px;flex:none;border-radius:50%;display:inline-grid;place-items:center;font-size:10.5px;font-weight:700;background:#e3e9ef;color:#44525f}
 .pls.open .plsh .pn{background:var(--brand);color:#fff}.pls.done .plsh .pn{background:#3f9a5c;color:#fff}
-.plsh .pt{font-size:12.5px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plsh .pt{font-size:11.5px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plsh .pw{margin-left:auto;font-size:10.5px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .panel .pill.nx{background:#e7f1fb;color:#1d4670}
-.plsm{font-size:10.5px;color:var(--mute);padding:0 8px 6px 34px}.plsm .gp{color:#b45309}.plsm .rd{color:#b42318}
+.plsm .wt{color:#44525f;font-weight:600}.plsm{font-size:10.5px;color:var(--mute);padding:0 8px 6px 34px}.plsm .gp{color:#b45309}.plsm .rd{color:#b42318}
 .plb{border-top:1px solid #eef1f4;padding:4px 6px 8px}
 .panel .cl.pl.gap .m,.panel .cl.pl.gap .s{color:#6b7480}.panel .cl.pl.gap .q b{color:#b45309;font-weight:700}
 .plmv{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;color:var(--mute);padding:4px 6px 6px 32px;background:var(--soft)}
@@ -395,7 +396,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="stages" id="stages"></div>
     <aside class="panel">
       <div class="pdrag" id="pdrag" title="Drag to make this panel wider or narrower" aria-hidden="true"></div><div class="ph"><button class="phide" id="phide" title="Hide this panel: the drawing gets the full width">Hide ›</button><button class="pfbtn" id="pfull" title="Give these lists the whole page; the drawings come back when you click a line">⤢ Full screen</button><div id="wcheck"></div>
-        <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The quote breakdown: confirm the take-off section by section, largest assemblies first. Rename, add or move sections to suit this project.">Quote breakdown</button><button id="tabComps" role="tab" title="The take-off by component: each component's drawings and lines. File drawings, rename components, change how many are built.">Components</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time">Check this drawing</button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines</button></div>
+        <div class="ptabs" role="tablist"><button id="tabPlan" class="on" role="tab" title="The quote breakdown: confirm the take-off section by section, largest assemblies first. Rename, add or move sections to suit this project."><span class="tl">Quote breakdown</span><span class="ts">Breakdown</span></button><button id="tabComps" role="tab" title="The take-off by component: each component's drawings and lines. File drawings, rename components, change how many are built.">Components</button><button id="tabConfirm" role="tab" title="Check this drawing's lines and confirm them, one drawing at a time"><span class="tl">Check this drawing</span><span class="ts">This drawing</span></button><button id="tabLines" role="tab" title="Every line in the take-off, all drawings, searchable">All lines</button></div>
         <div class="srow" id="srow" hidden><input class="search" id="q" placeholder="Find a mark or size, e.g. p512" aria-label="Find a mark or size"><button id="flagBtn" class="flagbtn" hidden></button></div></div>
       <div class="list" id="list"></div>
       <div class="used" id="used" hidden></div>
@@ -413,7 +414,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.24 · 2026-12-02 · Components tab: each component's drawings and lines; file drawings, rename, change how many are built";
+const VERSION="drawings v1.25 · 2026-12-02 · smaller panel tabs and section headings; weight under the name";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1464,8 +1465,8 @@ function renderPlan(){
     if(S.planRename===g.name)h+=planNameBox("plRen",g.name,"Rename");
     // Rename and move are on every heading, open or not (Mark 12-02: "does not allow me to edit the sections" —
     // they were inside the opened section only). Remove stays inside, so it isn't hit by mistake.
-    else h+=`<div class="plhd"><button class="plsh" data-po="${esc(g.name)}" aria-expanded="${open}"><span class="pn">${num}</span><span class="pt">${esc(g.name)}</span>${st}<span class="pw">${g.lb?fmtLb(g.lb)+" lb · "+pct+"%":g.items.length?"not weighed":"empty"}</span></button>${g.un?"":`<span class="plctl"><button data-pm="up" data-pn="${esc(g.name)}"${ki>0?"":" disabled"} title="Move this section earlier" aria-label="Move ${esc(g.name)} earlier">↑</button><button data-pm="down" data-pn="${esc(g.name)}"${ki<real.length-1?"":" disabled"} title="Move this section later" aria-label="Move ${esc(g.name)} later">↓</button><button data-pren="${esc(g.name)}" title="Rename this section" aria-label="Rename ${esc(g.name)}">✎</button></span>`}</div>`;
-    h+=`<div class="plsm">${[g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":"",g.items.length?"":"No lines yet: open a line in another section and choose this one"].filter(Boolean).join(" · ")}${g.red?` · <b class="rd">⚑ ${g.red}</b>`:""}</div>`;
+    else h+=`<div class="plhd"><button class="plsh" data-po="${esc(g.name)}" aria-expanded="${open}"><span class="pn">${num}</span><span class="pt">${esc(g.name)}</span>${st}</button>${g.un?"":`<span class="plctl"><button data-pm="up" data-pn="${esc(g.name)}"${ki>0?"":" disabled"} title="Move this section earlier" aria-label="Move ${esc(g.name)} earlier">↑</button><button data-pm="down" data-pn="${esc(g.name)}"${ki<real.length-1?"":" disabled"} title="Move this section later" aria-label="Move ${esc(g.name)} later">↓</button><button data-pren="${esc(g.name)}" title="Rename this section" aria-label="Rename ${esc(g.name)}">✎</button></span>`}</div>`;
+    h+=`<div class="plsm">${[g.lb?"<b class=\"wt\">"+fmtLb(g.lb)+" lb · "+pct+"%</b>":"",g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":"",g.items.length?"":"No lines yet: open a line in another section and choose this one"].filter(Boolean).join(" · ")}${g.red?` · <b class="rd">⚑ ${g.red}</b>`:""}</div>`;
     if(open){h+=`<div class="plb">${planOrder(g.items).map(planLineHtml).join("")}`;
       if(g.un)h+=`<div class="plhow" style="margin-top:8px">These lines have no section in this project. Click one and choose its section.</div>`;
       else if(g.state==="done")h+=`<div class="cfdone">✓ Confirmed${g.at?" on "+esc(new Date(g.at).toLocaleDateString()):""}. <button data-pu="${esc(g.name)}">Undo</button></div>`;
@@ -1563,8 +1564,8 @@ function renderComps(){
     const pill=!g.name?'<span class="pill changed">Give these a component</span>':!g.c?'<span class="pill changed">Not on the project yet</span>':g.unfiled?`<span class="pill changed">${g.unfiled} drawing${g.unfiled===1?"":"s"} not filed</span>`:"";
     h+=`<div class="pls ${open?"open":""} ${g.c?"":"un"}">`;
     if(S.compRename===g.key)h+=compNameBox("cpRen",g.name,"Rename",false);
-    else h+=`<div class="plhd"><button class="plsh" data-co="${esc(g.key)}" aria-expanded="${open}"><span class="pt">${esc(nm)}</span>${g.c?`<span class="pill nx">× ${esc(g.c.quantity)} built</span>`:""}${pill}<span class="pw">${g.lb?fmtLb(g.lb)+" lb · "+pct+"%":g.items.length?"not weighed":"no lines"}</span></button>${g.name?`<span class="plctl"><button data-cpren="${esc(g.key)}" title="Rename this component${g.c?" on the project and in the take-off":" in the take-off"}" aria-label="Rename ${esc(nm)}">✎</button></span>`:""}</div>`;
-    h+=`<div class="plsm">${[g.c?g.filed+" drawing"+(g.filed===1?"":"s"):"",g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":""].filter(Boolean).join(" · ")||"No lines or drawings yet"}</div>`;
+    else h+=`<div class="plhd"><button class="plsh" data-co="${esc(g.key)}" aria-expanded="${open}"><span class="pt">${esc(nm)}</span>${g.c?`<span class="pill nx">× ${esc(g.c.quantity)} built</span>`:""}${pill}</button>${g.name?`<span class="plctl"><button data-cpren="${esc(g.key)}" title="Rename this component${g.c?" on the project and in the take-off":" in the take-off"}" aria-label="Rename ${esc(nm)}">✎</button></span>`:""}</div>`;
+    h+=`<div class="plsm">${[g.lb?"<b class=\"wt\">"+fmtLb(g.lb)+" lb · "+pct+"%</b>":"",g.c?g.filed+" drawing"+(g.filed===1?"":"s"):"",g.live?g.live+" line"+(g.live===1?"":"s")+" · "+g.ok+" ticked":"",g.gaps?'<b class="gp">'+g.gaps+" still to count</b>":""].filter(Boolean).join(" · ")||"No lines or drawings yet"}</div>`;
     if(open){h+=`<div class="plb">`;
       if(g.c)h+=`<div class="cpq"><label>Built <input id="cpQty" type="number" min="1" step="1" value="${esc(g.c.quantity)}" style="width:60px"></label><button data-cpq="${esc(g.c.id)}">Save</button><span class="k">How many of this the job builds.</span></div>`;
       else if(g.name)h+=`<div class="cpq"><span class="k">“${esc(g.name)}” is the take-off's name; the project doesn't have it.</span><button class="pri" data-cpaddname="${esc(g.name)}">Add it to the project</button></div>`;
