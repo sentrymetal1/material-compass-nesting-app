@@ -22,6 +22,7 @@ const RawAnthropic = _Anthropic.default || _Anthropic; // 0.40.x CJS interop
 //   3. A rare safety refusal is handed to another model on the server (fallbacks "default").
 // `new Anthropic()` below returns this adapter; tests that pass their own client are untouched.
 const NEW_GEN = /^claude-(?:sonnet|opus)-5-5$/;
+const PREV_MODEL = { "claude-sonnet-5-5": "claude-sonnet-4-6", "claude-opus-5-5": "claude-opus-4-8" };
 const THINK_ROOM = 16000;
 function adapt(p) {
   const q = Object.assign({}, p);
@@ -52,7 +53,30 @@ function addUsage(a, b) {
 function aiClient(raw) {
   async function run(p, streamed) {
     const a = adapt(p);
-    const once = function (q) { return streamed ? raw.messages.stream(q, a.opts).finalMessage() : raw.messages.create(q, a.opts); };
+    // SELF-HEALING: a request the API refuses for one of the new settings is sent again without it, and a new
+    // model that is not available falls back to the previous one, so a take-off never fails on the upgrade itself.
+    let opts = a.opts;
+    const send = function (q) { return streamed ? raw.messages.stream(q, opts).finalMessage() : raw.messages.create(q, opts); };
+    const once = async function (q) {
+      try { return await send(q); }
+      catch (e) {
+        const st = e && e.status, msg = String((e && e.message) || "");
+        if (st === 400 && /fallback|anthropic-beta|beta/i.test(msg) && q.fallbacks) {
+          console.error("[ai] fallbacks refused, sending without: " + msg.slice(0, 160));
+          delete q.fallbacks; opts = undefined; return once(q);
+        }
+        if (st === 400 && /output_config|effort/i.test(msg) && q.output_config) {
+          console.error("[ai] effort refused, sending without: " + msg.slice(0, 160));
+          delete q.output_config; return once(q);
+        }
+        if ((st === 404 || (st === 400 && /model/i.test(msg))) && PREV_MODEL[q.model]) {
+          console.error("[ai] " + q.model + " unavailable (" + st + "), using " + PREV_MODEL[q.model] + ": " + msg.slice(0, 160));
+          const back = PREV_MODEL[q.model];
+          return send(Object.assign({}, p, { model: back }));   // the original request, unchanged, on the old model
+        }
+        throw e;
+      }
+    };
     let resp = await once(a.q);
     if (a.forced && resp.stop_reason !== "max_tokens" && !(resp.content || []).some(function (b) { return b.type === "tool_use"; })) {
       const again = await once(Object.assign({}, a.q, { messages: a.q.messages.concat(
