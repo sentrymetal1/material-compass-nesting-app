@@ -38,7 +38,12 @@ async function pageWords(page) {
     // Text running along the page as shown (after the page's own rotation) is "flat".
     const dir = v.convertToViewportPoint(m[4] + m[0], m[5] + m[1]);
     const dx = dir[0] - p[0], dy = dir[1] - p[1];
-    if (Math.abs(dy) > Math.abs(dx) * 0.3) { vert.push([t, p[0] / v.width, p[1] / v.height]); return; }
+    if (Math.abs(dy) > Math.abs(dx) * 0.3) {
+      // Sideways: kept by the MIDDLE of the word, so labels of different lengths in one row line up.
+      const len = Math.abs(it.width || 0) * (Math.hypot(dx, dy) / Math.max(1e-6, Math.hypot(m[0], m[1])));
+      vert.push([t, p[0] / v.width, (p[1] + (dy > 0 ? 1 : -1) * len / 2) / v.height]);
+      return;
+    }
     const w = Math.abs(it.width || 0) * (Math.hypot(dx, dy) / Math.max(1e-6, Math.hypot(m[0], m[1])));
     const x0 = dx >= 0 ? p[0] : p[0] - w;
     flat.push([t, x0 / v.width, (p[1] - h) / v.height, w / v.width, h / v.height]);
@@ -73,9 +78,28 @@ async function pageText(page) {
   const pw = await pageWords(page);
   if (pw.flat.length + pw.vert.length < MIN_ITEMS) return "";
   let txt = toLines(pw.flat).join("\n");
+  // Sideways text in rows of its own (Erie S-003: the column schedule prints every column size sideways, one per
+  // column). Words that start at the same height form a row, read left to right, so each sits in step with the
+  // column labels above or below it.
   if (pw.vert.length) {
-    const vs = pw.vert.sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (x) { return x[0]; });
-    txt += "\n[vertical text, left to right] " + vs.join(" | ");
+    // A schedule staggers its sideways labels, so a row is a CHAIN: labels side by side (within 3% of the sheet's
+    // width) and roughly level (within 4% of its height) are one row.
+    const V = pw.vert, parent = V.map(function (_, i) { return i; });
+    const find = function (i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    if (V.length <= 4000) for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++)   // pairs: a huge sheet keeps one word per row
+      if (Math.abs(V[i][1] - V[j][1]) < 0.03 && Math.abs(V[i][2] - V[j][2]) < 0.04) parent[find(i)] = find(j);
+    const groups = {};
+    V.forEach(function (w, i) { const k = find(i); (groups[k] = groups[k] || []).push(w); });
+    const rows = Object.keys(groups).map(function (k) { const ws = groups[k];
+      return { y: ws.reduce(function (s, w) { return s + w[2]; }, 0) / ws.length, x: Math.min.apply(null, ws.map(function (w) { return w[1]; })), ws: ws }; })
+      .sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    const vl = rows.map(function (r) {
+      const s = r.ws.sort(function (a, b) { return a[1] - b[1]; });
+      let out = "", px = null;
+      s.forEach(function (w) { if (px != null) out += (w[1] - px > 0.05) ? "   ||   " : "   "; out += w[0]; px = w[1]; });
+      return out;
+    });
+    txt += "\n[SIDEWAYS TEXT, in rows, each row left to right]\n" + vl.join("\n");
   }
   if (txt.length > MAX_PAGE_CHARS) txt = txt.slice(0, MAX_PAGE_CHARS) + "\n[… the rest of this page's text was cut; read it from the picture]";
   return txt;
