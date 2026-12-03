@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.34"></script>
+<script src="/takeoff/takeoff-store.js?v=1.36"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -449,7 +449,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.35 · 2026-12-02 · ruler stays on: shortcut keys no longer fire while typing a note; the ruler says how it works";
+const VERSION="drawings v1.36 · 2026-12-03 · Ask AI reads the exact text printed in the box; questions kept with the take-off; CAD sheets no longer hard-to-read for small print";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1983,16 +1983,35 @@ async function regionImage(pane,b){
   const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:ctx,viewport:vp}).promise;
   return c.toDataURL("image/jpeg",0.88).split(",")[1]}
+// THE WORDS PRINTED IN THE BOX (Mark 2026-12-03: CAD drawings came back "hard to read"). A CAD PDF carries its
+// text: read it from the file, exactly; the picture alone makes 3/32" print a few pixels tall. A drawing with no
+// text in it (a scan, or letters plotted as strokes) falls back to the words the page index read off the image.
+// Lines top to bottom, words left to right. Returns {src:"file"|"image", text}.
+function linesOf(ws,b){
+  const inB=ws.filter(w=>{const cx=w[1]+w[3]/2,cy=w[2]+w[4]/2;return cx>=b.x0&&cx<=b.x1&&cy>=b.y0&&cy<=b.y1}).sort((a,c)=>(a[2]+a[4]/2)-(c[2]+c[4]/2));
+  const L=[];inB.forEach(w=>{const cy=w[2]+w[4]/2,l=L.find(l=>Math.abs(l.cy-cy)<Math.max(l.h,w[4])*0.6);if(l)l.ws.push(w);else L.push({cy,h:w[4],ws:[w]})});
+  return L.map(l=>l.ws.sort((a,c)=>a[1]-c[1]).map(w=>w[0]).join(" ")).join(String.fromCharCode(10)).slice(0,6000)}
+async function boxText(pane,b){
+  try{const page=pane.page,v=page.getViewport({scale:1}),tc=await page.getTextContent(),ws=[];
+    tc.items.forEach(it=>{const t=String(it.str||"").trim();if(!t||!it.transform)return;const m=it.transform,flat=Math.abs(m[1])<1e-3&&Math.abs(m[2])<1e-3;
+      const h=Math.hypot(m[2],m[3])||it.height||6,p=v.convertToViewportPoint(m[4],m[5]),q=v.convertToViewportPoint(m[4]+(flat?it.width||0:0),m[5]+(flat?h:0));
+      const x0=Math.min(p[0],q[0]),y0=Math.min(p[1],q[1]);ws.push([t,x0/v.width,y0/v.height,Math.abs(q[0]-p[0])/v.width,Math.max(Math.abs(q[1]-p[1]),h*v.scale)/v.height])});
+    if(ws.length>=20)return{src:"file",text:linesOf(ws,b)}}catch(e){}
+  const e=S.marks[pane.pageKey];return e&&e.words?{src:"image",text:linesOf(e.words.map(w=>[String(w[0]).trim(),w[1],w[2],w[3],w[4]]).filter(w=>w[0]),b)}:{src:"",text:""}}
 async function askRegionNow(g){const R0=S.region;if(!R0)return;const pane=S.panes[R0.pane]||act();
   const ni=pane.rgpop.querySelector("#rgNote");R0.note=(ni&&ni.value)||R0.note||"";R0.busy=true;R0.err="";R0.changed=false;renderRegion();
   try{
-    const img=await regionImage(pane,R0.box);
-    const body={project_id:P.project_id,manufacturer_id:P.manufacturer_id,sheet:g.number,title:g.title||"",image:img,media_type:"image/jpeg",note:R0.note,
+    const img=await regionImage(pane,R0.box),bt=await boxText(pane,R0.box);
+    const body={project_id:P.project_id,manufacturer_id:P.manufacturer_id,sheet:g.number,title:g.title||"",image:img,media_type:"image/jpeg",note:R0.note,printed:bt.text,printed_src:bt.src,
       components:projComps().map(c=>({name:c.name})),lines:g.rows.map((r,i)=>({i,text:[r.component,r.form_type,r.size,orderQtyOf(r)+" x "+ftin(r.length_ft),r.member_mark?"mark "+r.member_mark:"",r.disposition].filter(Boolean).join(" | ")}))};
     const d=await getJSON("/api/takeoff/region",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     if(!d||!d.ok)throw new Error((d&&d.error)||"no answer");
     d.items.forEach(x=>{x.__on=x.already_line<0&&x.disposition!=="by-others"&&!!x.size&&x.quantity>0});
-    R0.res=d;if(R0.legAsk){const la=R0.legAsk;applyChange(R=>TakeoffStore.legSet(R,la.sheet,la.text,{asked:true}));S.legOpen=key(la.sheet);reloadTakeoff()}}
+    R0.res=d;const la=R0.legAsk;
+    applyChange(R=>{TakeoffStore.logQuestion(R,{where:"box",sheet:g.number,q:R0.note||(la?"Hard to read: "+la.text:"What is in this box?"),
+      a:[d.what,d.scope_reason,d.items.length?d.items.length+" item(s)":"",d.questions&&d.questions.length?"asks: "+d.questions.join(" / "):""].filter(Boolean).join(" · ")});
+      if(la)TakeoffStore.legSet(R,la.sheet,la.text,{asked:true});return""});
+    if(la)S.legOpen=key(la.sheet);reloadTakeoff()}
   catch(e){R0.err="Could not read the area: "+(e.message||e)}
   R0.busy=false;renderRegion()}
 function regionRead(){const r=S.region&&S.region.res;if(!r)return;

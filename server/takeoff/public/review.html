@@ -456,7 +456,7 @@
                 weld_rules:R.weld_rules||[], drawing_counts:R.drawing_counts||{}, labels_at:R.labels_at||null, labor_methods:R.labor_methods||null, cost_summary:R.cost_summary||null,
                 material_confirm:R.material_confirm||null, plan:R.plan||null, scales:R.scales||null, work:R.work||null,
                 addenda_status:R.addenda_status||null, addenda_found_at:R.addenda_found_at||null, addenda_applied:R.addenda_applied||[],
-                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null, legibility_ok:R.legibility_ok||null, legibility_items:R.legibility_items||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
+                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null, legibility_ok:R.legibility_ok||null, legibility_items:R.legibility_items||null, ai_questions:R.ai_questions||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
     const body=JSON.stringify({project_id:params.project_id, package:pkg});
     const sig=pkgSig(body);
     let last=null; try{ last=localStorage.getItem(savedSigKey()); }catch(e){}
@@ -5279,7 +5279,12 @@
   // Drawings the AI said it could NOT read cleanly (Mark 11-24: "if AI is having issues reading a drawing,
   // it should say so. If the quality is poor, note it on the take off.") — from synopsis.drawing_scope[].legibility.
   function legibilityNoticeHtml(R){
-    const hard=arr((R.synopsis||{}).drawing_scope).filter(function(d){ return d&&d.legibility&&/^(fair|poor)$/i.test(String(d.legibility.quality||"")); });
+    // Same rule as takeoff-store.js legCounts (Mark 12-03: CAD drawings were all "hard to read" for small print):
+    // listed only when poor, or the AI names a value it could not read; a sheet not in the package is not listed.
+    const absent=/not (?:included|provided|attached|found|in (?:the|this) (?:attached |document )?package)|missing from|was not (?:read|supplied)/i;
+    const hard=arr((R.synopsis||{}).drawing_scope).filter(function(d){ if(!d||!d.legibility) return false; const q=String(d.legibility.quality||"").toLowerCase();
+      if(!/^(fair|poor)$/.test(q)||absent.test(String(d.legibility.problems||""))) return false;
+      return q==="poor"||arr(d.legibility.unreadable).some(function(t){ return String(t||"").trim(); }); });
     if(!hard.length) return "";
     const poor=hard.some(function(d){ return /poor/i.test(d.legibility.quality); });
     const lk=function(x){ return String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,""); };
@@ -5833,6 +5838,11 @@
           messages:hist, current:{rows:cur.rows,fittings:cur.fittings,synopsis:cur.synopsis}, attachments:sentAttach})});
       const data=await r.json();
       const R2=loadResult(); R2.chat=(R2.chat||[]).filter(function(m){return !m.pending;});
+      // The question and a short answer are kept with the take-off (saved to the project), so what the
+      // estimator asks the AI is not lost with this browser. Same shape as TakeoffStore.logQuestion.
+      if(t){ R2.ai_questions=arr(R2.ai_questions); R2.ai_questions.push({at:new Date().toISOString(), where:"chat", sheet:"",
+        q:String(t).trim().slice(0,600), a:String((data&&(data.reply||data.notes||data.error))||"").trim().slice(0,400)+(data&&data.edited?" [changed the take-off]":"")});
+        if(R2.ai_questions.length>300) R2.ai_questions=R2.ai_questions.slice(-300); }
       if(!r.ok||data.ok===false){
         const m=String(data.error||("HTTP "+r.status));
         const friendly=(m.indexOf("rate_limit")>-1||m.indexOf("429")>-1)?"Material Compass AI is rate limited — wait ~60s and try again.":m;

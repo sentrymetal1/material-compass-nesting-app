@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -140,10 +140,22 @@
   // R.legibility_items = {<sheet key>: {<item text>: {ok, note, asked, at}}}. A drawing stops counting as hard to
   // read when every item is answered (ok or a note), or when the whole drawing is ticked (legibility_ok).
   const legKey = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const LEG_ABSENT = /not (?:included|provided|attached|in (?:the|this) (?:document )?package)|missing from|was not (?:read|supplied)/i;
+  // WHICH DRAWINGS COUNT AS HARD TO READ (Mark 2026-12-03: "some of the pdf files which are from cad files say they
+  // are hard to read"). Erie County: 21 of 46 crisp CAD sheets came back "fair" for "small text" or "dense plan" —
+  // a 42x30 sheet is seen as a picture ~1,500 px wide, so its print LOOKS small to the AI, though every value is in the
+  // file. A drawing is listed only when it is poor, or the AI names a value it could not read. "Fair" with nothing
+  // named is not a check anyone can do. A sheet that was not in the package is not hard to read either.
+  function legCounts(d) {
+    if (!d || !d.legibility) return false;
+    const q = String(d.legibility.quality || "").toLowerCase();
+    if (!/^(fair|poor)$/.test(q) || LEG_ABSENT.test(String(d.legibility.problems || ""))) return false;
+    return q === "poor" || arr(d.legibility.unreadable).some((t) => String(t || "").trim());
+  }
+  // Every drawing that counts, checked or not (the take-off page shows "N of M checked").
+  function legSheets(R) { return arr(R && R.synopsis && R.synopsis.drawing_scope).filter(legCounts); }
+  const LEG_ABSENT = /not (?:included|provided|attached|found|in (?:the|this) (?:attached |document )?package)|missing from|was not (?:read|supplied)/i;
   function legState(R, sheet) {
-    const d = arr(R && R.synopsis && R.synopsis.drawing_scope).find((x) => x && x.legibility && /^(fair|poor)$/i.test(String(x.legibility.quality || ""))
-      && !LEG_ABSENT.test(String(x.legibility.problems || "")) && sameSheet(x.sheet, sheet));
+    const d = legSheets(R).find((x) => sameSheet(x.sheet, sheet));
     if (!d) return null;
     const k = legKey(d.sheet), st = ((R.legibility_items || {})[k]) || {};
     const items = arr(d.legibility.unreadable).map(String).map((t) => Object.assign({ t }, st[t] || {}));
@@ -161,14 +173,21 @@
     if (!n.ok && !n.note && !n.asked) delete m[text]; else m[text] = n;
     return "";
   }
+  // WHAT THE ESTIMATOR ASKS THE AI (Mark 2026-12-03: "can you see what the PM is asking AI questions about"). The chat
+  // lived only in that person's browser. Each question is kept with the take-off: when, where it was asked (chat or
+  // a box on a drawing), the sheet, the question, and a short answer. The newest 300.
+  function logQuestion(R, q) {
+    if (!R || !q || !String(q.q || "").trim()) return;
+    R.ai_questions = arr(R.ai_questions);
+    R.ai_questions.push({ at: new Date().toISOString(), where: String(q.where || "chat"), sheet: String(q.sheet || "").slice(0, 60),
+      q: String(q.q).trim().slice(0, 600), a: String(q.a || "").trim().slice(0, 400) });
+    if (R.ai_questions.length > 300) R.ai_questions = R.ai_questions.slice(-300);
+  }
   function hardSheets(R) {
     // A sheet the run did not have (left out, not our scope) is not "hard to read": the AI sometimes marks
     // it poor with "not included in the package" (Tonawanda S-02501, 2026-11-29), and it can't be opened.
-    const absent = /not (?:included|provided|attached|in (?:the|this) (?:document )?package)|missing from|was not (?:read|supplied)/i;
     const ok = (R && R.legibility_ok && typeof R.legibility_ok === "object") ? R.legibility_ok : {};
-    return arr(R && R.synopsis && R.synopsis.drawing_scope).filter((d) => d && d.legibility && /^(fair|poor)$/i.test(String(d.legibility.quality || ""))
-        && !absent.test(String(d.legibility.problems || "")) && !ok[String(d.sheet || "").toUpperCase().replace(/[^A-Z0-9]/g, "")]
-        && !(legState(R, d.sheet) || {}).done)
+    return legSheets(R).filter((d) => !ok[legKey(d.sheet)] && !(legState(R, d.sheet) || {}).done)
       .map((d) => ({ sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(), problems: String(d.legibility.problems || ""),
         unreadable: arr(d.legibility.unreadable).map(String) }));
   }
@@ -566,5 +585,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, legSheets, legCounts, logQuestion, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

@@ -345,7 +345,7 @@ const SYNOPSIS_SCHEMA = {
           // nobody was told the read was hard). Shown to the estimator on the take-off.
           legibility: { type: "object", description: "REQUIRED for every sheet: how well you could actually read it. Be honest — the estimator uses this to decide what to check by hand.",
                         properties: {
-                          quality:  { type: "string", enum: ["good", "fair", "poor"], description: "'good' = every number and table cell read clearly; 'fair' = readable with effort (small text, a scan, rotated, faint) — a few values may be wrong; 'poor' = blurry, low-resolution, cut off, badly rotated/mirrored or smudged — values could not be read reliably." },
+                          quality:  { type: "string", enum: ["good", "fair", "poor"], description: "Judge by whether you could get the VALUES, not by how small the print looks: a CAD drawing carries its text, so small print on a large sheet whose values you got is 'good'. 'good' = every number and table cell read clearly; 'fair' = readable with effort (a scan, rotated, faint, or print too small to make out) — a few values may be wrong; 'poor' = blurry, low-resolution, cut off, badly rotated/mirrored or smudged — values could not be read reliably." },
                           problems: { type: "string", description: "What made it hard, in shop terms (e.g. 'scanned upside down; BOM text small and faint'). Empty when good." },
                           unreadable: { type: "array", items: { type: "string" }, description: "Each specific value you could NOT read for certain, named so a person can find it (e.g. 'BOM item 1 QTY', 'item 3 width', 'detail B weld size'). Every one must also lower that row's confidence." },
                         }, required: ["quality"] },
@@ -583,9 +583,12 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "BOM cell is unreadable (a poor or rotated scan), say so, set that row's confidence to 0 and raise a gap " +
     "naming the cell — never guess it.\n\n" +
     "SAY WHEN A DRAWING IS HARD TO READ. For every sheet, fill synopsis.drawing_scope[].legibility honestly: a " +
-    "scan, a rotated or mirrored page, small or faint text, blur, low resolution, or a cut-off edge is 'fair' or " +
+    "scan, a rotated or mirrored page, faint or unreadably small text, blur, low resolution, or a cut-off edge is 'fair' or " +
     "'poor', with the problem described and every value you were not sure of listed in `unreadable`. A take-off " +
-    "that looks confident on a drawing it could barely read is worse than one that says so.\n\n" +
+    "that looks confident on a drawing it could barely read is worse than one that says so. But judge by the VALUES, not " +
+    "the look: most drawings are CAD files whose text comes with the page, so a large sheet with small print is 'good' " +
+    "when you got its values. Do not mark a sheet 'fair' just for small text, dense linework or busy notes; only when " +
+    "a value you need is uncertain, and then name that value in 'unreadable'.\n\n" +
     "THEN RECONCILE THE LISTS AGAINST THE DRAWINGS — this is a required step, not an optional one. Work " +
     "each list against what the sheets actually show, and account for every line three ways:\n" +
     "  • in BOTH and agreeing → one row, cross_check 'both', higher confidence.\n" +
@@ -1844,6 +1847,11 @@ async function askRegion(opts) {
     "THE JOB'S COMPONENTS:\n" + (comps || "(none given)") + "\n\n" +
     "LINES THE TAKE-OFF ALREADY HAS ON THIS SHEET:\n" + (lines || "(none)") + "\n\n" +
     (opts.note ? "THE ESTIMATOR ASKS: " + String(opts.note).slice(0, 500) + "\n\n" : "") +
+    // Mark 2026-12-03: CAD drawings read as "hard to read". The words printed inside the box, line by line: from the
+    // drawing file itself (exact) or, for a drawing with no text in it, read off the image (may hold misreads).
+    (opts.printed && String(opts.printed).trim() ? (opts.printed_src === "file"
+      ? "TEXT PRINTED IN THE BOX, EXACTLY AS THE DRAWING FILE HOLDS IT (lines top to bottom; trust these sizes, marks, counts and dimensions over what the picture seems to show):\n"
+      : "WORDS READ OFF THE IMAGE IN THE BOX (machine-read; may hold misreads, check against the picture):\n") + String(opts.printed).slice(0, 6000) + "\n\n" : "") +
     "Report via submit_region.";
   const resp = await anthropic.messages.stream({
     model: model.id, max_tokens: 4000, system: REGION_SYSTEM,

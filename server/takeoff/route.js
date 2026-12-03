@@ -612,7 +612,9 @@ async function takeoffHandler(req, res, deps) {
       // these at the top so the estimator checks those values by hand instead of trusting them.
       legibility: (function () {
         const ds = out.synopsis && Array.isArray(out.synopsis.drawing_scope) ? out.synopsis.drawing_scope : [];
-        return ds.filter(function (d) { return d && d.legibility && /^(fair|poor)$/i.test(String(d.legibility.quality || "")); })
+        // Same rule as takeoff-store.js legCounts: poor, or a value named that could not be read.
+        return ds.filter(function (d) { return d && d.legibility && (/^poor$/i.test(String(d.legibility.quality || ""))
+            || (/^fair$/i.test(String(d.legibility.quality || "")) && Array.isArray(d.legibility.unreadable) && d.legibility.unreadable.some(function (t) { return String(t || "").trim(); }))); })
           .map(function (d) {
             return { sheet: String(d.sheet || ""), quality: String(d.legibility.quality).toLowerCase(),
               problems: String(d.legibility.problems || ""), unreadable: Array.isArray(d.legibility.unreadable) ? d.legibility.unreadable.map(String) : [] };
@@ -850,6 +852,7 @@ async function regionHandler(req, res) {
     if (!body.image) return res.status(400).json({ ok: false, error: "image required" });
     const out = await require("./engine").askRegion({ image: String(body.image), media_type: body.media_type,
       sheet: body.sheet, title: body.title, components: body.components, lines: body.lines, note: body.note,
+      printed: body.printed, printed_src: body.printed_src,
       modelKey: body.model || "sonnet" });
     ledger.record("area check", out.cost_usd, Object.assign(costMetaOf(body), { detail: String(body.sheet || "") }));
     return res.json(Object.assign({ ok: true }, out));
