@@ -150,7 +150,7 @@ async function runBatches(prepared, plan, engineOpts) {
   const outs = [];
   let failed = null, wasted = 0;
   for (let b = 0; b < batches.length; b++) {
-    const blocks = batches[b].parts.map(docprep.partBlock).concat(texts);
+    const blocks = [].concat.apply([], batches[b].parts.map(docprep.partBlocks)).concat(texts);   // each drawing with its printed text
     const opts = Object.assign({}, engineOpts, { blocks: blocks, batchNote: batches.length > 1 ? batchNote(live, b) : "",
       cacheTtl: batches.length > 1 ? "1h" : undefined });   // parts are minutes apart: keep the catalog cached between them
     console.log("[takeoff] part " + (b + 1) + "/" + batches.length + ": " + batches[b].parts.length + " drawing file(s), " +

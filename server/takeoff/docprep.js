@@ -266,16 +266,27 @@ async function planBatches(items, opts) {
     }
     parts.push({ item: it, b64: it.b64, media_type: it.media_type || "application/pdf", pages: it.pages || 1, pageOffset: 0 });
   }
+  // THE PRINTED TEXT OF EACH PAGE goes beside it (sheetText.js: a CAD drawing's own words, in their
+  // lines). Read per part, so page numbers match the PDF the model is given. A part whose text will
+  // not come out is sent as before: picture only.
+  if (opts.sheetText !== false) {
+    for (const p of parts) {
+      if (String(p.media_type).indexOf("image/") === 0) continue;
+      try { p.pageTexts = await require("./sheetText").pdfPages(p.b64); }
+      catch (e) { p.pageTexts = null; console.error("[docprep] page text failed for " + (p.item && p.item.name) + ": " + String((e && e.message) || e).slice(0, 160)); }
+      p.textTokens = Math.ceil((p.pageTexts || []).reduce(function (s2, x) { return s2 + x.text.length; }, 0) / 3.5);
+    }
+  }
 
   const batches = [];
   let cur = null;
   parts.forEach(function (p) {
-    const len = p.b64.length;
-    if (!cur || (cur.parts.length && (cur.b64 + len > maxB64 || cur.pages + p.pages > maxPages))) {
-      cur = { parts: [], b64: 0, pages: 0 };
+    const len = p.b64.length, tok = p.pages * TOKENS_PER_PAGE + (p.textTokens || 0);
+    if (!cur || (cur.parts.length && (cur.b64 + len > maxB64 || cur.pages + p.pages > maxPages || cur.tokens + tok > tokenRoom))) {
+      cur = { parts: [], b64: 0, pages: 0, tokens: 0 };
       batches.push(cur);
     }
-    cur.parts.push(p); cur.b64 += len; cur.pages += p.pages;
+    cur.parts.push(p); cur.b64 += len; cur.pages += p.pages; cur.tokens += tok;
   });
   return { batches: batches, maxB64: maxB64, maxPages: maxPages };
 }
@@ -286,6 +297,19 @@ function partBlock(p) {
     return { type: "image", source: { type: "base64", media_type: p.media_type, data: p.b64 } };
   }
   return { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.b64 } };
+}
+// The part and, right after it, the words printed on its pages (when the file holds them).
+function partBlocks(p) {
+  const out = [partBlock(p)];
+  const pt = (p.pageTexts || []).filter(function (x) { return x.text; });
+  if (pt.length) {
+    out.push({ type: "text", text: "PRINTED TEXT OF " + partLabel(p) + ", read from the drawing file itself, so every character is exact. " +
+      "Page numbers are pages of THIS attached PDF. Lines run top to bottom, words left to right; '   ' is a column gap and " +
+      "'||' separates two areas of the sheet that happen to share a line. Use it for every size, mark, quantity, length and " +
+      "schedule row; use the picture for what is drawn and where.\n\n" +
+      pt.map(function (x) { return "=== PAGE " + x.page + " ===\n" + x.text; }).join("\n\n") });
+  }
+  return out;
 }
 function partLabel(p) {
   const it = p.item;
@@ -319,7 +343,7 @@ function summary(items, plan) {
 }
 
 module.exports = { pagesOnly,
-  prepareDocs, prepareOne, fitText, planBatches, splitPdf, partBlock, partLabel, textBlock, summary,
+  prepareDocs, prepareOne, fitText, planBatches, splitPdf, partBlock, partBlocks, partLabel, textBlock, summary,
   splitSections, sectionMatters, b64Bytes,
   MAX_BATCH_B64, MAX_BATCH_PAGES, TEXT_BUDGET_CHARS, MAX_TAKEOFF_SHEETS,
 };

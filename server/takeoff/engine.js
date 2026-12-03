@@ -582,6 +582,12 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "synopsis.reconciliation.mismatches AND add a `decisions` entry whose first option is the BOM value. If a " +
     "BOM cell is unreadable (a poor or rotated scan), say so, set that row's confidence to 0 and raise a gap " +
     "naming the cell — never guess it.\n\n" +
+    "READ THE PRINTED TEXT. After a drawing PDF you may be given 'PRINTED TEXT OF …': the words on each of its pages, " +
+    "taken from the drawing file itself, so every character is exact even where the picture is too small to make out " +
+    "(a large sheet reaches you as a small picture). Take every size, mark, quantity, length, grade and schedule row from " +
+    "that text; use the picture for what is drawn, where, and how many times. When the text and your reading of the " +
+    "picture disagree, the text wins. A schedule's rows and columns are kept on its lines ('   ' between columns). A " +
+    "page with no printed text given (a scan) is read from the picture alone, and its legibility judged from that.\n\n" +
     "SAY WHEN A DRAWING IS HARD TO READ. For every sheet, fill synopsis.drawing_scope[].legibility honestly: a " +
     "scan, a rotated or mirrored page, faint or unreadably small text, blur, low resolution, or a cut-off edge is 'fair' or " +
     "'poor', with the problem described and every value you were not sure of listed in `unreadable`. A take-off " +
@@ -1257,7 +1263,7 @@ async function readSheetIndex(opts) {
   const docPages = docs.map(function (it) { return it.pages > 0 ? it.pages : (it.kind === "text" ? 1 : null); });
   const knownPages = docPages.every(function (n) { return n != null; });
   const totalPages = knownPages ? docPages.reduce(function (a, b) { return a + b; }, 0) : null;
-  const plan = await docprep.planBatches(docs);
+  const plan = await docprep.planBatches(docs, { sheetText: false });   // the index reads title blocks only
   if (!plan.batches.length) plan.batches.push({ parts: [], b64: 0, pages: 0 });   // text only: one call to classify
 
   // The project's existing components. Without these the model invents a near-duplicate ("Platform
@@ -1954,7 +1960,7 @@ async function askDocuments(opts) {
   });
 
   // The documents are the stable prefix of every turn — cache-marked so question 2 onward is cheap.
-  const head = [].concat(sent.map(docprep.partBlock), items.filter(function (it) { return it.kind === "text"; }).map(docprep.textBlock));
+  const head = [].concat([].concat.apply([], sent.map(docprep.partBlocks)), items.filter(function (it) { return it.kind === "text"; }).map(docprep.textBlock));
   if (head.length) head[head.length - 1].cache_control = { type: "ephemeral" };
   head.push({ type: "text", text:
     (items.length ? "THE ATTACHED DOCUMENTS, in order:\n" + items.map(function (it, i) {
@@ -2040,7 +2046,7 @@ async function labelPieces(opts) {
   const out = { pieces: [], drawings: [], cost_usd: 0, requests: 0 };
   const batches = plan.batches.length ? plan.batches : [{ parts: [] }];
   for (let b = 0; b < batches.length; b++) {
-    const content = batches[b].parts.map(docprep.partBlock).concat(texts);
+    const content = [].concat.apply([], batches[b].parts.map(docprep.partBlocks)).concat(texts);
     content.push({ type: "text", text:
       "THE PIECES ALREADY TAKEN OFF, by drawing (mark = form size × length, qty per assembly):\n" + list + "\n\n" +
       (batches.length > 1 ? "Only part of the drawing set is attached to this request (part " + (b + 1) + " of " + batches.length +

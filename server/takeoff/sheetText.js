@@ -1,0 +1,109 @@
+// =============================================================================
+//  takeoff/sheetText.js — the words printed on each drawing page, read from the file.
+// -----------------------------------------------------------------------------
+//  Mark 2026-12-03: "It is vitally important the accuracy of the AI take-off … One error may
+//  cost thousands of dollars on a quote." The AI is shown each PDF page as a picture capped
+//  at about 1.2 megapixels for every model: a 42x30 sheet arrives near 1,300 x 930 px, so
+//  3/32" print is 3-4 px tall (Erie County: 21 of 46 crisp CAD sheets called "hard to read").
+//  The API also passes the page's text, but as one run with no layout, so a schedule loses
+//  its rows. A CAD PDF holds every word WITH its place: read here, put back into lines (top to
+//  bottom, left to right, wide gaps kept as column breaks), and sent beside the page.
+//
+//  A page with little or no text in it (a scan, or letters plotted as strokes) gets nothing:
+//  the picture is all there is. Vertical text (dimension strings along a wall, rotated
+//  labels) is listed after the lines, so it is not lost and does not scramble the rows.
+// =============================================================================
+
+let pdfjs = null;
+const MIN_ITEMS = 20;              // fewer words than this: not a CAD text layer
+const MAX_PAGE_CHARS = 14000;      // a very dense sheet is cut here, and says so
+
+async function lib() {
+  if (!pdfjs) pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  return pdfjs;
+}
+
+// Words of one page as [text, x, y, w, h] in fractions of the page (top-left origin), plus
+// the vertical ones separately.
+async function pageWords(page) {
+  const v = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  const flat = [], vert = [];
+  tc.items.forEach(function (it) {
+    const t = String(it.str || "").replace(/\s+/g, " ").trim();
+    if (!t || !it.transform) return;
+    const m = it.transform;
+    const h = Math.hypot(m[2], m[3]) || it.height || 6;
+    const p = v.convertToViewportPoint(m[4], m[5]);
+    // Text running along the page as shown (after the page's own rotation) is "flat".
+    const dir = v.convertToViewportPoint(m[4] + m[0], m[5] + m[1]);
+    const dx = dir[0] - p[0], dy = dir[1] - p[1];
+    if (Math.abs(dy) > Math.abs(dx) * 0.3) { vert.push([t, p[0] / v.width, p[1] / v.height]); return; }
+    const w = Math.abs(it.width || 0) * (Math.hypot(dx, dy) / Math.max(1e-6, Math.hypot(m[0], m[1])));
+    const x0 = dx >= 0 ? p[0] : p[0] - w;
+    flat.push([t, x0 / v.width, (p[1] - h) / v.height, w / v.width, h / v.height]);
+  });
+  return { flat: flat, vert: vert };
+}
+
+// Lines top to bottom; words left to right; a gap wider than ~2 letters becomes "   " so
+// table columns stay apart, and "   ||   " marks two separate areas of the sheet on one line.
+function toLines(words) {
+  const ws = words.slice().sort(function (a, b) { return (a[2] + a[4] / 2) - (b[2] + b[4] / 2); });
+  const lines = [];
+  ws.forEach(function (w) {
+    const cy = w[2] + w[4] / 2;
+    const L = lines.find(function (l) { return Math.abs(l.cy - cy) < Math.max(l.h, w[4]) * 0.55; });
+    if (L) { L.ws.push(w); } else lines.push({ cy: cy, h: w[4], ws: [w] });
+  });
+  return lines.map(function (l) {
+    const s = l.ws.sort(function (a, b) { return a[1] - b[1]; });
+    let out = "", end = null;
+    s.forEach(function (w) {
+      // a wide gap is a column break; a very wide one (5% of the sheet) is another drawing area
+      if (end != null) out += (w[1] - end > 0.05) ? "   ||   " : (w[1] - end > l.h * 1.6) ? "   " : " ";
+      out += w[0]; end = w[1] + w[3];
+    });
+    return out;
+  });
+}
+
+// One page's layout text, or "" when the page carries no usable text.
+async function pageText(page) {
+  const pw = await pageWords(page);
+  if (pw.flat.length + pw.vert.length < MIN_ITEMS) return "";
+  let txt = toLines(pw.flat).join("\n");
+  if (pw.vert.length) {
+    const vs = pw.vert.sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (x) { return x[0]; });
+    txt += "\n[vertical text, left to right] " + vs.join(" | ");
+  }
+  if (txt.length > MAX_PAGE_CHARS) txt = txt.slice(0, MAX_PAGE_CHARS) + "\n[… the rest of this page's text was cut; read it from the picture]";
+  return txt;
+}
+
+// Every page of a PDF (base64): [{page (1-based), text}] — text "" for a page with none.
+async function pdfPages(b64) {
+  const pj = await lib();
+  const doc = await pj.getDocument({ data: new Uint8Array(Buffer.from(String(b64), "base64")), verbosity: 0, isEvalSupported: false }).promise;
+  try {
+    const out = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      let text = "";
+      try { text = await pageText(await doc.getPage(n)); } catch (e) { text = ""; }
+      out.push({ page: n, text: text });
+    }
+    return out;
+  } finally { try { await doc.destroy(); } catch (e) {} }
+}
+
+// The words inside a box on one page (fractions of the page), as lines. For the zoom check.
+async function boxText(page, b) {
+  const pw = await pageWords(page);
+  const inB = pw.flat.filter(function (w) {
+    const cx = w[1] + w[3] / 2, cy = w[2] + w[4] / 2;
+    return cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1;
+  });
+  return inB.length ? toLines(inB).join("\n").slice(0, 6000) : "";
+}
+
+module.exports = { pdfPages, pageText, pageWords, toLines, boxText, lib, MIN_ITEMS };
