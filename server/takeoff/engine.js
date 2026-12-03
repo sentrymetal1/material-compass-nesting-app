@@ -8,7 +8,70 @@
 // =============================================================================
 
 const _Anthropic = require("@anthropic-ai/sdk");
-const Anthropic = _Anthropic.default || _Anthropic; // 0.40.x CJS interop
+const RawAnthropic = _Anthropic.default || _Anthropic; // 0.40.x CJS interop
+
+// THE NEWER MODELS, BEHIND ONE ADAPTER (Mark 2026-12-03: "It is vitally important the accuracy of the
+// AI take-off. Even if it costs more"). Claude Sonnet 5.5 and Opus 5.5 read pictures at up to 2,576 px
+// (the 4.6 generation: 1,568), cost less per token, and think before answering. Three API changes come
+// with them, handled here so no call site changes:
+//   1. A forced tool call (tool_choice "tool") is refused with a 400. The tool is offered ("auto") and
+//      the request ends with an instruction to answer by calling it; an answer without the call is
+//      asked again once.
+//   2. Thinking is on: effort is set high (accuracy first) and max_tokens gets room for the thinking,
+//      so the answer itself is not cut off.
+//   3. A rare safety refusal is handed to another model on the server (fallbacks "default").
+// `new Anthropic()` below returns this adapter; tests that pass their own client are untouched.
+const NEW_GEN = /^claude-(?:sonnet|opus)-5-5$/;
+const THINK_ROOM = 16000;
+function adapt(p) {
+  const q = Object.assign({}, p);
+  if (!NEW_GEN.test(String(q.model || ""))) return { q: q, forced: null, opts: undefined };
+  let forced = null;
+  if (q.tool_choice && q.tool_choice.type === "tool") {
+    forced = q.tool_choice.name;
+    q.tool_choice = { type: "auto" };
+    // The instruction rides at the END of the last user turn, so the cached system prompt is unchanged.
+    q.messages = (q.messages || []).slice();
+    const last = q.messages[q.messages.length - 1];
+    if (last && last.role === "user") {
+      const content = Array.isArray(last.content) ? last.content.slice() : [{ type: "text", text: String(last.content || "") }];
+      content.push({ type: "text", text: "Answer only by calling the " + forced + " tool, once, with the complete result. Do not answer in plain text." });
+      q.messages[q.messages.length - 1] = Object.assign({}, last, { content: content });
+    }
+  }
+  q.output_config = Object.assign({ effort: "high" }, q.output_config || {});
+  q.max_tokens = Math.min(128000, (Number(q.max_tokens) || 8000) + THINK_ROOM);
+  q.fallbacks = "default";
+  return { q: q, forced: forced, opts: { headers: { "anthropic-beta": "server-side-fallback-2026-07-01" } } };
+}
+function addUsage(a, b) {
+  const u = Object.assign({}, a || {});
+  Object.keys(b || {}).forEach(function (k) { if (typeof b[k] === "number") u[k] = (Number(u[k]) || 0) + b[k]; });
+  return u;
+}
+function aiClient(raw) {
+  async function run(p, streamed) {
+    const a = adapt(p);
+    const once = function (q) { return streamed ? raw.messages.stream(q, a.opts).finalMessage() : raw.messages.create(q, a.opts); };
+    let resp = await once(a.q);
+    if (a.forced && resp.stop_reason !== "max_tokens" && !(resp.content || []).some(function (b) { return b.type === "tool_use"; })) {
+      const again = await once(Object.assign({}, a.q, { messages: a.q.messages.concat(
+        [{ role: "assistant", content: (resp.content || []).filter(function (b) { return b.type === "text" && b.text; }).length
+            ? resp.content.filter(function (b) { return b.type === "text" && b.text; }) : [{ type: "text", text: "(no tool call)" }] },
+         { role: "user", content: [{ type: "text", text: "Call the " + a.forced + " tool now with the full result." }] }]) }));
+      again.usage = addUsage(resp.usage, again.usage);
+      resp = again;
+    }
+    return resp;
+  }
+  return {
+    messages: {
+      stream: function (p) { return { finalMessage: function () { return run(p, true); } }; },
+      create: function (p) { return run(p, false); },
+    },
+  };
+}
+function Anthropic() { return aiClient(new RawAnthropic()); }
 const fs = require("fs");
 const path = require("path");
 
@@ -17,19 +80,18 @@ const path = require("path");
 // non-streamed call this large risks an HTTP timeout before the response completes.
 // The answer ceiling for a take-off read. 32000 cut off a 54-sheet handrail run mid-answer on
 // 2026-10-06 and nothing could be read back (0 rows, $1.25 spent). All three models accept more when
-// streamed (Sonnet 4.6 / Opus 4.8 up to 128K, Haiku 4.5 64K); you pay only for what is written.
+// streamed (Sonnet 5.5 / Opus 5.5 up to 128K, Haiku 4.5 64K); you pay only for what is written.
 const TAKEOFF_MAX_OUT = 64000;
 // An edit lists only its changes. 8000 covers a reconcile against an attached list that touches
 // dozens of rows; a one-decision fix uses a few hundred.
 const EDIT_MAX_OUT = 8000;
 
 const MODELS = {
-  haiku:  { id: "claude-haiku-4-5-20251001", in: 1,  out: 5,  cacheWrite: 1.25,  cacheRead: 0.10 },
-  sonnet: { id: "claude-sonnet-4-6",          in: 3,  out: 15, cacheWrite: 3.75,  cacheRead: 0.30 },
-  // Opus 4.8 is $5/$25 per MTok. This row carried $15/$75 - the old Opus 3 / 4.1 pricing -
-  // so every Deep run has been REPORTED at three times what it actually cost. Cache rates follow
-  // the base: write is 1.25x input, read is 0.1x.
-  opus:   { id: "claude-opus-4-8",            in: 5,  out: 25, cacheWrite: 6.25,  cacheRead: 0.50 },
+  // 2026-12-03: moved to the 5.5 generation (see the adapter above). Prices per million tokens; cache
+  // write is 1.25x input, cache read as published. Thinking is billed as output.
+  haiku:  { id: "claude-haiku-4-5-20251001", in: 1,  out: 5,  cacheWrite: 1.25, cacheRead: 0.10 },
+  sonnet: { id: "claude-sonnet-5-5",         in: 2,  out: 10, cacheWrite: 2.5,  cacheRead: 0.10 },
+  opus:   { id: "claude-opus-5-5",           in: 4,  out: 20, cacheWrite: 5,    cacheRead: 0.20 },
 };
 
 const LOW_CONF = 0.6;
@@ -1006,7 +1068,30 @@ function compactPackage(current) {
     rows.join("\n") +
     (fits.length ? "\n\nFITTINGS (" + fits.length + ") — i|fitting_type|size|schedule_or_class|end_type|specification|quantity|component|source_sheet|note\n" + fits.join("\n") : "") +
     "\n\nSYNOPSIS (JSON; conflicts, gaps, decisions and compliance carry their own index `i`):\n" +
-    JSON.stringify(indexedPackage({ rows: [], fittings: [], synopsis: current.synopsis || null }).synopsis);
+    JSON.stringify(indexedPackage({ rows: [], fittings: [], synopsis: current.synopsis || null }).synopsis) +
+    checkedNotes(current);
+}
+// What the estimator already settled on the drawings (Mark 2026-12-03): areas they boxed and asked about, with
+// their own notes, and hard-to-read values they checked, with what the AI zoom read. Given to the chat so the
+// same detail is not explained twice; the estimator's word outranks the AI's first read.
+function checkedNotes(current) {
+  const cell = function (v) { return String(v == null ? "" : v).replace(/[\r\n]+/g, " ").trim(); };
+  const an = (Array.isArray(current.area_notes) ? current.area_notes : []).slice(-60).map(function (n) {
+    return "- " + cell(n.sheet) + ": " + cell(n.q) + (n.answer ? " → AI read: " + cell(n.answer) : (n.what ? " → AI: " + cell(n.what).slice(0, 200) : "")) +
+      (n.note ? " | ESTIMATOR'S NOTE: " + cell(n.note) : "");
+  });
+  const li = [];
+  const L = current.legibility_items && typeof current.legibility_items === "object" ? current.legibility_items : {};
+  Object.keys(L).forEach(function (sheet) {
+    Object.keys(L[sheet] || {}).forEach(function (t) {
+      const x = L[sheet][t] || {};
+      if (!x.ok && !x.note && !x.ai) return;
+      li.push("- " + sheet + ": " + cell(t) + (x.ai && x.ai.a ? " → AI zoom read: " + cell(x.ai.a) + (x.ai.sure ? " (sure)" : " (not sure)") : "") +
+        (x.ok ? " | ESTIMATOR: checked, it's right" : "") + (x.note ? " | ESTIMATOR'S NOTE: " + cell(x.note) : ""));
+    });
+  });
+  return (an.length ? "\n\nAREA NOTES THE ESTIMATOR MADE ON THE DRAWINGS (newest last):\n" + an.join("\n") : "") +
+    (li.length ? "\n\nHARD-TO-READ VALUES ALREADY CHECKED:\n" + li.slice(-80).join("\n") : "");
 }
 
 async function chatTakeoff(opts) {
@@ -1827,6 +1912,9 @@ const REGION_TOOL = {
           note: { type: "string", description: "Where the size/length/count came from, or what is uncertain." },
         }, required: ["description", "form_type", "size", "quantity", "already_line"] } },
       questions: { type: "array", items: { type: "string" }, description: "Anything the estimator should confirm (a count that depends on another view, an unreadable callout)." },
+      answer: { type: "string", description: "When THE ESTIMATOR ASKS about a specific value: the direct answer, with the value exactly as printed and where it is (e.g. 'Detail A: 1/4\" fillet weld, all around'). Empty when nothing specific was asked." },
+      answer_sure: { type: "boolean", description: "true ONLY when that value is printed clearly in the box (or in the exact printed text given) and you read it directly; false when you inferred it, it is partly hidden, or it is not in the box." },
+      matches_takeoff: { type: "string", enum: ["yes", "no", "not_in_takeoff", "not_asked"], description: "Does the value you read match the take-off line(s) given? 'no' = a line carries a different value (say which in answer)." },
     },
     required: ["what", "in_scope", "scope_reason", "items"],
   },
@@ -1873,7 +1961,64 @@ async function askRegion(opts) {
   return { what: String(r.what || ""), in_scope: r.in_scope || "unclear", scope_reason: String(r.scope_reason || ""),
            component: String(r.component || ""), items: items,
            questions: (Array.isArray(unwrap(r.questions, [])) ? unwrap(r.questions, []) : []).map(String),
+           answer: String(r.answer || ""), answer_sure: r.answer_sure === true, matches_takeoff: String(r.matches_takeoff || "not_asked"),
            cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id };
+}
+
+// -----------------------------------------------------------------------------
+//  locateItem — WHERE on the sheet is the value the take-off was unsure of? (Mark 2026-12-03: "can this be
+//  part of the AI take-off process where the user can zoom in on areas and AI will scan and note it").
+//  The first step of the AI's own zoom check: the whole sheet as a sharp picture (up to 2,576 px on the
+//  newer models) with the sheet's exact printed text; the answer is a box around the spot. The drawings
+//  view then cuts that box out at full resolution and asks askRegion to read and verify the value.
+// -----------------------------------------------------------------------------
+const LOCATE_TOOL = {
+  name: "submit_location",
+  description: "Report where on the drawing sheet the named value is.",
+  input_schema: {
+    type: "object",
+    properties: {
+      found: { type: "boolean", description: "true when you can see where the value is on the sheet." },
+      x0: { type: "number", description: "Left edge of a box around it, as a fraction of the image width (0 = left, 1 = right)." },
+      y0: { type: "number", description: "Top edge, as a fraction of the image height (0 = top, 1 = bottom)." },
+      x1: { type: "number", description: "Right edge, fraction of the width." },
+      y1: { type: "number", description: "Bottom edge, fraction of the height." },
+      where: { type: "string", description: "In shop words: which view, detail, schedule or table it is in (e.g. 'Detail A, base plate weld symbol', 'lintel schedule, SIZE column')." },
+    },
+    required: ["found", "where"],
+  },
+};
+const LOCATE_SYSTEM =
+  "You are a steel fabrication estimator finding ONE item on a drawing sheet so it can be read up close. You get the whole sheet " +
+  "as a picture and, when the drawing file holds it, the sheet's exact printed text. Find the view, detail, schedule cell or callout " +
+  "the item refers to and box it: the whole table, detail or callout it sits in, generously, so the value and its labels are inside. " +
+  "A box can cover a quarter of the sheet when the item is a schedule or a detail. If the item names several places, box the main " +
+  "one. If you cannot find it, set found false and say what you looked for. Report via submit_location.";
+async function locateItem(opts) {
+  opts = opts || {};
+  if (!opts.image) throw new Error("locateItem: image required");
+  const model = MODELS[opts.modelKey] || MODELS.opus;
+  const anthropic = opts.client || new Anthropic();
+  const text = "SHEET: " + String(opts.sheet || "") + "\n" +
+    "FIND THIS ITEM (the take-off was unsure of it): " + String(opts.item || "").slice(0, 400) + "\n\n" +
+    (opts.printed && String(opts.printed).trim() ? "THE SHEET'S PRINTED TEXT, exact, from the drawing file (lines top to bottom):\n" + String(opts.printed).slice(0, 16000) + "\n\n" : "") +
+    "Report via submit_location.";
+  const resp = await anthropic.messages.stream({
+    model: model.id, max_tokens: 2000, system: LOCATE_SYSTEM,
+    tools: [LOCATE_TOOL], tool_choice: { type: "tool", name: "submit_location" },
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: opts.media_type || "image/jpeg", data: opts.image } },
+      { type: "text", text: text } ] }],
+  }).finalMessage();
+  const tu = resp.content.find(function (b) { return b.type === "tool_use"; });
+  const r = (tu && tu.input) || {};
+  const c = function (v) { v = Number(v); return v >= 0 && v <= 1 ? v : null; };
+  let box = null;
+  if (r.found) {
+    const x0 = c(r.x0), y0 = c(r.y0), x1 = c(r.x1), y1 = c(r.y1);
+    if (x0 != null && y0 != null && x1 != null && y1 != null && x1 > x0 && y1 > y0) box = { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+  return { found: !!box, box: box, where: String(r.where || ""), cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id };
 }
 
 async function gradeAgainstQuote(opts) {
@@ -2074,4 +2219,4 @@ async function labelPieces(opts) {
   return out;
 }
 
-module.exports = { askRegion, labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };
+module.exports = { locateItem, askRegion, labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };

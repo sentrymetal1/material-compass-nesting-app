@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.36"></script>
+<script src="/takeoff/takeoff-store.js?v=1.37"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -263,7 +263,14 @@ button:disabled{opacity:.5;cursor:default}
 .cplock{min-height:0;min-width:0;width:18px;height:18px;padding:0;border:0;background:none;font-size:12px;line-height:1;cursor:pointer}
 .cpmvr{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 2px 22px}.cpmvr select{min-height:26px;font-size:11.5px}
 .legd .lgp{margin:4px 0 6px;color:#5b6b7a}.legd .lgh{font-weight:700;margin:6px 0 2px}
-.legd .lgi{border-top:1px solid #f0e3c8;padding:6px 0}.legd .lgi.ok .lgt{color:#1f6b37}.legd .lgt{font-weight:600}
+.legd .lgi{border-top:1px solid #f0e3c8;padding:6px 0}
+.ov b.anbx{position:absolute;border:2px dashed #3d7cc9;background:rgba(61,124,201,.06);border-radius:3px;pointer-events:none;box-sizing:border-box}
+.annd{margin:6px 0;border:1px solid #dbe4ee;border-radius:8px;background:#f8fafd;font-size:12px}.annd>summary{cursor:pointer;padding:6px 9px;font-weight:600;color:#1d4670}
+.annd .ani{border-top:1px solid #e6edf5;padding:6px 9px}.annd .anq{font-weight:600}.annd .ana{margin-top:2px}.annd .k{color:#6b7480}
+.annd .anb2{display:flex;gap:5px;margin-top:4px}.annd .anb2 input{flex:1;min-height:24px;font-size:11.5px;border:1px solid #cfd9e5;border-radius:5px;padding:0 6px}.annd .anb2 button{min-height:24px;font-size:11px;padding:0 8px;margin:0}
+.legd .lgz{margin:6px 0;font-size:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.legd .lgz .bad{color:#a23b3b}.legd .lgz button{min-height:26px;font-size:11.5px;margin:0}
+.legd .lgai{margin:4px 0 0;padding:5px 7px;border-radius:6px;background:#f3f6fa;border:1px solid #dbe4ee;font-size:12px}.legd .lgai.good{background:#eef8f1;border-color:#bfe0c9}.legd .lgai.bad{background:#fdeeee;border-color:#efb4b4}
+.legd .lgai .lgk{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#1d4670;margin-right:4px}.legd .lgai button{min-height:22px;font-size:11px;padding:0 8px;margin:4px 0 0}.legd .lgi.ok .lgt{color:#1f6b37}.legd .lgt{font-weight:600}
 .legd .lgb{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:4px}.legd .lgb button{min-height:24px;font-size:11px;padding:0 8px;margin:0}
 .legd .lgb button.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.legd .lgb input{flex:1 1 140px;min-height:24px;font-size:11.5px;border:1px solid #d9c9a3;border-radius:5px;padding:0 6px}
 .legd .lghint{margin-top:4px;padding:4px 6px;background:#e7f1fb;border-radius:5px;color:#1d4670}
@@ -449,7 +456,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.36 · 2026-12-03 · Ask AI reads the exact text printed in the box; questions kept with the take-off; CAD sheets no longer hard-to-read for small print";
+const VERSION="drawings v1.37 · 2026-12-03 · area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -500,7 +507,7 @@ function sizeTxt(s){s=String(s||"").replace(/\s*\([^)]*\)/g,"");const m=s.match(
 /* ---- state ---- */
 // One take-off, up to two drawing panes. The ACTIVE pane (the one last clicked) is the one the
 // drawing picker, the arrows, the tools and the list drive.
-const S={marks:{},mnow:"",selMark:null,sel:-1,selG:-1,R:null,head:null,files:[],map:null,stale:false,sheets:[],q:"",docs:{},panes:[],active:0,split:false,
+const S={legAuto:{},marks:{},mnow:"",selMark:null,sel:-1,selG:-1,R:null,head:null,files:[],map:null,stale:false,sheets:[],q:"",docs:{},panes:[],active:0,split:false,
   tab:"plan",tool:"pan",meas:{},lastMeas:null,cal:null,confAsk:false,npages:{}};
 // This page saves the take-off itself (takeoff-store.js): the same browser copy and project save as
 // the review page, which re-reads it whenever this page changes it.
@@ -668,7 +675,7 @@ function renderConfirm(){
   if(!g){$("list").innerHTML='<div class="cf" style="color:var(--mute)">Open a drawing to confirm its material.</div>';renderProg();return}
   if(g.noLines){$("list").innerHTML=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t">${esc(g.title||"")}</span><span class="pill todo">No take-off lines</span></div>
     <div class="cfhow">The take-off took nothing off this drawing. If something here is ours, draw a box around it with the box tool (B) and press <b>Ask AI about this area</b>, or add a line by hand.</div>
-    ${legBoxHtml(g)}${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
+    ${legBoxHtml(g)}${areaNotesHtml(g)}${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     ${(()=>{const k=g.rows.filter(r=>r.line_ok).length;return`<span class="lokn" title="Lines ticked as matching your own take-off">${k} of ${g.rows.length} lines ticked</span>`})()}<span class="pill ${c.state}">${c.state==="done"?"✓ Checked":c.state==="changed"?"Changed since checked":"Not checked"}</span></div>`;
@@ -702,7 +709,7 @@ function renderConfirm(){
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Press when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Checked again":"Checked"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
 `;
-  h+=legBoxHtml(g);
+  h+=legBoxHtml(g)+areaNotesHtml(g);
   // Components this drawing is filed under: folded to one line, opened when something needs doing
   // (lines here on a component the drawing isn't filed under, or no component chosen).
   {const fl=fileCompsHtml(g),filed=projComps().filter(x=>filedIds(g).has(String(x.id))).map(x=>x.name);
@@ -969,7 +976,8 @@ class Pane{
     if(!this.paper.querySelector("canvas"))return;
     let ov=this.paper.querySelector(".ov");if(!ov){ov=document.createElement("div");ov.className="ov";this.paper.appendChild(ov)}
     const hs=hitsOn(this.pageKey,S.selMark),okH=okHits(this.pageKey,this.cur);
-    ov.innerHTML=okH.map(w=>`<b class="okb" title="Confirmed: ${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></b>`).join("")+hs.map((w,i)=>`<i data-box="${i}" class="${i===this.boxI?"cur":""}" title="${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></i>`).join("");
+    const anH=arr(S.R&&S.R.area_notes).filter(n=>n&&n.pk===this.pageKey&&n.box);
+    ov.innerHTML=anH.map(n=>`<b class="anbx" title="${esc((n.q||"Area note")+(n.answer?": "+n.answer:"")+(n.note?" · "+n.note:""))}" style="left:${(n.box.x0*100).toFixed(3)}%;top:${(n.box.y0*100).toFixed(3)}%;width:${((n.box.x1-n.box.x0)*100).toFixed(3)}%;height:${((n.box.y1-n.box.y0)*100).toFixed(3)}%"></b>`).join("")+okH.map(w=>`<b class="okb" title="Confirmed: ${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></b>`).join("")+hs.map((w,i)=>`<i data-box="${i}" class="${i===this.boxI?"cur":""}" title="${esc(w[0])}" style="left:${(w[1]*100-0.4).toFixed(3)}%;top:${(w[2]*100-0.5).toFixed(3)}%;width:${(w[3]*100+0.8).toFixed(3)}%;height:${(w[4]*100+1).toFixed(3)}%"></i>`).join("");
   }
   focusBox(i){
     const hs=hitsOn(this.pageKey,S.selMark);if(!hs.length||!this.page)return;
@@ -1775,9 +1783,13 @@ function legBoxHtml(g){const L=TakeoffStore.legState(S.R,g.number);if(!L)return"
   const left=L.items.filter(x=>!x.ok&&!x.note).length,open=S.legOpen===key(g.number)||(!L.done&&L.quality==="poor"),nx=legNext(g);
   let h=`<details class="legd ${L.done?"ok":L.quality}"${open?" open":""}><summary>${L.done?"✓ Hard-to-read drawing checked":"⚠ "+(L.quality==="poor"?"Poor-quality drawing":"Hard to read in places")+(L.items.length?` · ${left} of ${L.items.length} to check`:"")} <span>details</span></summary>
     ${L.problems?`<div class="lgp">${esc(L.problems)}</div>`:""}`;
+  const zt=L.items.filter(x=>!x.ok&&!x.note&&!x.ai).length,zr=S.legZ&&S.legZ.sheet===key(g.number),ze=S.legZErr&&S.legZErr.sheet===key(g.number)?S.legZErr.msg:"";
+  if(zr)h+=`<div class="lgz"><span class="spin"></span>AI zoom check ${S.legZ.k} of ${S.legZ.n}: ${esc(S.legZ.msg)}</div>`;
+  else if(zt&&!L.done)h+=`<div class="lgz">${ze?`<span class="bad">${esc(ze)}</span> `:""}<button class="pri" data-lgzoom="1" title="The AI finds each item on the drawing, reads a full-resolution close-up with the exact printed text, and notes what it says">AI: zoom in and read ${zt===1?"it":"all "+zt}</button> <span class="k">about 5–10¢ each</span></div>`;
+  if(open&&zt&&!L.done&&!zr&&!ze&&!S.legAuto[key(g.number)]){S.legAuto[key(g.number)]=1;setTimeout(()=>legZoomRun(g),300)}
   if(L.items.length){h+=`<div class="lgh">The AI wasn't sure of:</div>`;
     L.items.forEach((x,i)=>{const done=x.ok||x.note;
-      h+=`<div class="lgi ${done?"ok":""}"><div class="lgt">${done?"✓ ":""}${esc(x.t)}${x.asked&&!done?' <span class="k">· you asked the AI</span>':""}</div><div class="lgb">`+
+      h+=`<div class="lgi ${done?"ok":""}"><div class="lgt">${done?"✓ ":""}${esc(x.t)}${x.asked&&!done?' <span class="k">· you asked the AI</span>':""}</div>${legAiHtml(x,i)}<div class="lgb">`+
         (done?`<span class="k">${x.note?"Note: "+esc(x.note):"Checked: it's right"}</span><button data-lgun="${i}">Undo</button>`:
           `<button class="pri" data-lgask="${i}" title="Turns on the box tool: drag a box around it on the drawing and the AI reads a close-up">Box it &amp; ask AI</button><button data-lgok="${i}">✓ It's right</button><input data-lgnote="${i}" placeholder="or a note, e.g. RFI sent" maxlength="500">`)+
         `</div>${S.legAskAt&&S.legAskAt.sheet===key(g.number)&&S.legAskAt.i===i&&!done?'<div class="lghint">Drag a box around it on the drawing, then press <b>Ask AI about this area</b>. Esc cancels.</div>':""}</div>`})}
@@ -1785,12 +1797,81 @@ function legBoxHtml(g){const L=TakeoffStore.legState(S.R,g.number);if(!L)return"
   h+=`<div class="lgf">${L.whole?`<span class="k">Whole drawing ticked as checked.</span><button data-legun="${esc(g.number)}">Undo</button>`:L.done?"":`<button data-legok="${esc(g.number)}" title="You have checked this whole drawing against the take-off">✓ Whole drawing checked</button>`}`+
     `${nx>-1?`<button class="cfnext" data-lgnext="${nx}">Next hard drawing ›</button>`:'<span class="k">No other hard-to-read drawings left.</span>'}</div></details>`;
   return h}
+/* ---- THE AI ZOOM CHECK (Mark 2026-12-03: "can this be part of the AI take-off process where the user can zoom in on
+   areas and AI will scan and note it … It is vitally important the accuracy of the AI take-off"). For each value the
+   take-off was unsure of on this drawing, the AI first finds it on a sharp picture of the whole sheet (with the sheet's
+   exact printed text), then reads a full-resolution close-up of that spot with the words printed in it, and says what
+   the value is, whether it is sure, and whether the take-off agrees. The answer is noted on the item, with where it is;
+   a person still ticks "It's right" or writes a note. Runs by itself once when a hard drawing is opened. */
+async function pageImage(pane,side){const page=pane.page,v1=page.getViewport({scale:1}),scale=side/Math.max(v1.width,v1.height),vp=page.getViewport({scale});
+  const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:ctx,viewport:vp}).promise;return c.toDataURL("image/jpeg",0.9).split(",")[1]}
+function padBox(b){const w=b.x1-b.x0,h=b.y1-b.y0,px=Math.max(w*0.3,(0.14-w)/2,0),py=Math.max(h*0.3,(0.14-h)/2,0);
+  return{x0:Math.max(0,b.x0-px),y0:Math.max(0,b.y0-py),x1:Math.min(1,b.x1+px),y1:Math.min(1,b.y1+py)}}
+// Zoom a pane so a box (fractions of the page) fills most of it.
+function zoomRect(pane,b){if(!pane.page)return;const st=pane.stage.getBoundingClientRect(),v=pane.page.getViewport({scale:1});if(st.width<60||st.height<60)return;
+  const s=Math.min(st.width*0.85/((b.x1-b.x0)*v.width),st.height*0.85/((b.y1-b.y0)*v.height),(pane.fitS||1)*12);
+  const cx=(b.x0+b.x1)/2*v.width,cy=(b.y0+b.y1)/2*v.height;pane.view={s,tx:st.width/2-cx*s,ty:st.height/2-cy*s};pane.draw();pane.drawBoxes()}
+async function legZoomRun(g){const pane=act(),gi=S.sheets.indexOf(g);if(!pane||pane.cur!==gi||!pane.page||S.legZ)return;
+  const L=TakeoffStore.legState(S.R,g.number);if(!L)return;const todo=L.items.filter(x=>!x.ok&&!x.note&&!x.ai);if(!todo.length)return;
+  S.legZ={sheet:key(g.number),k:0,n:todo.length,msg:"Taking a sharp picture of the drawing…"};renderList();
+  try{
+    const img=await pageImage(pane,2400),all=await boxText(pane,{x0:0,y0:0,x1:1,y1:1});
+    const lines=g.rows.map((r,i)=>({i,text:[r.component,r.form_type,r.size,orderQtyOf(r)+" x "+ftin(r.length_ft),r.member_mark?"mark "+r.member_mark:"",r.disposition].filter(Boolean).join(" | ")}));
+    for(const x of todo){if(!S.legZ||pane.cur!==gi)break;S.legZ.k++;S.legZ.msg="Finding “"+x.t+"”…";renderList();
+      let ai;
+      try{
+        const loc=await getJSON("/api/takeoff/locate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:P.project_id,manufacturer_id:P.manufacturer_id,
+          sheet:g.number,item:x.t,image:img,media_type:"image/jpeg",printed:all.text,model:"opus"})});
+        if(!loc||!loc.ok)throw new Error((loc&&loc.error)||"no answer");
+        if(!loc.found)ai={a:"Could not find it on this drawing"+(loc.where?" (looked for: "+loc.where+")":"")+". Box it yourself and ask.",sure:false,match:"",where:loc.where||""};
+        else{const b=padBox(loc.box);S.legZ.msg="Reading “"+x.t+"” up close…";renderList();
+          const crop=await regionImage(pane,b),bt=await boxText(pane,b);
+          const d=await getJSON("/api/takeoff/region",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:P.project_id,manufacturer_id:P.manufacturer_id,
+            sheet:g.number,title:g.title||"",image:crop,media_type:"image/jpeg",printed:bt.text,printed_src:bt.src,model:"opus",components:projComps().map(c=>({name:c.name})),lines,
+            note:"VERIFY THIS VALUE FOR THE TAKE-OFF: "+x.t+". Read it exactly from this close-up (and the printed text, when given). Put the value, as printed, in answer; set answer_sure only if you read it directly; and say whether the take-off lines agree."})});
+          if(!d||!d.ok)throw new Error((d&&d.error)||"no answer");
+          ai={a:d.answer||d.what||"",sure:!!d.answer_sure,match:d.matches_takeoff||"",where:loc.where||"",box:{x0:+b.x0.toFixed(4),y0:+b.y0.toFixed(4),x1:+b.x1.toFixed(4),y1:+b.y1.toFixed(4)},pk:pane.pageKey,
+            q:(d.questions||[]).slice(0,3).join(" / ")}}}
+      catch(e){ai={a:"The AI check failed: "+(e.message||e)+". Try again later or box it yourself.",sure:false,match:"",err:true}}
+      applyChange(R=>{if(!ai.err)TakeoffStore.logQuestion(R,{where:"zoom",sheet:g.number,q:"Verify: "+x.t,a:ai.a+(ai.sure?" (sure)":" (not sure)")+(ai.match?" · take-off: "+ai.match:"")});
+        TakeoffStore.legSet(R,g.number,x.t,{ai:ai.err?undefined:ai});return""});
+      if(ai.err){S.legZ.err=ai.a;break}}
+  }catch(e){if(S.legZ)S.legZ.err="The AI check failed: "+(e.message||e)}
+  const err=S.legZ&&S.legZ.err;S.legZ=null;if(err)S.legZErr={sheet:key(g.number),msg:err};S.legOpen=key(g.number);reloadTakeoff();renderStatus()}
+function legAiHtml(x,i){const a=x.ai;if(!a)return"";const m=a.match==="yes"?"matches the take-off":a.match==="no"?"<b>differs from the take-off</b>":a.match==="not_in_takeoff"?"not on a take-off line":"";
+  return`<div class="lgai ${a.match==="no"?"bad":a.sure&&a.match==="yes"?"good":""}"><span class="lgk">AI zoom</span> ${esc(a.a)}<div class="k">${a.sure?"read clearly":"not sure"}${m?" · "+m:""}${a.where?" · "+esc(a.where):""}${a.q?" · asks: "+esc(a.q):""}</div>`+
+    (a.box?`<button data-lgshow="${i}" title="Zoom the drawing to the spot the AI read">Show where</button>`:"")+`</div>`}
+/* ---- AREA NOTES (Mark 2026-12-03: "the user can zoom in on areas and AI will scan and note it"). Every area the
+   estimator boxed and asked about is kept with the take-off (TakeoffStore.areaNoteAdd): drawn dashed on the drawing,
+   listed here with what the AI read and the estimator's own note, and handed to the take-off chat. */
+function areaNotesOf(g){return arr(S.R&&S.R.area_notes).filter(n=>n&&key(n.sheet)===key(g.number))}
+function areaNotesHtml(g){const ns=areaNotesOf(g);if(!ns.length)return"";
+  return`<details class="annd"${S.anOpen===key(g.number)?" open":""}><summary>📝 Notes on areas of this drawing · ${ns.length}</summary>`+ns.slice().reverse().map(n=>
+    `<div class="ani"><div class="anq">${esc(n.q||"What is in this area?")}</div>${n.answer?`<div class="ana"><b>${esc(n.answer)}</b></div>`:""}${n.what?`<div class="k">${esc(n.what)}</div>`:""}`+
+    `<div class="anb2"><input data-annote="${esc(n.id)}" value="${esc(n.note||"")}" placeholder="Your note on this area" maxlength="500"><button data-anshow="${esc(n.id)}">Show</button><button data-andel="${esc(n.id)}" title="Remove this note">×</button></div></div>`).join("")+`</details>`}
+function areaNoteShow(id){const n=arr(S.R&&S.R.area_notes).find(x=>x.id===id),A=act();if(!n||!A)return;
+  if(n.pk&&A.pageKey!==n.pk){alert("That area is on another page of this drawing: open it, then press Show again.");return}
+  if(S.panelFull)panelFull(false);zoomRect(A,n.box);A.drawBoxes()}
+document.addEventListener("change",e=>{const t=e.target.closest&&e.target.closest("[data-annote]");if(!t)return;const id=t.dataset.annote,v=String(t.value||"");
+  const why=applyChange(R=>TakeoffStore.areaNoteSet(R,id,{note:v}));if(why)alert(why)});
+$("list").addEventListener("click",e=>{const sh=e.target.closest("[data-anshow]");if(sh){areaNoteShow(sh.dataset.anshow);return}
+  const dl=e.target.closest("[data-andel]");if(dl){const A=act(),g=S.sheets[A?A.cur:-1];if(g)S.anOpen=key(g.number);
+    const why=applyChange(R=>TakeoffStore.areaNoteSet(R,dl.dataset.andel,{remove:true}));if(why)alert(why);reloadTakeoff();return}
+  const sm=e.target.closest(".annd>summary");if(sm){const A=act(),g=S.sheets[A?A.cur:-1];if(g)S.anOpen=S.anOpen===key(g.number)?null:key(g.number)}});
 function legDo(g,fn){const L=TakeoffStore.legState(S.R,g.number);if(!L)return;const why=applyChange(R=>fn(R,L));if(why){alert(why);return}S.legOpen=key(g.number);reloadTakeoff();renderStatus()}
 $("list").addEventListener("click",e=>{const box=e.target.closest(".legd");if(!box)return;const A=act(),g=S.sheets[A?A.cur:-1];if(!g)return;
   const it=(n)=>(TakeoffStore.legState(S.R,g.number)||{items:[]}).items[+n];
   const ask=e.target.closest("[data-lgask]");if(ask){const x=it(ask.dataset.lgask);if(!x)return;
     S.legAsk={sheet:g.number,text:x.t};S.legAskAt={sheet:key(g.number),i:+ask.dataset.lgask};S.legOpen=key(g.number);
     if(S.panelFull)panelFull(false);setTool("box");renderList();return}
+  if(e.target.closest("[data-lgzoom]")){S.legZErr=null;legZoomRun(g);return}
+  const sh=e.target.closest("[data-lgshow]");if(sh){const x=it(sh.dataset.lgshow),A=act();if(!x||!x.ai||!x.ai.box||!A)return;
+    if(x.ai.pk&&A.pageKey!==x.ai.pk){alert("That spot is on another page of this drawing: open it, then press Show where again.");return}
+    if(S.panelFull)panelFull(false);
+    S.region={gi:A.cur,pane:A.idx,pk:A.pageKey,box:Object.assign({},x.ai.box),res:null,busy:false,err:"",prefill:null,
+      note:"Read this closely: "+x.t+". What does the drawing show here? Give the exact values you can read.",legAsk:{sheet:g.number,text:x.t}};
+    zoomRect(A,x.ai.box);A.placeRegion();A.renderRegionPop();renderList();return}
   const ok=e.target.closest("[data-lgok]");if(ok){const x=it(ok.dataset.lgok);if(x)legDo(g,R=>TakeoffStore.legSet(R,g.number,x.t,{ok:true}));return}
   const un=e.target.closest("[data-lgun]");if(un){const x=it(un.dataset.lgun);if(x)legDo(g,R=>TakeoffStore.legSet(R,g.number,x.t,{ok:false,note:""}));return}
   const wu=e.target.closest("[data-legun]");if(wu){legDo(g,R=>{if(R.legibility_ok)delete R.legibility_ok[key(wu.dataset.legun)]});return}
@@ -1972,6 +2053,8 @@ function regionHtml(g){const R0=S.region;if(!R0||!g)return"";
         (x.note?`<div class="rgn2">${esc(x.note)}</div>`:"")+"</div>"});}
   else h+='<div class="rgr">No material of ours in the box.</div>';
   if(r.questions.length)h+='<div class="rgt">To confirm</div>'+r.questions.map(q=>`<div class="rgr">• ${esc(q)}</div>`).join("");
+  if(r.answer)h=h.replace('<div class="rgw">',`<div class="rgw"><b>${esc(r.answer)}</b>${r.answer_sure?"":' <span class="rgk">not sure</span>'}<br>`);
+  if(R0.noteId)h+=`<div class="rgq"><input data-annote="${esc(R0.noteId)}" placeholder="Your note on this area (kept with the take-off)" maxlength="500" value="${esc((arr(S.R&&S.R.area_notes).find(n=>n.id===R0.noteId)||{}).note||"")}"></div>`;
   h+=`<div class="rgb">${r.items.length?'<button class="pri" data-rg="add">Add ticked lines</button> ':""}<button data-rg="close">Done</button> <button data-rg="again">Ask again</button> <button data-rg="hand">Add a line by hand</button></div>${R0.err?'<div class="edmsg bad">'+esc(R0.err)+"</div>":""}</div>`;
   return h}
 async function regionImage(pane,b){
@@ -2010,6 +2093,8 @@ async function askRegionNow(g){const R0=S.region;if(!R0)return;const pane=S.pane
     R0.res=d;const la=R0.legAsk;
     applyChange(R=>{TakeoffStore.logQuestion(R,{where:"box",sheet:g.number,q:R0.note||(la?"Hard to read: "+la.text:"What is in this box?"),
       a:[d.what,d.scope_reason,d.items.length?d.items.length+" item(s)":"",d.questions&&d.questions.length?"asks: "+d.questions.join(" / "):""].filter(Boolean).join(" · ")});
+      R0.noteId=TakeoffStore.areaNoteAdd(R,{sheet:g.number,pk:R0.pk||pane.pageKey,box:{x0:+R0.box.x0.toFixed(4),y0:+R0.box.y0.toFixed(4),x1:+R0.box.x1.toFixed(4),y1:+R0.box.y1.toFixed(4)},
+        q:R0.note||(la?"Hard to read: "+la.text:"What is in this box?"),what:d.what,answer:d.answer||""});
       if(la)TakeoffStore.legSet(R,la.sheet,la.text,{asked:true});return""});
     if(la)S.legOpen=key(la.sheet);reloadTakeoff()}
   catch(e){R0.err="Could not read the area: "+(e.message||e)}

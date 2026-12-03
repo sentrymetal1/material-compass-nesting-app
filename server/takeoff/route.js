@@ -862,6 +862,22 @@ async function regionHandler(req, res) {
   }
 }
 
+// POST /api/takeoff/locate — where on a sheet a value the take-off was unsure of is. Body: { project_id, sheet,
+// item, image (base64, the whole sheet), media_type, printed?, model? }. The first step of the AI zoom check.
+async function locateHandler(req, res) {
+  try {
+    const body = req.body || {};
+    if (!body.image) return res.status(400).json({ ok: false, error: "image required" });
+    const out = await require("./engine").locateItem({ image: String(body.image), media_type: body.media_type, sheet: body.sheet,
+      item: body.item, printed: body.printed, modelKey: body.model || "opus" });
+    ledger.record("zoom check", out.cost_usd, Object.assign(costMetaOf(body), { detail: "find " + String(body.sheet || "") }));
+    return res.json(Object.assign({ ok: true }, out));
+  } catch (err) {
+    console.error("takeoff locate error", err);
+    return res.status(500).json({ ok: false, error: outward(err) });
+  }
+}
+
 async function gradeQuoteHandler(req, res) {
   try {
     const body = req.body || {};
@@ -1013,4 +1029,4 @@ function pricingHandler(req, res) {
   }
 }
 
-module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, repairHandler, mergeSynopsis, runBatches };
+module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };

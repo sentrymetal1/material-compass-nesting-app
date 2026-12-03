@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -170,7 +170,8 @@
     const n = Object.assign({}, m[text] || {}, patch, { at: new Date().toISOString() });
     if (n.note != null) { n.note = String(n.note).trim().slice(0, 500); if (!n.note) delete n.note; }
     if (!n.ok) delete n.ok;
-    if (!n.ok && !n.note && !n.asked) delete m[text]; else m[text] = n;
+    // n.ai = the AI zoom check (drawings view): {a, sure, match, where, box, pk}. It informs; only a person closes an item.
+    if (!n.ok && !n.note && !n.asked && !n.ai) delete m[text]; else m[text] = n;
     return "";
   }
   // WHAT THE ESTIMATOR ASKS THE AI (Mark 2026-12-03: "can you see what the PM is asking AI questions about"). The chat
@@ -182,6 +183,27 @@
     R.ai_questions.push({ at: new Date().toISOString(), where: String(q.where || "chat"), sheet: String(q.sheet || "").slice(0, 60),
       q: String(q.q).trim().slice(0, 600), a: String(q.a || "").trim().slice(0, 400) });
     if (R.ai_questions.length > 300) R.ai_questions = R.ai_questions.slice(-300);
+  }
+  // AREA NOTES (Mark 2026-12-03: "the user can zoom in on areas and AI will scan and note it"). Every area of a drawing
+  // the estimator boxed and asked the AI about is kept: the sheet, the page and box, the question, what the AI read,
+  // and the estimator's own note. Drawn on the drawing and given to the take-off chat, so a detail is explained once.
+  function areaNoteAdd(R, n) {
+    if (!R || !n || !n.box) return null;
+    R.area_notes = arr(R.area_notes);
+    const id = "an" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    R.area_notes.push({ id: id, sheet: String(n.sheet || "").slice(0, 60), pk: String(n.pk || ""), box: n.box,
+      q: String(n.q || "").slice(0, 600), what: String(n.what || "").slice(0, 600), answer: String(n.answer || "").slice(0, 400),
+      note: String(n.note || "").slice(0, 500), at: new Date().toISOString() });
+    if (R.area_notes.length > 500) R.area_notes = R.area_notes.slice(-500);
+    return id;
+  }
+  function areaNoteSet(R, id, patch) {
+    const n = arr(R && R.area_notes).find((x) => x && x.id === id);
+    if (!n) return "That note is gone. Reload the page.";
+    if (patch && patch.remove) { R.area_notes = R.area_notes.filter((x) => x !== n); return ""; }
+    if (patch && patch.note != null) n.note = String(patch.note).trim().slice(0, 500);
+    n.at = new Date().toISOString();
+    return "";
   }
   function hardSheets(R) {
     // A sheet the run did not have (left out, not our scope) is not "hard to read": the AI sometimes marks
@@ -585,5 +607,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, legSheets, legCounts, logQuestion, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, legSheets, legCounts, logQuestion, areaNoteAdd, areaNoteSet, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();
