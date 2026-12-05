@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null, printed_sizes: null, printed_ok: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null, printed_sizes: null, printed_ok: null, recount: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -300,10 +300,20 @@
     // 4b. Fewer pieces than its drawing prints the size (sizekeys.js; R.printed_sizes from the take-off,
     //     or counted by drawings.html for an older one). Erie S-101: W8X18 printed 23 times, 17 taken off.
     const pc = printedCount(R, r);
-    if (pc && pc.printed > pc.counted)
-      out.push({ lvl: "red", t: pc.label + " is printed " + pc.printed + " times on " + r.source_sheet + "; the take-off has " + pc.counted +
-        " there. Each tag is usually one member: look for the " + (pc.printed - pc.counted) + " not counted (a tag can also name a section or detail)" });
-    // 5. The AI's own doubt.
+    if (pc && pc.printed > pc.counted) {
+      // The recount (recount.js) looked at every tag: when the take-off now holds every member it found and none
+      // were unsure, the rest are references, so this is a note, not a flag.
+      const rc = arr(R.recount).find((x) => x && x.sheet === sk(r.source_sheet) && x.key === pc.key);
+      if (rc && pc.counted >= rc.found && !rc.unsure)
+        out.push({ lvl: "amber", t: pc.label + " is printed " + pc.printed + " times on " + r.source_sheet + "; the recount found " + rc.found +
+          " members and " + rc.refs + " references (sections, details, notes). The take-off has " + pc.counted });
+      else
+        out.push({ lvl: "red", t: pc.label + " is printed " + pc.printed + " times on " + r.source_sheet + "; the take-off has " + pc.counted +
+          " there." + (rc ? " The recount found " + rc.found + " members, " + rc.refs + " references" + (rc.unsure ? ", " + rc.unsure + " it could not tell" : "") + "."
+            : " Each tag is usually one member: look for the " + (pc.printed - pc.counted) + " not counted (a tag can also name a section or detail)") });
+    }
+    // 5. The AI's own doubt. A line the recount added says so in its own words.
+    if (r.recount_added) { out.push({ lvl: "amber", t: "Added by the recount: pieces of this size the first read missed. Check them against the drawing (its note lists where)" }); return out; }
     const est = note.match(/\b(estimat\w*|approx\w*|assum\w*|TBD|verify|placeholder|scaled)\b|~\s*\d|\(\s*\?\s*\)|\d\s*"?\s*\?/i);
     if (est) out.push({ lvl: "amber", t: "The AI " + (/assum/i.test(est[0]) ? "assumed" : /verify|TBD|\?/i.test(est[0]) ? "wasn't sure of" : "estimated") + " this line (“" + est[0].trim() + "” in its note)" });
     else if (r.confidence != null && r.confidence !== "" && Number(r.confidence) < 0.6) out.push({ lvl: "amber", t: "The AI wasn't sure of this line (confidence " + Math.round(Number(r.confidence) * 100) + "%)" });
@@ -316,7 +326,7 @@
     const k = SK.rowKey(r), s = sk(r && r.source_sheet), P = k && s && R.printed_sizes[s];
     if (!P || !P[k]) return null;
     const counted = arr(R.rows).filter((x) => x && !x.deleted && sk(x.source_sheet) === s && SK.rowKey(x) === k).reduce((t, x) => t + (Number(x.quantity) || 0), 0);
-    return { label: SK.label(k), printed: P[k], counted: counted };
+    return { key: k, label: SK.label(k), printed: P[k], counted: counted };
   }
   // Sizes printed on a drawing that no line of the take-off has, anywhere: [{ key, label, n }].
   // A deleted line of that size on this drawing is a decision, so it is not listed; nor is one set aside (printed_ok).

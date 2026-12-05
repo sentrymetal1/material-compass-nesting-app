@@ -2066,6 +2066,62 @@ async function locateItem(opts) {
   return { found: !!box, box: box, where: String(r.where || ""), cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id };
 }
 
+// THE RECOUNT (Mark 2026-12-05: accuracy first). The take-off had fewer pieces of a size than the drawing prints
+// tags for (Erie S-102: W24X62 printed 18 times, one run took off 4). The drawing file says exactly where each tag
+// is; the AI looks at each one on the sheet and says whether it marks a member to supply or only names a section,
+// a detail or a note. recount.js turns the answer into a line to verify.
+const RECOUNT_TOOL = {
+  name: "submit_recount",
+  description: "Classify every printed tag of the size on the sheet.",
+  input_schema: {
+    type: "object",
+    properties: {
+      tags: { type: "array", description: "One entry per tag listed, in the same order, with its number.", items: { type: "object", properties: {
+        n: { type: "integer", description: "The tag's number from the list." },
+        kind: { type: "string", enum: ["member", "reference", "unsure"], description: "member: it labels a piece drawn here that the shop supplies (a beam, column, girt, lintel). reference: it names a section cut, a detail, a schedule heading, a note or a member already counted by another tag. unsure: cannot tell." },
+        pieces: { type: "integer", description: "Pieces this tag stands for: 1 unless the drawing says more at it (e.g. '(3)', 'TYP 4 PLACES', a tag on a line of repeated members)." },
+        where: { type: "string", description: "Short: grid location or view, e.g. 'line 7 between C and D', 'Section 3/S-301 title'." },
+      }, required: ["n", "kind"] } },
+      note: { type: "string", description: "One or two sentences: what the tags mark, and anything the estimator should check." },
+    },
+    required: ["tags"],
+  },
+};
+const RECOUNT_SYSTEM =
+  "You are a steel fabrication estimator checking a count. A take-off has fewer pieces of one steel size than the drawing prints tags " +
+  "for. You get the whole sheet as a picture, the sheet's exact printed text, and every printed tag of that size with its position " +
+  "(x across, y down, as fractions of the sheet). Look at the drawing at each position and say what that tag marks. On a framing plan " +
+  "a size written along a member is usually one piece; the same size in a section title, a detail, a schedule header or a general note " +
+  "is a reference. Do not guess a number: classify each tag listed, and use 'unsure' when the picture does not show enough.";
+async function recountSize(opts) {
+  opts = opts || {};
+  if (!opts.image) throw new Error("recountSize: image required");
+  const model = MODELS[opts.modelKey] || MODELS.opus;
+  const anthropic = opts.client || new Anthropic();
+  const tags = Array.isArray(opts.tags) ? opts.tags.slice(0, 120) : [];
+  const text = "SHEET: " + String(opts.sheet || "") + "\nSIZE: " + String(opts.size || "") + "\n" +
+    "PRINTED " + tags.length + " TIMES ON THIS SHEET. THE TAKE-OFF HAS " + Number(opts.counted || 0) + " PIECES OF IT HERE:\n" +
+    (String(opts.lines || "").trim() || "(no line)") + "\n\n" +
+    "THE TAGS (n: x, y — the words around it):\n" +
+    tags.map(function (t, i) { return (i + 1) + ": " + t.x.toFixed(3) + ", " + t.y.toFixed(3) + " — " + String(t.ctx || t.text || "").slice(0, 160); }).join("\n") + "\n\n" +
+    (opts.printed && String(opts.printed).trim() ? "THE SHEET'S PRINTED TEXT, exact (lines top to bottom):\n" + String(opts.printed).slice(0, 16000) + "\n\n" : "") +
+    "Classify every tag via submit_recount.";
+  const resp = await anthropic.messages.stream({
+    model: model.id, max_tokens: 6000, system: RECOUNT_SYSTEM,
+    tools: [RECOUNT_TOOL], tool_choice: { type: "tool", name: "submit_recount" },
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: opts.media_type || "image/jpeg", data: opts.image } },
+      { type: "text", text: text } ] }],
+  }).finalMessage();
+  const tu = resp.content.find(function (b) { return b.type === "tool_use"; });
+  const r = (tu && tu.input) || {};
+  const out = (Array.isArray(r.tags) ? r.tags : []).map(function (t) {
+    return { n: Number(t.n) || 0, kind: /^(member|reference|unsure)$/.test(t.kind) ? t.kind : "unsure",
+             pieces: Math.max(1, Math.min(50, Math.round(Number(t.pieces) || 1))), where: String(t.where || "").slice(0, 120) };
+  }).filter(function (t) { return t.n >= 1 && t.n <= tags.length; });
+  return { tags: out, note: String(r.note || "").slice(0, 400), cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id };
+}
+
 async function gradeAgainstQuote(opts) {
   opts = opts || {};
   const q = opts.quote || {};
@@ -2264,4 +2320,4 @@ async function labelPieces(opts) {
   return out;
 }
 
-module.exports = { locateItem, askRegion, labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };
+module.exports = { recountSize, locateItem, askRegion, labelPieces, compareAddenda, proposeAddendaChanges, gradeAgainstQuote, applyChanges, indexedPackage, EDIT_TOOL, runTakeoff, reviseTakeoff, chatTakeoff, readSheetIndex, askDocuments, pdfPageCount, groupPagesIntoSheets, MODELS, LOW_CONF, buildTakeoffTool, TAKEOFF_TOOL, costOf };

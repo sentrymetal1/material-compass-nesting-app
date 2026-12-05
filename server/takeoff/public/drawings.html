@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="/takeoff/sizekeys.js?v=1"></script>
-<script src="/takeoff/takeoff-store.js?v=1.38"></script>
+<script src="/takeoff/takeoff-store.js?v=1.39"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -460,7 +460,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.38 · 2026-12-04 · count check: a beam, column or angle line short of the times its drawing prints that size is flagged, and sizes printed but not taken off are listed · v1.37 area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
+const VERSION="drawings v1.39 · 2026-12-05 · recount: sizes short of their printed tags are looked at tag by tag; a count the recount explains is a note, not a flag · v1.38 count check: a beam, column or angle line short of the times its drawing prints that size is flagged, and sizes printed but not taken off are listed · v1.37 area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);

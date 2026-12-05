@@ -533,6 +533,20 @@ async function takeoffHandler(req, res, deps) {
     // 1a-iv. Each drawing's BOM weight against the total printed on the drawing. Logged, so a misread
     // drawing shows up in the server log without anyone having to report it, and returned for the page.
     const printed = printedSizes(plan);
+    // 1a-v. The recount (recount.js): sizes short of their printed tags get a second, closer look; members
+    // found beyond the count are added as a line marked to verify. A failure never costs the take-off.
+    let recounted = null;
+    if (rows.length > 0 && body.recount !== false && Object.keys(printed).length) {
+      try {
+        recounted = await require("./recount").recount({ rows: rows, printed: printed, plan: plan,
+          record: function (c, detail) { ledger.record("recount", c, Object.assign(costMetaOf(body), { detail: String(detail || "") })); },
+          log: function (m) { console.log(m); } });
+        recounted.results.forEach(function (x) {
+          console.log("[takeoff] recount " + x.size + " on " + x.sheet + ": printed " + x.printed + ", had " + x.counted + ", found " + x.found +
+            " members, " + x.refs + " references, " + x.unsure + " unsure" + (x.added ? "; added " + x.added : ""));
+        });
+      } catch (e) { console.error("[takeoff] recount failed (take-off still returned): " + String((e && e.message) || e).slice(0, 200)); recounted = null; }
+    }
     printedShort(rows, printed).forEach(function (x) {
       console.log("[takeoff check] count: " + x.size + " printed " + x.printed + "x on " + x.sheet + ", take-off has " + x.counted);
     });
@@ -576,7 +590,7 @@ async function takeoffHandler(req, res, deps) {
         if (zoom.checked || zoom.left) console.log("[takeoff] zoom check: " + zoom.checked + " values checked, " + zoom.left + " left for the page, $" + zoom.cost_usd);
       } catch (e) { console.error("[takeoff] zoom check failed (take-off still returned): " + String((e && e.message) || e).slice(0, 200)); zoom = null; }
     }
-    const zoomCost = zoom ? zoom.cost_usd : 0;
+    const zoomCost = (zoom ? zoom.cost_usd : 0) + (recounted ? recounted.cost_usd : 0);
 
     // 3. Consume one credit (best-effort, post-success).
     let balance = null;
@@ -620,6 +634,8 @@ async function takeoffHandler(req, res, deps) {
       // The zoom check's answers, in the drawings page's shape (takeoff-store legSet): { sheet: { value: { ai } } }.
       legibility_items: zoom && Object.keys(zoom.items).length ? zoom.items : null,
       zoom_check: zoom ? { checked: zoom.checked, left: zoom.left, cost_usd: zoom.cost_usd } : null,
+      // What the recount found for each size short of its printed tags (the drawings page explains its count flag with it).
+      recount: recounted && recounted.results.length ? recounted.results : null,
       import_csv: import_csv,
       verify_csv: verify_csv,
       material_snapped: snap.snapped.length,
