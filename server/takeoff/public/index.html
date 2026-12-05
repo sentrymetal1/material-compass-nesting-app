@@ -4342,7 +4342,9 @@
       const sheetsRead = sheets.length ? sheets.filter((s) => !isOut(s.number)).length
                                        : sent.reduce((n, d) => n + (d.pages || 1), 0);
       const parts = Math.max(1, Math.ceil(sheetsRead / 20));
-      const lo = Math.max(1, parts * 3), hi = Math.max(2, parts * 6);
+      // + the checks after the read (2026-12-05): the AI zoom on values it could not read, the recount of sizes short
+      // of their printed tags, and OCR of pages with no text of their own. Up to ~15 min on a big or scanned set.
+      const lo = Math.max(1, parts * 3) + 1, hi = Math.max(2, parts * 6) + Math.min(15, 4 + parts * 3);
       showBusy("Taking off your material…",
         "<b>" + sent.length + "</b> file" + (sent.length === 1 ? "" : "s") +
         (leftOut ? " (" + leftOut + " left out as not our scope)" : "") +
@@ -4350,7 +4352,8 @@
         " · <b>" + tree0.length + "</b> component" + (tree0.length === 1 ? "" : "s") +
         (parts > 1 ? "<br>Read in <b>" + parts + " parts</b> of up to 20 drawings, one after another." : "") +
         "<br>Reading every drawing and parts list, reconciling them against each other, and pricing " +
-        "each member against your catalog.",
+        "each member against your catalog. Then every count is checked against the sizes printed on the drawings, " +
+        "and anything hard to read is read again up close.",
         "Expect about <b>" + lo + "–" + hi + " minutes</b>. Keep this tab open — you'll land on the review page when it's done.");
       const timer = setInterval(() => {
         statusEl.innerHTML = '<span class="spin"></span>Reading ' + sent.length +
