@@ -316,7 +316,12 @@ async function takeoffHandler(req, res, deps) {
     // doesn't. Documents are read as text either way (docprep.js).
     const prepared = await docprep.prepareDocs(docs, Array.isArray(body.names) ? body.names : []);
     docprep.fitText(prepared);
-    const plan = await docprep.planBatches(prepared, { maxPages: docprep.MAX_TAKEOFF_SHEETS });
+    const plan = await docprep.planBatches(prepared, { maxPages: docprep.MAX_TAKEOFF_SHEETS, ocr: body.ocr !== false });
+    {
+      const pt = [].concat.apply([], plan.batches.map(function (b) { return [].concat.apply([], b.parts.map(function (p) { return p.pageTexts || []; })); }));
+      const ocr = pt.filter(function (x) { return x.ocr; }).length, none = pt.filter(function (x) { return !x.text; }).length;
+      if (pt.length) console.log("[takeoff] page text: " + (pt.length - ocr - none) + " from the file, " + ocr + " machine-read, " + none + " picture only");
+    }
     const engineOpts = { modelKey: modelKey, includeSynopsis: includeSynopsis, shopLearning: deps.shopLearning, universalKnowledge: deps.universalKnowledge, projectContext: deps.projectContext, liveCatalog: deps.liveCatalog, fittingsCatalog: deps.fittingsCatalog };
     engineOpts.costMeta = { project_id: project_id, manufacturer_id: manufacturer_id };
     const out = await runBatches(prepared, plan, engineOpts);
@@ -560,6 +565,19 @@ async function takeoffHandler(req, res, deps) {
     const count = rows.length - gap_count;
     const low_confidence = rows.filter(function (r) { return Number(r.confidence) <= LOW_CONF; }).length;
 
+    // 2b. The AI zoom check on every value the take-off said it could not read (zoomcheck.js). Answers
+    // are waiting on the drawings page; a failure here never costs the take-off.
+    let zoom = null;
+    if (rows.length > 0 && body.zoom !== false) {
+      try {
+        zoom = await require("./zoomcheck").zoomCheck({ synopsis: out.synopsis, plan: plan, rows: rows,
+          record: function (c, detail) { ledger.record("zoom check", c, Object.assign(costMetaOf(body), { detail: String(detail || "") })); },
+          log: function (m) { console.log(m); } });
+        if (zoom.checked || zoom.left) console.log("[takeoff] zoom check: " + zoom.checked + " values checked, " + zoom.left + " left for the page, $" + zoom.cost_usd);
+      } catch (e) { console.error("[takeoff] zoom check failed (take-off still returned): " + String((e && e.message) || e).slice(0, 200)); zoom = null; }
+    }
+    const zoomCost = zoom ? zoom.cost_usd : 0;
+
     // 3. Consume one credit (best-effort, post-success).
     let balance = null;
     if (gated && rows.length > 0) {
@@ -567,7 +585,7 @@ async function takeoffHandler(req, res, deps) {
         balance = await consumeTakeoff(
           { getManufacturer: getManufacturer, updateManufacturer: updateManufacturer, createLog: createLog },
           manufacturer_id,
-          { Manufacturer: manufacturer_id, Project: project_id, Model: out.modelId, Cost_USD: out.cost_usd, Row_Count: rows.length }
+          { Manufacturer: manufacturer_id, Project: project_id, Model: out.modelId, Cost_USD: Math.round(((Number(out.cost_usd) || 0) + zoomCost) * 10000) / 10000, Row_Count: rows.length }
         );
       } catch (e) { console.error("consume/log failed (rows still returned)", e); }
     }
@@ -598,7 +616,10 @@ async function takeoffHandler(req, res, deps) {
       addendum_notices: Array.isArray(body.addendum_notices) ? body.addendum_notices : [],
       // Sheets the estimator left out as not this shop's scope — quote exclusions on the review page.
       out_of_scope: Array.isArray(body.out_of_scope) ? body.out_of_scope : [],
-      cost_usd: out.cost_usd,
+      cost_usd: Math.round(((Number(out.cost_usd) || 0) + zoomCost) * 10000) / 10000,
+      // The zoom check's answers, in the drawings page's shape (takeoff-store legSet): { sheet: { value: { ai } } }.
+      legibility_items: zoom && Object.keys(zoom.items).length ? zoom.items : null,
+      zoom_check: zoom ? { checked: zoom.checked, left: zoom.left, cost_usd: zoom.cost_usd } : null,
       import_csv: import_csv,
       verify_csv: verify_csv,
       material_snapped: snap.snapped.length,

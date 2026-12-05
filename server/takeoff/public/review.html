@@ -3057,7 +3057,7 @@
     try{
       const r=await fetch(RAILWAY_URL+"/api/takeoff/addenda-propose",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({project_id:params.project_id,manufacturer_id:params.manufacturer_id,
-          current:{rows:R.rows,fittings:R.fittings,synopsis:R.synopsis},addenda:{sheets:A.sheets,notices:A.notices},files:files})});
+          current:{rows:R.rows,fittings:R.fittings,synopsis:R.synopsis,area_notes:R.area_notes||null,legibility_items:R.legibility_items||null,printed_sizes:R.printed_sizes||null},addenda:{sheets:A.sheets,notices:A.notices},files:files})});
       const d=await r.json();
       if(!d.ok) throw new Error(d.error||("HTTP "+r.status));
       const R2=loadResult();
@@ -5835,7 +5835,7 @@
     try{
       const r=await fetch(RAILWAY_URL+"/api/takeoff/chat",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({project_id:params.project_id,manufacturer_id:params.manufacturer_id,model:"sonnet",
-          messages:hist, current:{rows:cur.rows,fittings:cur.fittings,synopsis:cur.synopsis,area_notes:cur.area_notes||null,legibility_items:cur.legibility_items||null}, attachments:sentAttach})});
+          messages:hist, current:{rows:cur.rows,fittings:cur.fittings,synopsis:cur.synopsis,area_notes:cur.area_notes||null,legibility_items:cur.legibility_items||null,printed_sizes:cur.printed_sizes||null}, attachments:sentAttach})});
       const data=await r.json();
       const R2=loadResult(); R2.chat=(R2.chat||[]).filter(function(m){return !m.pending;});
       // The question and a short answer are kept with the take-off (saved to the project), so what the
@@ -5986,7 +5986,7 @@
     try{
       const r=await fetch(RAILWAY_URL+"/api/takeoff/revise",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({project_id:params.project_id,manufacturer_id:params.manufacturer_id,
-          instruction:instruction,model:"sonnet",current:{rows:cur.rows,fittings:cur.fittings,synopsis:cur.synopsis},
+          instruction:instruction,model:"sonnet",current:{rows:cur.rows,fittings:cur.fittings,synopsis:cur.synopsis,area_notes:cur.area_notes||null,legibility_items:cur.legibility_items||null,printed_sizes:cur.printed_sizes||null},
           attachments:REVISE_ATTACHMENTS})});
       const data=await r.json();
       if(!r.ok||data.ok===false){

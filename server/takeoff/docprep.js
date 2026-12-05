@@ -39,6 +39,9 @@ const MAX_TAKEOFF_SHEETS = 20;
 // under 200k so the catalog, the knowledge base and the answer itself still fit.
 const CONTEXT_BUDGET = 150000;
 const TOKENS_PER_PAGE = 2000;
+// OCR for pages with no text layer (sheetText.ocrBlank): about 9 s a sheet, so 40 pages is ~6 min at most.
+const OCR_PAGES = 40;
+const OCR_MS = 7 * 60 * 1000;
 // All text documents together, per request, ~37k tokens. Low enough that a whole finishes book
 // (Division 09 on Dunkirk: tiling, carpet, ceilings — 204k chars) is cut to its painting sections
 // rather than riding along in every part; high enough that Division 05 itself always goes whole.
@@ -270,9 +273,14 @@ async function planBatches(items, opts) {
   // lines). Read per part, so page numbers match the PDF the model is given. A part whose text will
   // not come out is sent as before: picture only.
   if (opts.sheetText !== false) {
+    // opts.ocr (the take-off): pages with no text of their own are read by OCR, up to OCR_PAGES pages and OCR_MS.
+    const budget = opts.ocr ? { pages: OCR_PAGES, until: Date.now() + OCR_MS, read: 0 } : null;
     for (const p of parts) {
       if (String(p.media_type).indexOf("image/") === 0) continue;
-      try { p.pageTexts = await require("./sheetText").pdfPages(p.b64); }
+      try {
+        p.pageTexts = await require("./sheetText").pdfPages(p.b64);
+        if (budget) await require("./sheetText").ocrBlank(p.b64, p.pageTexts, budget);
+      }
       catch (e) { p.pageTexts = null; console.error("[docprep] page text failed for " + (p.item && p.item.name) + ": " + String((e && e.message) || e).slice(0, 160)); }
       p.textTokens = Math.ceil((p.pageTexts || []).reduce(function (s2, x) { return s2 + x.text.length; }, 0) / 3.5);
     }
@@ -301,13 +309,23 @@ function partBlock(p) {
 // The part and, right after it, the words printed on its pages (when the file holds them).
 function partBlocks(p) {
   const out = [partBlock(p)];
-  const pt = (p.pageTexts || []).filter(function (x) { return x.text; });
+  const pt = (p.pageTexts || []).filter(function (x) { return x.text && !x.ocr; });
+  const po = (p.pageTexts || []).filter(function (x) { return x.text && x.ocr; });
   if (pt.length) {
     out.push({ type: "text", text: "PRINTED TEXT OF " + partLabel(p) + ", read from the drawing file itself, so every character is exact. " +
       "Page numbers are pages of THIS attached PDF. Lines run top to bottom, words left to right; '   ' is a column gap and " +
       "'||' separates two areas of the sheet that happen to share a line. Use it for every size, mark, quantity, length and " +
       "schedule row; use the picture for what is drawn and where.\n\n" +
       pt.map(function (x) { return "=== PAGE " + x.page + " ===\n" + x.text; }).join("\n\n") });
+  }
+  if (po.length) {
+    out.push({ type: "text", text: "MACHINE-READ TEXT OF " + partLabel(p) + ": these pages carry no text of their own (a scan, or letters " +
+      "drawn as lines), so their words were read off a sharp picture by OCR. It finds small print the picture you see is too " +
+      "coarse to show, but it CAN MISREAD (3/8, 5 and S, 0 and O, 1 and l, a dropped fraction). Use it to find and read values; " +
+      "where it disagrees with the drawing, or a value looks wrong for what is drawn, trust the drawing and say the value needs a check. " +
+      "Page numbers are pages of THIS attached PDF. Lines run top to bottom, words left to right; '   ' is a column gap and '||' " +
+      "separates two areas of the sheet.\n\n" +
+      po.map(function (x) { return "=== PAGE " + x.page + " (machine-read) ===\n" + x.text; }).join("\n\n") });
   }
   return out;
 }

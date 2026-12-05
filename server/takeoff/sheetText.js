@@ -144,6 +144,34 @@ async function pdfPages(b64) {
   } finally { try { await doc.destroy(); } catch (e) {} }
 }
 
+// Pages with no text of their own (a scan, or letters plotted as strokes) read by OCR (markIndex.ocrPage), so
+// the AI has their small print as words too. Marked ocr: true: the text is MACHINE-READ and can hold misreads,
+// so it is labelled so for the AI, and it is never counted for the count check (tags stay null).
+// budget: { pages, until } shared across a take-off's parts; each page read takes one page off it.
+async function ocrBlank(b64, pages, budget) {
+  const todo = (pages || []).filter(function (p) { return p && !p.text; });
+  if (!todo.length || !budget || budget.pages <= 0 || Date.now() > budget.until) return pages;
+  const { ocrPage } = require("./markIndex");
+  const pj = await lib();
+  const doc = await pj.getDocument({ data: new Uint8Array(Buffer.from(String(b64), "base64")), verbosity: 0, isEvalSupported: false }).promise;
+  try {
+    for (const p of todo) {
+      if (budget.pages <= 0 || Date.now() > budget.until) break;
+      budget.pages--;
+      try {
+        const words = await ocrPage(await doc.getPage(p.page));
+        if (words.length < MIN_ITEMS) continue;
+        let txt = toLines(words.map(function (w) { return w.slice(0, 5); })).join("\n");
+        if (txt.length > MAX_PAGE_CHARS) txt = txt.slice(0, MAX_PAGE_CHARS) + "\n[… the rest of this page's text was cut; read it from the picture]";
+        p.text = txt; p.ocr = true;
+        if (!p.sheet) p.sheet = sheetNumber({ flat: words });
+        budget.read = (budget.read || 0) + 1;
+      } catch (e) { console.error("[sheetText] OCR of page " + p.page + " failed: " + String((e && e.message) || e).slice(0, 160)); }
+    }
+  } finally { try { await doc.destroy(); } catch (e) {} }
+  return pages;
+}
+
 // The words inside a box on one page (fractions of the page), as lines. For the zoom check.
 async function boxText(page, b) {
   const pw = await pageWords(page);
@@ -154,4 +182,4 @@ async function boxText(page, b) {
   return inB.length ? toLines(inB).join("\n").slice(0, 6000) : "";
 }
 
-module.exports = { pdfPages, pageText, pageWords, toLines, boxText, sheetNumber, lib, MIN_ITEMS };
+module.exports = { pdfPages, ocrBlank, pageText, pageWords, toLines, boxText, sheetNumber, lib, MIN_ITEMS };

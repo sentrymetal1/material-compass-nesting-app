@@ -54,8 +54,11 @@ async function getWorker() {
   await worker.setParameters({ tessedit_pageseg_mode: "11" });   // sparse text: labels scattered over a drawing
   return worker;
 }
+// The worker is shared by this queue and the take-off (ocrPage): it is let go only after a minute with neither using it.
+let inUse = 0;
 function releaseWorkerSoon() {
-  idleTimer = setTimeout(function () { const w = worker; worker = null; if (w) w.terminate().catch(function () {}); }, 60000);
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(function () { idleTimer = null; if (inUse > 0) return releaseWorkerSoon(); const w = worker; worker = null; if (w) w.terminate().catch(function () {}); }, 60000);
 }
 
 const r4 = function (n) { return Math.round(n * 10000) / 10000; };
@@ -143,7 +146,16 @@ async function readPage(pid, fileId, pageNo) {
   if (!buf) throw new Error("file not found");
   const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), verbosity: 0, isEvalSupported: false }).promise;
   try {
-    const page = await doc.getPage(Math.min(Math.max(1, pageNo), doc.numPages));
+    return await ocrPage(await doc.getPage(Math.min(Math.max(1, pageNo), doc.numPages)));
+  } finally { try { await doc.destroy(); } catch (e) {} }
+}
+
+// The words on one pdf.js page, read by OCR: [[text, x, y, w, h, conf]] in fractions of the page.
+// Shared with the take-off (sheetText.ocrBlank), which reads pages that carry no text of their own.
+async function ocrPage(page) {
+  const { createCanvas } = require("@napi-rs/canvas");
+  inUse++;
+  try {
     const v1 = page.getViewport({ scale: 1 });
     const scale = Math.min(3, MAX_SIDE / Math.max(v1.width, v1.height));
     const vp = page.getViewport({ scale: scale });
@@ -165,7 +177,7 @@ async function readPage(pid, fileId, pageNo) {
     try { await readItemColumns(w, canvas, out, createCanvas); }
     catch (e) { console.error("[marks] item column pass failed:", String((e && e.message) || e).slice(0, 200)); }
     return out;
-  } finally { try { await doc.destroy(); } catch (e) {} }
+  } finally { inUse--; releaseWorkerSoon(); }
 }
 
 async function pump() {
@@ -236,4 +248,4 @@ function registerMarkIndex(app, opts) {
   });
 }
 
-module.exports = { registerMarkIndex, readPage };
+module.exports = { registerMarkIndex, readPage, ocrPage };

@@ -673,7 +673,9 @@ function systemBlocks(includeSynopsis, shopLearning, universalKnowledge, project
     "(a large sheet reaches you as a small picture). Take every size, mark, quantity, length, grade and schedule row from " +
     "that text; use the picture for what is drawn, where, and how many times. When the text and your reading of the " +
     "picture disagree, the text wins. A schedule's rows and columns are kept on its lines ('   ' between columns). A " +
-    "page with no printed text given (a scan) is read from the picture alone, and its legibility judged from that.\n\n" +
+    "page with no printed text given (a scan) is read from the picture alone, and its legibility judged from that. A page " +
+    "given 'MACHINE-READ TEXT' was read by OCR: use it to find and read small print, but it can misread, so where a value " +
+    "looks wrong for what is drawn, trust the drawing, lower that line's confidence and name the value in legibility.unreadable.\n\n" +
     "SAY WHEN A DRAWING IS HARD TO READ. For every sheet, fill synopsis.drawing_scope[].legibility honestly: a " +
     "scan, a rotated or mirrored page, faint or unreadably small text, blur, low resolution, or a cut-off edge is 'fair' or " +
     "'poor', with the problem described and every value you were not sure of listed in `unreadable`. A take-off " +
@@ -1007,7 +1009,7 @@ async function reviseTakeoff(opts) {
   // fittings did not exist, which reads as a refusal rather than a blind spot.
   userContent.push({ type: "text", text:
     "CURRENT TAKE-OFF PACKAGE (JSON — every row and fitting carries its index `i`):\n" +
-    JSON.stringify(indexedPackage(current)) +
+    JSON.stringify(indexedPackage(current)) + checkedNotes(current) +
     "\n\nESTIMATOR INSTRUCTION:\n" + instruction +
     "\n\nApply the instruction by calling submit_changes with ONLY the changes." });
 
@@ -1114,8 +1116,27 @@ function checkedNotes(current) {
         (x.ok ? " | ESTIMATOR: checked, it's right" : "") + (x.note ? " | ESTIMATOR'S NOTE: " + cell(x.note) : ""));
     });
   });
+  // Sizes the drawings print more often than the take-off has them (sizekeys.js; Erie S-101 W8X18 23 vs 17).
+  const pc = [];
+  const P = current.printed_sizes && typeof current.printed_sizes === "object" ? current.printed_sizes : null;
+  if (P) {
+    const SK = require("./public/sizekeys"), sum = {};
+    (Array.isArray(current.rows) ? current.rows : []).forEach(function (r) {
+      if (!r || r.deleted) return;
+      const k = SK.rowKey(r), s = SK.sheetKey(r.source_sheet);
+      if (k && s) sum[s + " " + k] = (sum[s + " " + k] || 0) + (Number(r.quantity) || 0);
+    });
+    Object.keys(P).forEach(function (s) {
+      Object.keys(P[s] || {}).forEach(function (k) {
+        const n = Number(P[s][k]) || 0, c = sum[s + " " + k] || 0;
+        if (n > c) pc.push("- " + s + ": " + SK.label(k) + " printed " + n + " times; the take-off has " + c);
+      });
+    });
+  }
   return (an.length ? "\n\nAREA NOTES THE ESTIMATOR MADE ON THE DRAWINGS (newest last):\n" + an.join("\n") : "") +
-    (li.length ? "\n\nHARD-TO-READ VALUES ALREADY CHECKED:\n" + li.slice(-80).join("\n") : "");
+    (li.length ? "\n\nHARD-TO-READ VALUES ALREADY CHECKED:\n" + li.slice(-80).join("\n") : "") +
+    (pc.length ? "\n\nSIZES THE DRAWINGS PRINT MORE OFTEN THAN THE TAKE-OFF HAS THEM (counted from the drawing files' own text; " +
+      "each tag is usually one member, though a tag can also name a section or detail):\n" + pc.slice(0, 60).join("\n") : "");
 }
 
 async function chatTakeoff(opts) {
@@ -1823,7 +1844,7 @@ async function proposeAddendaChanges(opts) {
   content.push({ type: "text", text:
     (sent.length ? "REISSUED SHEETS ATTACHED, in order: " + sent.join(", ") + "\n\n" : "") +
     "ADDENDA REPORT (JSON):\n" + JSON.stringify({ sheets: sheets, notices: notices }) +
-    "\n\nCURRENT TAKE-OFF (JSON — every row and fitting carries its index `i`):\n" + JSON.stringify(indexedPackage(current)) +
+    "\n\nCURRENT TAKE-OFF (JSON — every row and fitting carries its index `i`):\n" + JSON.stringify(indexedPackage(current)) + checkedNotes(current) +
     "\n\nList the edits via submit_addenda_changes." });
   const resp = await anthropic.messages.stream({
     model: model.id, max_tokens: EDIT_MAX_OUT,
