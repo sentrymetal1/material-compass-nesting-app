@@ -128,6 +128,8 @@ app.use(tenantToken.middleware);
 const subscriptions = require('./billing/subscriptions');
 app.use(subscriptions.paywall((p) => tenantToken.TENANT_ROUTES.some((re) => re.test(p))));
 app.get('/api/admin/token-report', (req, res) => res.json(Object.assign({ ok: true }, tenantToken.report())));
+// Start the report over (admin only): after a change to how tokens are carried, read only what came after it.
+app.post('/api/admin/token-report/reset', (req, res) => { tenantToken.resetStats(); res.json({ ok: true, at: new Date().toISOString() }); });
 // A page swaps its token for a fresh one for the same shop (see tenantToken.renew).
 app.get('/api/token/renew', (req, res) => {
   const t = tenantToken.renew(req.get('X-MC-Token') || (req.query && req.query.t) || '');
@@ -2311,7 +2313,7 @@ async function refuseForeignProject(req, res, pid) {
   if (!shop || shop === t.id) return false;
   console.warn('[tenant] foreign_project ' + req.method + ' ' + req.path + ' token m' + t.id + ', project shop ' + shop);
   tenantToken.note(req, 'foreign_project');
-  if ((process.env.MC_TOKEN_MODE || 'warn').toLowerCase() !== 'enforce') return false;
+  if (!tenantToken.enforcing(req.path)) return false;
   res.status(401).json({ ok: false, error: 'Please reopen this page from Material Compass.', reason: 'foreign_project' });
   return true;
 }

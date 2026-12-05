@@ -117,7 +117,7 @@ const STATS_FILE = "token-report.json";
 const loaded = (() => { try { return (filestore && filestore.readJson(STATS_FILE, null)) || {}; } catch (e) { return {}; } })();
 const stats = loaded.routes || {};
 const pages = loaded.pages || {};          // "<outcome> <page path>" -> { n, last, route }
-const since = loaded.since || new Date().toISOString();
+let since = loaded.since || new Date().toISOString();
 let dirty = false;
 function tally(route, outcome, page) {
   const r = stats[route] = stats[route] || {};
@@ -139,32 +139,56 @@ if (filestore) {
 function resetStats() {
   for (const k of Object.keys(stats)) delete stats[k];
   for (const k of Object.keys(pages)) delete pages[k];
+  since = new Date().toISOString();
   dirty = true;
 }
 
+// WHERE THE LOCK IS ON (2026-12-05). MC_TOKEN_MODE=enforce locks every tenant route. MC_TOKEN_ENFORCE locks only
+// the paths starting with one of its comma-separated prefixes ("/api/takeoff,/api/files"), so one area can be
+// locked when its report is clean while the others stay in warn.
+function enforcing(path) {
+  if (MODE() === "enforce") return true;
+  const pre = String(process.env.MC_TOKEN_ENFORCE || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return pre.some((x) => String(path || "").indexOf(x) === 0);
+}
+// The admin key (our own scripts and checks) passes; the admin gate in index.js has the same test.
+function adminOk(req) {
+  const want = process.env.MC_ADMIN_KEY || "", got = String(req.get("X-MC-Admin-Key") || "");
+  if (!want || want.length < 16 || got.length !== want.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}
+
+// 4 days (was 24 h): a take-off left open Friday afternoon renews on Monday morning.
+const RENEW_GRACE_MS = 4 * 24 * 3600 * 1000;
 function middleware(req, res, next) {
   const p = req.path;
   if (!TENANT_ROUTES.some((re) => re.test(p))) return next();
+  if (adminOk(req)) { tally(req.method + " " + p.replace(/\/\d{6,25}(?=\/|$)/g, "/:id"), "admin", ""); return next(); }
   const token = req.get("X-MC-Token") || (req.query && req.query.t) || "";
-  const v = verify(token);
+  let v = verify(token);
+  // A token that ran out within the renewal window is still the shop's: anyone holding it could trade it for a
+  // fresh one (renew), so refusing it only breaks the page that was about to renew (the first calls of a page
+  // opened the morning after). Served, and counted apart.
+  if (v.error === "expired" && (v.kind === "m" || v.kind === "s") && Date.now() - Number(v.exp) < RENEW_GRACE_MS) v = { kind: v.kind, id: v.id, exp: v.exp, renewable: true };
   const c = claimed(req);
   let outcome;
   if (v.error) outcome = v.error;
   else if (v.kind === "m" && c.mfg && c.mfg !== v.id) outcome = "wrong_tenant";
   else if (v.kind === "s" && c.email && c.email !== v.id) outcome = "wrong_tenant";
-  else outcome = "ok";
+  else outcome = v.renewable ? "renewable" : "ok";
   // Group ids out of the route so the report reads per endpoint, not per record.
   const route = req.method + " " + p.replace(/\/\d{6,25}(?=\/|$)/g, "/:id");
   let page = "";
   try { const ref = req.get("Referer") || ""; page = ref ? new URL(ref).pathname : ""; } catch (e) {}
   tally(route, outcome, page);
   req.tenant = v.error ? null : v;
-  if (outcome === "ok" || MODE() !== "enforce") {
-    if (outcome !== "ok" && outcome !== "missing") {
+  if (outcome === "ok" || outcome === "renewable" || !enforcing(p)) {
+    if (outcome !== "ok" && outcome !== "missing" && outcome !== "renewable") {
       console.warn("[tenant] " + outcome + " " + route + (c.mfg ? " claims mfg " + c.mfg : "") + (v.id ? " token " + v.kind + v.id : ""));
     }
     return next();
   }
+  console.warn("[tenant] REFUSED " + outcome + " " + route + (c.mfg ? " claims mfg " + c.mfg : ""));
   return res.status(401).json({ ok: false, error: "Please reopen this page from Material Compass.", reason: outcome });
 }
 
@@ -173,7 +197,6 @@ function middleware(req, res, next) {
 // A page trades its token for a fresh one for the SAME shop (mc-token.js, every 20 minutes). Only a
 // token this server signed can be renewed, so nobody gets a shop they weren't given; one that ran out
 // in the last 24 h still renews, for a page left open overnight. Quote links ("q") are never renewed.
-const RENEW_GRACE_MS = 24 * 3600 * 1000;
 function renew(token) {
   const v = verify(token);
   if (v.kind !== "m" && v.kind !== "s") return null;
@@ -193,4 +216,4 @@ function report() {
            pinned_variant: process.env.MC_TOKEN_VARIANT || null, since, routes: stats, pages };
 }
 
-module.exports = { verify, mint, renew, note, middleware, report, resetStats, candidates, TENANT_ROUTES };
+module.exports = { verify, mint, renew, note, middleware, report, resetStats, candidates, enforcing, TENANT_ROUTES };
