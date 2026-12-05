@@ -456,7 +456,7 @@
                 weld_rules:R.weld_rules||[], drawing_counts:R.drawing_counts||{}, labels_at:R.labels_at||null, labor_methods:R.labor_methods||null, cost_summary:R.cost_summary||null,
                 material_confirm:R.material_confirm||null, plan:R.plan||null, scales:R.scales||null, work:R.work||null,
                 addenda_status:R.addenda_status||null, addenda_found_at:R.addenda_found_at||null, addenda_applied:R.addenda_applied||[],
-                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null, legibility_ok:R.legibility_ok||null, legibility_items:R.legibility_items||null, ai_questions:R.ai_questions||null, area_notes:R.area_notes||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
+                addenda_proposal:R.addenda_proposal||null, quote_grade:R.quote_grade||null, parts_ok:R.parts_ok||null, legibility_ok:R.legibility_ok||null, legibility_items:R.legibility_items||null, ai_questions:R.ai_questions||null, area_notes:R.area_notes||null, printed_sizes:R.printed_sizes||null, printed_ok:R.printed_ok||null };   // work = the In house / Outside / Not needed choices (Subcontractors)   // the Drawings view's "Material confirmed" ticks and drawing scales (takeoff-store.js PKG_FIELDS)
     const body=JSON.stringify({project_id:params.project_id, package:pkg});
     const sig=pkgSig(body);
     let last=null; try{ last=localStorage.getItem(savedSigKey()); }catch(e){}

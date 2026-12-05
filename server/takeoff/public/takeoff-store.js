@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null, printed_sizes: null, printed_ok: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -297,11 +297,35 @@
       if (pairs.length && !pairs.some((p) => (near(p.a, L) && near(p.b, W)) || (near(p.a, W) && near(p.b, L))))
         out.push({ lvl: "red", t: "Size " + (Math.round(L * 16) / 16) + "\" × " + (Math.round(W * 16) / 16) + "\" but its note says " + pairs.map((p) => p.txt).join(", ") });
     }
+    // 4b. Fewer pieces than its drawing prints the size (sizekeys.js; R.printed_sizes from the take-off,
+    //     or counted by drawings.html for an older one). Erie S-101: W8X18 printed 23 times, 17 taken off.
+    const pc = printedCount(R, r);
+    if (pc && pc.printed > pc.counted)
+      out.push({ lvl: "red", t: pc.label + " is printed " + pc.printed + " times on " + r.source_sheet + "; the take-off has " + pc.counted +
+        " there. Each tag is usually one member: look for the " + (pc.printed - pc.counted) + " not counted (a tag can also name a section or detail)" });
     // 5. The AI's own doubt.
     const est = note.match(/\b(estimat\w*|approx\w*|assum\w*|TBD|verify|placeholder|scaled)\b|~\s*\d|\(\s*\?\s*\)|\d\s*"?\s*\?/i);
     if (est) out.push({ lvl: "amber", t: "The AI " + (/assum/i.test(est[0]) ? "assumed" : /verify|TBD|\?/i.test(est[0]) ? "wasn't sure of" : "estimated") + " this line (“" + est[0].trim() + "” in its note)" });
     else if (r.confidence != null && r.confidence !== "" && Number(r.confidence) < 0.6) out.push({ lvl: "amber", t: "The AI wasn't sure of this line (confidence " + Math.round(Number(r.confidence) * 100) + "%)" });
     return out;
+  }
+  // How many times a line's size is printed on its drawing, and how many the take-off has there:
+  // { label, printed, counted } or null (not a tagged shape, or the drawing's text not read).
+  function printedCount(R, r) {
+    const SK = typeof window !== "undefined" && window.SizeKeys; if (!SK || !R || !R.printed_sizes) return null;
+    const k = SK.rowKey(r), s = sk(r && r.source_sheet), P = k && s && R.printed_sizes[s];
+    if (!P || !P[k]) return null;
+    const counted = arr(R.rows).filter((x) => x && !x.deleted && sk(x.source_sheet) === s && SK.rowKey(x) === k).reduce((t, x) => t + (Number(x.quantity) || 0), 0);
+    return { label: SK.label(k), printed: P[k], counted: counted };
+  }
+  // Sizes printed on a drawing that no line of the take-off has, anywhere: [{ key, label, n }].
+  // A deleted line of that size on this drawing is a decision, so it is not listed; nor is one set aside (printed_ok).
+  function printedMissing(R, sheet) {
+    const SK = typeof window !== "undefined" && window.SizeKeys; if (!SK || !R || !R.printed_sizes) return [];
+    const s = sk(sheet), P = R.printed_sizes[s]; if (!P) return [];
+    const have = new Set(), ok = arr(R.printed_ok && R.printed_ok[s]);
+    arr(R.rows).forEach((x) => { if (!x) return; if (!x.deleted || sk(x.source_sheet) === s) { const k = SK.rowKey(x); if (k) have.add(k); } });
+    return Object.keys(P).filter((k) => P[k] > 0 && !have.has(k) && ok.indexOf(k) < 0).map((k) => ({ key: k, label: SK.label(k), n: P[k] }));
   }
   function sheetLegibility(R, sheet) { return hardSheets(R).find((h) => sameSheet(h.sheet, sheet)) || null; }
   // A line to double-check because of that: every line on a POOR sheet, or a line the AI named as unsure.
@@ -607,5 +631,5 @@
     return "";
   }
 
-  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, legSheets, legCounts, logQuestion, areaNoteAdd, areaNoteSet, numberItems, readDoubt, isDouble, senseFlags, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
+  window.TakeoffStore = { create, applyEdit, renameComponent, mergeLaborDupes, setComponentUnits, unitsOfComponent, fp, noteMm, noteIn, gradeMismatch, hardSheets, sheetLegibility, legState, legSet, legSheets, legCounts, logQuestion, areaNoteAdd, areaNoteSet, numberItems, readDoubt, isDouble, senseFlags, printedCount, printedMissing, sameSheet, SYSTEMS, UNSORTED, systemOf, autoSystem, planSections, planEdit, PKG_FIELDS: Object.keys(PKG_FIELDS) };
 })();

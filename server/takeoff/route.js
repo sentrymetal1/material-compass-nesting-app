@@ -23,6 +23,40 @@ const { extractPartsList, applyPartsList } = require("./partsList");
 const { extractText, inspect } = require("../pdfkind");
 const docprep = require("./docprep");
 const { fixMetric, dedupeSheets } = require("./metricfix");
+const SK = require("./public/sizekeys");
+
+// Steel sizes printed on each drawing, by sheet: { "S101": { "W|8|18": 23, … } } (sheetText.js reads
+// the CAD text; sizekeys.js counts the tags). The drawings page compares each take-off line with it
+// (takeoff-store senseFlags): Erie S-101 printed W8X18 23 times and the take-off had 17.
+function printedSizes(plan) {
+  const out = {};
+  ((plan && plan.batches) || []).forEach(function (b) {
+    (b.parts || []).forEach(function (p) {
+      (p.pageTexts || []).forEach(function (pg) {
+        if (!pg || !pg.sheet || !pg.tags) return;
+        const o = out[SK.sheetKey(pg.sheet)] = out[SK.sheetKey(pg.sheet)] || {};
+        // The same drawing twice (a reissue in the set): the larger count, not the sum.
+        Object.keys(pg.tags).forEach(function (t) { o[t] = Math.max(o[t] || 0, pg.tags[t]); });
+      });
+    });
+  });
+  return out;
+}
+// The lines short of what their drawing prints, for the server log: [{sheet, size, printed, counted}].
+function printedShort(rows, printed) {
+  const sum = {};
+  (rows || []).forEach(function (r) {
+    const k = SK.rowKey(r), s = SK.sheetKey(r.source_sheet);
+    if (!k || !s || !printed[s] || !printed[s][k]) return;
+    sum[s + " " + k] = (sum[s + " " + k] || 0) + (Number(r.quantity) || 0);
+  });
+  const out = [];
+  Object.keys(sum).forEach(function (sk) {
+    const p = sk.split(" "), n = printed[p[0]][p[1]];
+    if (n > sum[sk]) out.push({ sheet: p[0], size: SK.label(p[1]), printed: n, counted: sum[sk] });
+  });
+  return out;
+}
 const ledger = require("../costLedger");
 const costMetaOf = function (body) { body = body || {}; return { project_id: body.project_id || "", manufacturer_id: body.manufacturer_id || "" }; };
 
@@ -493,6 +527,10 @@ async function takeoffHandler(req, res, deps) {
 
     // 1a-iv. Each drawing's BOM weight against the total printed on the drawing. Logged, so a misread
     // drawing shows up in the server log without anyone having to report it, and returned for the page.
+    const printed = printedSizes(plan);
+    printedShort(rows, printed).forEach(function (x) {
+      console.log("[takeoff check] count: " + x.size + " printed " + x.printed + "x on " + x.sheet + ", take-off has " + x.counted);
+    });
     const weightCheck = drawingWeightCheck(rows, out.synopsis, deps.catalogWeights);
     weightCheck.filter(function (w) { return Math.abs(w.diff_pct) > 15; }).forEach(function (w) {
       console.log("[takeoff check] " + w.sheet + ": BOM " + w.bom_lb + " lb vs drawing " + w.stated + " (" + w.stated_lb + " lb), " + (w.diff_pct > 0 ? "+" : "") + w.diff_pct + "%");
@@ -566,6 +604,7 @@ async function takeoffHandler(req, res, deps) {
       material_snapped: snap.snapped.length,
       metric_fixed: metric.fixed, metric_flagged: metric.flagged, dup_removed: dupRemoved, metric_checked: true,
       weight_check: weightCheck,
+      printed_sizes: printed,
       material_unmatched: snap.unmatched.length,
       // What the model left blank, so the review page can show it rather than the user finding out
       // in staging. blank_* counts are AFTER the scope backfill above.
@@ -1029,4 +1068,5 @@ function pricingHandler(req, res) {
   }
 }
 
-module.exports = { labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };
+module.exports = {
+  printedSizes, printedShort, labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };

@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/takeoff-store.js?v=1.37"></script>
+<script src="/takeoff/sizekeys.js?v=1"></script>
+<script src="/takeoff/takeoff-store.js?v=1.38"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -297,6 +298,9 @@ button:disabled{opacity:.5;cursor:default}
 .panel .used .sub{font-size:10.5px;margin-bottom:4px}.panel .used .tot{font-size:11px;gap:10px;margin:3px 0 5px}.panel .used .tot b{font-size:12px}
 .panel .used table{font-size:10.5px}.panel .used th{font-size:9.5px;padding:2px 4px}.panel .used td{padding:2px 4px}
 .panel .foot{font-size:10px;padding:5px 10px}
+.prm{margin-top:8px;border:1px solid #f3c2bd;background:#fdf3f2;border-radius:7px;padding:7px 9px;font-size:11px}
+.prm .prh{font-weight:700;color:#9b2c20;margin-bottom:4px}.prm .prr{display:flex;align-items:center;gap:6px;padding:2px 0}
+.prm .prb{margin-left:auto;display:flex;gap:4px}.prm button{font-size:10.5px;padding:2px 7px;border-radius:5px;border:1px solid #d9b3ad;background:#fff;cursor:pointer}
 .nlbtn{width:100%;margin-top:8px;min-height:28px;border:1px dashed var(--brand);background:#fff;color:#1d4670;font-weight:600;border-radius:7px;font-size:11px}
 .nlbtn:hover{background:var(--soft)}
 .nl{margin-top:8px;padding:8px;border:1px solid var(--brand);border-radius:8px;background:var(--soft);font-size:11px}
@@ -456,7 +460,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.37 · 2026-12-03 · area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
+const VERSION="drawings v1.38 · 2026-12-04 · count check: a beam, column or angle line short of the times its drawing prints that size is flagged, and sizes printed but not taken off are listed · v1.37 area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -675,7 +679,7 @@ function renderConfirm(){
   if(!g){$("list").innerHTML='<div class="cf" style="color:var(--mute)">Open a drawing to confirm its material.</div>';renderProg();return}
   if(g.noLines){$("list").innerHTML=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t">${esc(g.title||"")}</span><span class="pill todo">No take-off lines</span></div>
     <div class="cfhow">The take-off took nothing off this drawing. If something here is ours, draw a box around it with the box tool (B) and press <b>Ask AI about this area</b>, or add a line by hand.</div>
-    ${legBoxHtml(g)}${areaNotesHtml(g)}${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
+    ${legBoxHtml(g)}${printedHtml(g)}${areaNotesHtml(g)}${needCountHtml(g)}${newLineHtml(g)}<div class="edmsg" id="nlDone"></div>${alsoHtml()}</div>`;renderProg();return}
   const c=confOf(g),is=sheetIssues(g),lb=g.lb,nx=nextTodo(gi);
   let h=`<div class="cf"><div class="cfh"><h3>${esc(g.number)}</h3><span class="t" title="${esc(g.title)}">${g.rows.length} line${g.rows.length===1?"":"s"}${lb?" · "+fmtLb(lb)+" lb":""}${g.title?" · "+esc(g.title):""}</span>
     ${(()=>{const k=g.rows.filter(r=>r.line_ok).length;return`<span class="lokn" title="Lines ticked as matching your own take-off">${k} of ${g.rows.length} lines ticked</span>`})()}<span class="pill ${c.state}">${c.state==="done"?"✓ Checked":c.state==="changed"?"Changed since checked":"Not checked"}</span></div>`;
@@ -709,7 +713,7 @@ function renderConfirm(){
   else if(S.confAsk&&(is.n||!sheetSorted(g)))h+=`<div class="cfask"><b>${[is.n?is.n+" thing"+(is.n===1?"":"s")+" still to check":"",sheetSorted(g)?"":"no project component chosen"].filter(Boolean).join(" and ")} on this drawing.</b> Confirm the material anyway?<br><button data-cf="force">Confirm anyway</button><button data-cf="cancel">Check them first</button></div>`;
   else h+=`<button class="cfbtn ${is.n?"warn":""}" data-cf="yes" title="Press when every part on this drawing has the right line: quantity, size and length.">${c.state==="changed"?"Checked again":"Checked"}${nx>-1&&nx!==gi?" · next drawing ›":""}</button>
 `;
-  h+=legBoxHtml(g)+areaNotesHtml(g);
+  h+=legBoxHtml(g)+printedHtml(g)+areaNotesHtml(g);
   // Components this drawing is filed under: folded to one line, opened when something needs doing
   // (lines here on a component the drawing isn't filed under, or no component chosen).
   {const fl=fileCompsHtml(g),filed=projComps().filter(x=>filedIds(g).has(String(x.id))).map(x=>x.name);
@@ -1517,6 +1521,8 @@ function confClick(e){
   const al=e.target.closest("[data-al]");if(al){if(al.dataset.al==="close"){S.also=null;renderList();return}
     const gi=+al.dataset.gi,a=S.also;if(!a)return;S.addLine=Object.assign({qty:"",units:1},a.tpl);a.list=a.list.filter(x=>x.gi!==gi);if(!a.list.length)S.also=null;
     clearPart();act().open(gi).then(()=>{renderList();setTimeout(()=>{const e=$("nlQty");if(e)e.focus()},0)});return}
+  const prm=e.target.closest("[data-prm]");if(prm){const g=S.sheets[act().cur];if(!g)return;
+    if(prm.dataset.prm==="ok")printedOk(g,prm.dataset.k);else nlOpen(g);return}
   const nl=e.target.closest("[data-nl]");if(nl){const g=S.sheets[act().cur];if(!g)return;const k=nl.dataset.nl;
     if(k==="mk"){nlRead();S.addLine.mark=nl.dataset.v;renderList();return}
     if(k==="open")nlOpen(g);else if(k==="cancel"){S.addLine=null;renderList();visiblePanes().forEach(p=>p.drawMeas())}else if(k==="save")nlSave(g);
@@ -1846,6 +1852,27 @@ function legAiHtml(x,i){const a=x.ai;if(!a)return"";const m=a.match==="yes"?"mat
    estimator boxed and asked about is kept with the take-off (TakeoffStore.areaNoteAdd): drawn dashed on the drawing,
    listed here with what the AI read and the estimator's own note, and handed to the take-off chat. */
 function areaNotesOf(g){return arr(S.R&&S.R.area_notes).filter(n=>n&&key(n.sheet)===key(g.number))}
+/* COUNT CHECK (Mark 2026-12-04, Erie S-101: W8X18 printed 23 times, 17 taken off). A CAD drawing's own text
+   says how often each steel size is tagged (sizekeys.js). A line short of that is flagged red (senseFlags);
+   a size printed here that no line has is listed here, to add or to set aside. */
+function printedHtml(g){const m=TakeoffStore.printedMissing?TakeoffStore.printedMissing(S.R,g.number):[];if(!m.length)return"";
+  return`<div class="prm"><div class="prh">⚠ Printed on this drawing, not in the take-off (${m.length})</div>`+
+    m.map(x=>`<div class="prr"><b>${esc(x.label)}</b> <span class="k">printed ${x.n}×</span><span class="prb"><button data-prm="add" title="Add a line for it">+ Add</button><button data-prm="ok" data-k="${esc(x.key)}" title="Not ours to supply, or not a member (a reference): stop listing it">Not ours</button></span></div>`).join("")+
+    `<div class="k" style="margin-top:4px">The drawing's own text tags these sizes; the take-off has no line of them anywhere.</div></div>`}
+function printedOk(g,k){const s=key(g.number);
+  const why=applyChange(R=>{R.printed_ok=R.printed_ok&&typeof R.printed_ok==="object"?R.printed_ok:{};const a=Array.isArray(R.printed_ok[s])?R.printed_ok[s]:[];if(a.indexOf(k)<0)a.push(k);R.printed_ok[s]=a});
+  if(why)mcAlert(why);S.R=STORE.read()||S.R;renderList()}
+// A take-off made before the count check has no printed_sizes: count the tags on each drawing's page here
+// (only pages known to be that drawing) and save them with the take-off, once.
+async function printedBackfill(){
+  if(!S.R||S.R.printed_sizes||!window.SizeKeys||S.prBusy)return;S.prBusy=1;const out={};
+  try{for(const g of S.sheets){const L=g.loc;if(!L||!L.file_id||(L.how!=="map"&&L.more))continue;
+      if(!g.rows.length&&!/^S/i.test(String(g.number)))continue;
+      try{const d=await getDoc(L.file_id),pg=await d.getPage(L.page||1),tc=await pg.getTextContent();
+        const c=SizeKeys.countTags(tc.items.map(i=>i.str).join(" "));if(Object.keys(c).length)out[key(g.number)]=c}catch(e){}}
+    if(!Object.keys(out).length||(S.R&&S.R.printed_sizes))return;
+    applyChange(R=>{if(!R.printed_sizes)R.printed_sizes=out});S.R=STORE.read()||S.R;renderList();renderNav()}
+  finally{S.prBusy=0}}
 function areaNotesHtml(g){const ns=areaNotesOf(g);if(!ns.length)return"";
   return`<details class="annd"${S.anOpen===key(g.number)?" open":""}><summary>📝 Notes on areas of this drawing · ${ns.length}</summary>`+ns.slice().reverse().map(n=>
     `<div class="ani"><div class="anq">${esc(n.q||"What is in this area?")}</div>${n.answer?`<div class="ana"><b>${esc(n.answer)}</b></div>`:""}${n.what?`<div class="k">${esc(n.what)}</div>`:""}`+
@@ -2493,6 +2520,7 @@ function strayFixer(){const st=strayComps();if(!st.length)return;const used={};a
   S.R=R;if(TakeoffStore.numberItems(S.R)){applyChange(x=>{TakeoffStore.numberItems(x)});S.R=STORE.read()||S.R}
   buildSheets();renderCheck();renderList();renderNav();
   if(!S.sheets.length){A.msg("<b>The take-off has no lines to show.</b>");return}
+  setTimeout(()=>printedBackfill().catch(()=>{}),1500);
   // Opened from a ⌖ on the review page: straight to that drawing and part. Else the first drawing.
   const ask={sheet:q.get("sheet")||"",mark:q.get("mark")||"",hard:q.get("hard")==="1"};
   if(!((ask.sheet||ask.mark)&&showFromReview(ask)))await A.open(Math.max(0,S.sheets.findIndex(g=>g.loc)));
