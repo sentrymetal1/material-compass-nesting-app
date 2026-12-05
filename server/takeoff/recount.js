@@ -100,15 +100,37 @@ async function recount(opts) {
       added: 0, note: ans.note, where: where.slice(0, 30), at: new Date().toISOString() };
     if (found > g.counted) {
       const base = g.rows.slice().sort(function (a, b) { return (Number(b.quantity) || 0) - (Number(a.quantity) || 0); })[0];
-      const add = found - g.counted, u = Number(base.units) > 0 ? Number(base.units) : 1;
-      const nr = Object.assign({}, base, {
-        quantity: add, qty_per_unit: add, quantity_total: add * u, confidence: 0.5, recount_added: true,
-        note: "RECOUNT, verify: " + label + " is printed " + n + " times on " + g.sheet + "; the recount found " + found +
-          " members (" + refs + " tags are references" + (unsure ? ", " + unsure + " unsure" : "") + ") and the take-off had " + g.counted +
-          ", so this line adds " + add + ". Length copied from the line above; check each." + (where.length ? " Members at: " + where.slice(0, 12).join("; ") : ""),
+      const u = Number(base.units) > 0 ? Number(base.units) : 1;
+      // Every member found, one per piece, with its length when the drawing dimensions it.
+      let left = [];
+      ans.tags.forEach(function (t) { if (t.kind !== "member") return; for (let i = 0; i < t.pieces; i++) left.push({ L: t.length_ft, where: t.where, from: t.length_from }); });
+      // Take out the pieces the take-off already has: each existing line claims members of its length (within a foot)
+      // first, then ones with no length, then any.
+      g.rows.forEach(function (r) {
+        const Lr = Number(r.length_ft) || 0;
+        for (let q = Number(r.quantity) || 0; q > 0 && left.length; q--) {
+          let best = -1, bd = Infinity;
+          left.forEach(function (m, i) { const d = m.L != null ? Math.abs(m.L - Lr) : 50; if (d < bd) { bd = d; best = i; } });
+          if (bd > 1) { const ni = left.findIndex(function (m) { return m.L == null; }); if (ni > -1) best = ni; }
+          left.splice(best, 1);
+        }
       });
-      delete nr.line_ok; delete nr.read_ok;
-      rows.push(nr); added.push(nr); res.added = add;
+      // What is left is what the take-off missed: one line per length.
+      const byLen = {};
+      left.forEach(function (m) { const k = m.L != null ? m.L.toFixed(2) : "copy"; (byLen[k] = byLen[k] || []).push(m); });
+      Object.keys(byLen).forEach(function (k) {
+        const ms = byLen[k], q = ms.length, L = k === "copy" ? Number(base.length_ft) || 0 : ms[0].L;
+        const wh = ms.map(function (m) { return m.where; }).filter(Boolean);
+        const nr = Object.assign({}, base, {
+          quantity: q, qty_per_unit: q, quantity_total: q * u, length_ft: L, confidence: 0.5, recount_added: true,
+          note: "RECOUNT, verify: " + label + " is printed " + n + " times on " + g.sheet + "; the recount found " + found +
+            " members (" + refs + " tags are references" + (unsure ? ", " + unsure + " unsure" : "") + ") and the take-off had " + g.counted +
+            ". This line adds " + q + (k === "copy" ? ", length copied from the size's other line: check it" : " at " + (ms[0].from ? ms[0].from + " (as dimensioned)" : L + " ft from the dimensions")) +
+            "." + (wh.length ? " At: " + wh.slice(0, 12).join("; ") : ""),
+        });
+        delete nr.line_ok; delete nr.read_ok;
+        rows.push(nr); added.push(nr); res.added += q;
+      });
     }
     results.push(res);
   }

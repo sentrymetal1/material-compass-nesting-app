@@ -18,7 +18,7 @@
     superseded: [], addendum_notices: [], addenda: null, out_of_scope: [], check: null, checked_v1: false,
     fittings_written: [], welds: [], features: [], labor_extras: null, weld_rules: [], drawing_counts: {}, labels_at: null,
     labor_methods: null, cost_summary: null, material_confirm: null, plan: null, scales: null, work: null,
-    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null, printed_sizes: null, printed_ok: null, recount: null };
+    addenda_status: null, addenda_found_at: null, addenda_applied: [], addenda_proposal: null, quote_grade: null, parts_ok: null, legibility_ok: null, legibility_items: null, ai_questions: null, area_notes: null, printed_sizes: null, printed_ok: null, recount: null, printed_info: null, printed_dims: null, printed_marks: null };
   const arr = (a) => (Array.isArray(a) ? a : []);
 
   function pkgOf(R) {
@@ -307,11 +307,38 @@
       if (rc && pc.counted >= rc.found && !rc.unsure)
         out.push({ lvl: "amber", t: pc.label + " is printed " + pc.printed + " times on " + r.source_sheet + "; the recount found " + rc.found +
           " members and " + rc.refs + " references (sections, details, notes). The take-off has " + pc.counted });
-      else
-        out.push({ lvl: "red", t: pc.label + " is printed " + pc.printed + " times on " + r.source_sheet + "; the take-off has " + pc.counted +
+      else {
+        const inf = R.printed_info && R.printed_info[sk(r.source_sheet)] && R.printed_info[sk(r.source_sheet)][pc.key];
+        const said = inf ? "The drawing calls for at least " + pc.printed + " " + pc.label + " on " + r.source_sheet + " (" + inf.tags + " tag" + (inf.tags === 1 ? "" : "s") + "; " + inf.why + ")"
+                         : pc.label + " is printed " + pc.printed + " times on " + r.source_sheet;
+        out.push({ lvl: "red", t: said + "; the take-off has " + pc.counted +
           " there." + (rc ? " The recount found " + rc.found + " members, " + rc.refs + " references" + (rc.unsure ? ", " + rc.unsure + " it could not tell" : "") + "."
-            : " Each tag is usually one member: look for the " + (pc.printed - pc.counted) + " not counted (a tag can also name a section or detail)") });
+            : inf ? "" : " Each tag is usually one member: look for the " + (pc.printed - pc.counted) + " not counted (a tag can also name a section or detail)") });
+      }
     }
+    // 4c. A length that fits no dimension printed on its drawing (sizekeys.lengthFit): beams, girts, angles, channels.
+    //     Not columns (their length is elevations plus the cut-off) and not short pieces (clips, connection material).
+    const SKw = typeof window !== "undefined" && window.SizeKeys;
+    if (SKw && R.printed_dims && SKw.rowKey(r) && Number(r.length_ft) >= 3 && !/column|\bcol\b|post/i.test(String(r.note || "") + " " + String(r.member_mark || ""))) {
+      const ds = R.printed_dims[sk(r.source_sheet)], near = ds && SKw.lengthFit(r.length_ft, ds);
+      if (near) out.push({ lvl: "amber", t: "Length " + SKw.ftIn(r.length_ft) + " fits no dimension printed on " + r.source_sheet + " (nearest: " + near.map(SKw.ftIn).join(", ") +
+        "), nor two bays together. Check it against the drawing (a length from another sheet is fine)" });
+    }
+    // 4d. Part marks: a mark its drawing never prints, or prints more often than the take-off has it.
+    const mk = String(r.member_mark || "").trim().toUpperCase(), PM = R.printed_marks && R.printed_marks[sk(r.source_sheet)];
+    if (PM && PM[mk]) {
+      const m = PM[mk];
+      if (m.n === 0) out.push({ lvl: "amber", t: "Mark " + mk + " isn't printed on " + r.source_sheet + ": check this line's drawing and mark" });
+      else if (m.n >= 3) {
+        const have = arr(R.rows).filter((x) => x && !x.deleted && sk(x.source_sheet) === sk(r.source_sheet) && String(x.member_mark || "").trim().toUpperCase() === mk).reduce((t, x) => t + (Number(x.quantity) || 0), 0);
+        if (m.pieces > have) out.push({ lvl: "amber", t: "Mark " + mk + " is printed " + m.n + " times on " + r.source_sheet + (m.pieces > m.n ? " (" + m.pieces + " with the counts written at it)" : "") +
+          "; the take-off has " + have + ". Check whether each is a piece" });
+      }
+    }
+    // 4e. One plate longer than any plate is sold (Erie: a continuous 5/8" truss bearing plate came out as 1 × 690 ft).
+    if (isPlate && Number(r.length_ft) > 40)
+      out.push({ lvl: "red", t: "One plate " + Math.round(Number(r.length_ft)) + " ft long: plate is cut and bought in pieces. If the drawing calls it continuous, " +
+        "enter the run as pieces of a stock length, and check the total run against the drawing" });
     // 5. The AI's own doubt. A line the recount added says so in its own words.
     if (r.recount_added) { out.push({ lvl: "amber", t: "Added by the recount: pieces of this size the first read missed. Check them against the drawing (its note lists where)" }); return out; }
     const est = note.match(/\b(estimat\w*|approx\w*|assum\w*|TBD|verify|placeholder|scaled)\b|~\s*\d|\(\s*\?\s*\)|\d\s*"?\s*\?/i);

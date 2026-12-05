@@ -42,6 +42,49 @@ function printedSizes(plan) {
   });
   return out;
 }
+// The rest of what the drawing files' text proves, by sheet (exact text only, never OCR):
+//  info:  how a size's pieces were counted where a multiplier raised them ("X4 LOCATONS ×2")
+//  dims:  every feet-and-inches dimension printed (the length check, sizekeys.lengthFit)
+function printedExtras(plan) {
+  const info = {}, dims = {};
+  ((plan && plan.batches) || []).forEach(function (b) {
+    (b.parts || []).forEach(function (p) {
+      (p.pageTexts || []).forEach(function (pg) {
+        if (!pg || !pg.sheet || pg.ocr) return;
+        const s = SK.sheetKey(pg.sheet);
+        if (pg.tag_info && Object.keys(pg.tag_info).length) info[s] = Object.assign(info[s] || {}, pg.tag_info);
+        if (Array.isArray(pg.dims) && pg.dims.length) dims[s] = (dims[s] || []).concat(pg.dims).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort(function (x, y) { return x - y; });
+      });
+    });
+  });
+  return { info: info, dims: dims };
+}
+// PART MARKS (Mark 2026-12-05). For each take-off line with a part mark (AB-1, B12, BP-3), how often its drawing prints
+// that mark, and the pieces with the counts written in front ("(2) B12", "4 - AB-1"): { sheet: { MARK: {n, pieces} } }.
+// A sheet's entry exists only when its text was read, so 0 means "read, and not printed here".
+const MARK_RE = /^[A-Z]{1,4}-?\d{1,4}[A-Z]?$/;
+function printedMarks(rows, plan) {
+  const text = {};
+  ((plan && plan.batches) || []).forEach(function (b) {
+    (b.parts || []).forEach(function (p) {
+      (p.pageTexts || []).forEach(function (pg) { if (pg && pg.sheet && !pg.ocr && pg.full) text[SK.sheetKey(pg.sheet)] = (text[SK.sheetKey(pg.sheet)] || "") + "\n" + pg.full; });
+    });
+  });
+  const out = {};
+  (rows || []).forEach(function (r) {
+    const mk = String((r && r.member_mark) || "").trim().toUpperCase(), s = SK.sheetKey(r && r.source_sheet);
+    if (!MARK_RE.test(mk) || !text[s]) return;
+    const o = out[s] = out[s] || {};
+    if (o[mk]) return;
+    const esc = mk.replace(/[-]/g, "\\-");
+    const re = new RegExp("(?:\\((\\d{1,3})\\) ?|(\\d{1,3}) ?- ?)?(?:^|(?<=[^A-Z0-9-]))" + esc + "(?![A-Z0-9])", "g");
+    let m, n = 0, pieces = 0;
+    const t = text[s].replace(/\s+/g, " ");
+    while ((m = re.exec(t))) { n++; pieces += Number(m[1] || m[2]) || 1; }
+    o[mk] = { n: n, pieces: pieces };
+  });
+  return out;
+}
 // The lines short of what their drawing prints, for the server log: [{sheet, size, printed, counted}].
 function printedShort(rows, printed) {
   const sum = {};
@@ -547,6 +590,7 @@ async function takeoffHandler(req, res, deps) {
         });
       } catch (e) { console.error("[takeoff] recount failed (take-off still returned): " + String((e && e.message) || e).slice(0, 200)); recounted = null; }
     }
+    const extras = printedExtras(plan), marks = printedMarks(rows, plan);
     printedShort(rows, printed).forEach(function (x) {
       console.log("[takeoff check] count: " + x.size + " printed " + x.printed + "x on " + x.sheet + ", take-off has " + x.counted);
     });
@@ -642,6 +686,9 @@ async function takeoffHandler(req, res, deps) {
       metric_fixed: metric.fixed, metric_flagged: metric.flagged, dup_removed: dupRemoved, metric_checked: true,
       weight_check: weightCheck,
       printed_sizes: printed,
+      printed_info: extras.info,
+      printed_dims: extras.dims,
+      printed_marks: marks,
       material_unmatched: snap.unmatched.length,
       // What the model left blank, so the review page can show it rather than the user finding out
       // in staging. blank_* counts are AFTER the scope backfill above.
@@ -1126,4 +1173,4 @@ function pricingHandler(req, res) {
 }
 
 module.exports = {
-  printedSizes, printedShort, recountTestHandler, labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };
+  printedSizes, printedShort, printedExtras, printedMarks, recountTestHandler, labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };

@@ -123,6 +123,49 @@ async function pageRead(page, pw) {
   return { text: txt, full: full };
 }
 
+// PIECES PER SIZE, with the drawing's multipliers (sizekeys tagsIn / suffixMult). counts: the plain tag count from the
+// page text. A LOWER BOUND, so a flag never asks for more than the drawing proves: the larger of the tags summed with
+// the count in front of each ("(2) L2X2X1/4" = 2) and the largest single callout ("… X4 LOCATIONS" under a tag = 4;
+// two such callouts may be the same four places drawn twice, so they are not added).
+// Returns { pieces: {key: n}, info: {key: {tags, pieces, why}} } — info only where pieces > tags.
+function tagPieces(pw, counts) {
+  const acc = {};
+  const flat = pw.flat || [], isTag = flat.map(function (w) { return SK.tagsIn(w[0]).length > 0; });
+  const bump = function (k) { return acc[k] = acc[k] || { n: 0, pre: 0, suf: 0, why: {} }; };
+  flat.forEach(function (w, wi) {
+    const ts = SK.tagsIn(w[0]); if (!ts.length) return;
+    ts.forEach(function (t, i) {
+      const a = bump(t.key);
+      a.n++; a.pre += t.pre;
+      if (t.pre > 1) a.why["(" + t.pre + ") at a tag"] = (a.why["(" + t.pre + ") at a tag"] || 0) + 1;
+      let m = SK.suffixMult(t.after), near = t.after;
+      if (!m && i === ts.length - 1) {
+        // words right of it on its line and on the two lines under it, that are not tags themselves
+        const h = w[4] || 0.004;
+        near = flat.filter(function (o, oi) { return oi !== wi && !isTag[oi] && o[1] >= w[1] - 0.02 && o[1] <= w[1] + w[3] + 0.12 && o[2] >= w[2] - h * 0.5 && o[2] <= w[2] + h * 3.2; })
+          .sort(function (x, y) { return (x[2] - y[2]) || (x[1] - y[1]); }).map(function (o) { return o[0]; }).join(" ");
+        m = SK.suffixMult(near);
+      }
+      if (m) {
+        a.suf = Math.max(a.suf, m * t.pre);
+        const ph = (String(near).toUpperCase().match(/X ?\d{1,3} ?[A-Z]+|(?:TYP\.? ?)?\d{1,3} ?(?:LOCATIONS?|LOCATONS?|PLACES|PLCS)/) || [String(m) + " places"])[0];
+        a.why[ph] = (a.why[ph] || 0) + 1;
+      }
+    });
+  });
+  (pw.vert || []).forEach(function (w) {
+    SK.tagsIn(w[0]).forEach(function (t) { const a = bump(t.key); a.n++; a.pre += t.pre; if (t.pre > 1) a.why["(" + t.pre + ") at a tag"] = (a.why["(" + t.pre + ") at a tag"] || 0) + 1; });
+  });
+  const pieces = {}, info = {};
+  Object.keys(counts || {}).forEach(function (k) {
+    const c = counts[k], a = acc[k];
+    const p = a ? Math.max(c, a.pre + Math.max(0, c - a.n), a.suf) : c;
+    pieces[k] = p;
+    if (p > c) info[k] = { tags: c, pieces: p, why: Object.keys(a.why).map(function (x) { return a.why[x] > 1 ? x + " ×" + a.why[x] : x; }).join(", ") };
+  });
+  return { pieces: pieces, info: info };
+}
+
 // Every page of a PDF (base64): [{page (1-based), text, sheet, tags}] — text "" for a page with none;
 // sheet: the title block's drawing number ("" if none found); tags: steel sizes printed on the page,
 // counted (sizekeys.js), or null for a page with no text.
@@ -132,13 +175,13 @@ async function pdfPages(b64) {
   try {
     const out = [];
     for (let n = 1; n <= doc.numPages; n++) {
-      let text = "", sheet = "", tags = null;
+      let text = "", sheet = "", tags = null, info = null, dims = null, full = "";
       try {
         const pg = await doc.getPage(n), pw = await pageWords(pg), rd = await pageRead(pg, pw);
         text = rd.text; sheet = sheetNumber(pw);
-        if (rd.full) tags = SK.countTags(rd.full);
+        if (rd.full) { const tp = tagPieces(pw, SK.countTags(rd.full)); tags = tp.pieces; info = tp.info; dims = SK.dimsIn(rd.full); full = rd.full; }
       } catch (e) { text = ""; }
-      out.push({ page: n, text: text, sheet: sheet, tags: tags });
+      out.push({ page: n, text: text, sheet: sheet, tags: tags, tag_info: info, dims: dims, full: full });
     }
     return out;
   } finally { try { await doc.destroy(); } catch (e) {} }
@@ -182,4 +225,4 @@ async function boxText(page, b) {
   return inB.length ? toLines(inB).join("\n").slice(0, 6000) : "";
 }
 
-module.exports = { pdfPages, ocrBlank, pageText, pageWords, toLines, boxText, sheetNumber, lib, MIN_ITEMS };
+module.exports = { tagPieces, pdfPages, ocrBlank, pageText, pageWords, toLines, boxText, sheetNumber, lib, MIN_ITEMS };

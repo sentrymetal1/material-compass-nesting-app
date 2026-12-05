@@ -2081,6 +2081,8 @@ const RECOUNT_TOOL = {
         kind: { type: "string", enum: ["member", "reference", "unsure"], description: "member: it labels a piece drawn here that the shop supplies (a beam, column, girt, lintel). reference: it names a section cut, a detail, a schedule heading, a note or a member already counted by another tag. unsure: cannot tell." },
         pieces: { type: "integer", description: "Pieces this tag stands for: 1 unless the drawing says more at it (e.g. '(3)', 'TYP 4 PLACES', a tag on a line of repeated members)." },
         where: { type: "string", description: "Short: grid location or view, e.g. 'line 7 between C and D', 'Section 3/S-301 title'." },
+        length_ft: { type: "number", description: "For a member: its length in decimal feet, from the dimension strings printed for that span (e.g. a bay dimensioned 22'-3 5/8\" = 22.302). Leave it out when no dimension gives it; do not scale." },
+        length_from: { type: "string", description: "The printed dimension(s) the length came from, exactly as printed." },
       }, required: ["n", "kind"] } },
       note: { type: "string", description: "One or two sentences: what the tags mark, and anything the estimator should check." },
     },
@@ -2092,7 +2094,10 @@ const RECOUNT_SYSTEM =
   "for. You get the whole sheet as a picture, the sheet's exact printed text, and every printed tag of that size with its position " +
   "(x across, y down, as fractions of the sheet). Look at the drawing at each position and say what that tag marks. On a framing plan " +
   "a size written along a member is usually one piece; the same size in a section title, a detail, a schedule header or a general note " +
-  "is a reference. Do not guess a number: classify each tag listed, and use 'unsure' when the picture does not show enough.";
+  "is a reference. A callout that says how many places it stands for ('X4 LOCATIONS', 'TYP 4 PLACES', '(2)') counts that many " +
+  "pieces ONCE: when two such callouts can be the same places drawn twice (a plan and a section, or one callout per side), give the " +
+  "places on one tag and mark the other a reference, so no piece is counted twice. Do not guess a number: classify each tag listed, " +
+  "and use 'unsure' when the picture does not show enough.";
 async function recountSize(opts) {
   opts = opts || {};
   if (!opts.image) throw new Error("recountSize: image required");
@@ -2116,8 +2121,10 @@ async function recountSize(opts) {
   const tu = resp.content.find(function (b) { return b.type === "tool_use"; });
   const r = (tu && tu.input) || {};
   const out = (Array.isArray(r.tags) ? r.tags : []).map(function (t) {
+    const L = Number(t.length_ft);
     return { n: Number(t.n) || 0, kind: /^(member|reference|unsure)$/.test(t.kind) ? t.kind : "unsure",
-             pieces: Math.max(1, Math.min(50, Math.round(Number(t.pieces) || 1))), where: String(t.where || "").slice(0, 120) };
+             pieces: Math.max(1, Math.min(50, Math.round(Number(t.pieces) || 1))), where: String(t.where || "").slice(0, 120),
+             length_ft: L > 0.5 && L < 200 ? Math.round(L * 10000) / 10000 : null, length_from: String(t.length_from || "").slice(0, 60) };
   }).filter(function (t) { return t.n >= 1 && t.n <= tags.length; });
   return { tags: out, note: String(r.note || "").slice(0, 400), cost_usd: Number(costOf(resp.usage, model).toFixed(4)), modelId: model.id };
 }

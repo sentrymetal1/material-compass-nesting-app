@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="/takeoff/sizekeys.js?v=1"></script>
-<script src="/takeoff/takeoff-store.js?v=1.39"></script>
+<script src="/takeoff/sizekeys.js?v=2"></script>
+<script src="/takeoff/takeoff-store.js?v=1.40"></script>
 <script src="/takeoff/conf-score.js?v=1"></script>
 <script src="mc-dialog.js"></script>
 <!--
@@ -460,7 +460,7 @@ button:disabled{opacity:.5;cursor:default}
 {
 const MC_HOST="https://material-compass-nesting-app-production.up.railway.app";
 const API=/(^|\.)up\.railway\.app$|^localhost$/.test(location.hostname)?"":MC_HOST;
-const VERSION="drawings v1.39 · 2026-12-05 · recount: sizes short of their printed tags are looked at tag by tag; a count the recount explains is a note, not a flag · v1.38 count check: a beam, column or angle line short of the times its drawing prints that size is flagged, and sizes printed but not taken off are listed · v1.37 area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
+const VERSION="drawings v1.40 · 2026-12-05 · multipliers (X4 LOCATIONS, (2) at a tag) in the count check; length check against the dimensions printed on each drawing; part marks not printed or short; plates longer than 40 ft · v1.39 recount: sizes short of their printed tags are looked at tag by tag; a count the recount explains is a note, not a flag · v1.38 count check: a beam, column or angle line short of the times its drawing prints that size is flagged, and sizes printed but not taken off are listed · v1.37 area notes: every boxed question kept on the drawing with your note; AI zoom check on hard-to-read items: finds each on the sheet, reads a full-resolution close-up with the exact printed text, notes the value and whether the take-off agrees";
 console.log("Material Compass "+VERSION);
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const q=new URLSearchParams(location.search);
@@ -1865,13 +1865,16 @@ function printedOk(g,k){const s=key(g.number);
 // A take-off made before the count check has no printed_sizes: count the tags on each drawing's page here
 // (only pages known to be that drawing) and save them with the take-off, once.
 async function printedBackfill(){
-  if(!S.R||S.R.printed_sizes||!window.SizeKeys||S.prBusy)return;S.prBusy=1;const out={};
+  if(!S.R||(S.R.printed_sizes&&S.R.printed_dims)||!window.SizeKeys||S.prBusy)return;S.prBusy=1;const out={},dims={};
   try{for(const g of S.sheets){const L=g.loc;if(!L||!L.file_id||(L.how!=="map"&&L.more))continue;
       if(!g.rows.length&&!/^S/i.test(String(g.number)))continue;
       try{const d=await getDoc(L.file_id),pg=await d.getPage(L.page||1),tc=await pg.getTextContent();
-        const c=SizeKeys.countTags(tc.items.map(i=>i.str).join(" "));if(Object.keys(c).length)out[key(g.number)]=c}catch(e){}}
-    if(!Object.keys(out).length||(S.R&&S.R.printed_sizes))return;
-    applyChange(R=>{if(!R.printed_sizes)R.printed_sizes=out});S.R=STORE.read()||S.R;renderList();renderNav()}
+        const txt=tc.items.map(i=>i.str).join(" ");if(txt.replace(/\s/g,"").length<40)continue;   // no text of its own: nothing to count
+        const c=SizeKeys.countTags(txt);if(Object.keys(c).length)out[key(g.number)]=c;
+        const dm=SizeKeys.dimsIn(txt);if(dm.length)dims[key(g.number)]=dm}catch(e){}}
+    if(!Object.keys(out).length&&!Object.keys(dims).length)return;
+    applyChange(R=>{if(!R.printed_sizes&&Object.keys(out).length)R.printed_sizes=out;if(!R.printed_dims&&Object.keys(dims).length)R.printed_dims=dims});
+    S.R=STORE.read()||S.R;renderList();renderNav()}
   finally{S.prBusy=0}}
 function areaNotesHtml(g){const ns=areaNotesOf(g);if(!ns.length)return"";
   return`<details class="annd"${S.anOpen===key(g.number)?" open":""}><summary>📝 Notes on areas of this drawing · ${ns.length}</summary>`+ns.slice().reverse().map(n=>
