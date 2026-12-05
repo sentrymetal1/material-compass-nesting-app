@@ -6,7 +6,7 @@ const zohoMeter = require('./zohoMeter');        // counts every Zoho call by ro
 const path = require('path');
 const zlib = require('zlib');
 const FormData = require('form-data');
-const { takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, labelPiecesHandler } = require('./takeoff/route');
+const { takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, labelPiecesHandler, recountTestHandler } = require('./takeoff/route');
 const takeoffSnap = require('./takeoff/snap');   // size matching shared with the post-run snapper
 const filestore = require('./filestore');        // the project's own copy of the drawings
 const projectOutside = require('./takeoff/projectOutside');   // take-off outside costs → project page
@@ -37,6 +37,7 @@ const ADMIN_ROUTES = [
   /^\/connect\/outlook\/status$/,
   /^\/api\/supplier\/(?!me\/)[^/]+\/fitting-rfqs$/,
   /^\/api\/admin\//,
+  /^\/api\/takeoff\/recount-test$/,
 ];
 function adminKeyOk(req) {
   const want = process.env.MC_ADMIN_KEY || '';
@@ -1800,6 +1801,7 @@ app.post('/api/takeoff/addenda', (req, res) => addendaHandler(req, res)); // rev
 app.post('/api/takeoff/addenda-propose', (req, res) => addendaProposeHandler(req, res)); // review: those changes as edits to tick
 app.post('/api/takeoff/addenda-apply', (req, res) => addendaApplyHandler(req, res));     // review: apply the ticked edits (no AI)
 app.post('/api/takeoff/region', express.json({ limit: '15mb' }), (req, res) => regionHandler(req, res));   // drawings: "what is in this box?"
+app.post('/api/takeoff/recount-test', (req, res) => recountTestHandler(req, res));   // ADMIN: the recount alone, to test the live AI path
 app.post('/api/takeoff/locate', express.json({ limit: '15mb' }), (req, res) => locateHandler(req, res));   // drawings: the AI's own zoom check, step 1
 app.post('/api/takeoff/grade-quote', (req, res) => gradeQuoteHandler(req, res));         // review: grade the take-off against the shop's own quote
 app.post('/api/takeoff/label-pieces', (req, res) => labelPiecesHandler(req, res)); // review: piece roles + pipe joints for typical welds

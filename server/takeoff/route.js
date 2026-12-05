@@ -954,6 +954,26 @@ async function locateHandler(req, res) {
   }
 }
 
+// POST /api/takeoff/recount-test (ADMIN ONLY, index.js ADMIN_ROUTES) — run just the recount on a drawing PDF and a
+// take-off's rows, so the live AI path can be checked without a whole take-off. Body: { b64, rows, project_id? }.
+// Changes nothing stored; costs go to the ledger as "recount test".
+async function recountTestHandler(req, res) {
+  try {
+    const body = req.body || {};
+    if (!body.b64 || !Array.isArray(body.rows)) return res.status(400).json({ ok: false, error: "b64 and rows[] required" });
+    const pageTexts = await require("./sheetText").pdfPages(body.b64);
+    const plan = { batches: [{ parts: [{ b64: body.b64, pageTexts: pageTexts }] }] };
+    const printed = printedSizes(plan), rows = body.rows.slice(), n0 = rows.length, t0 = Date.now();
+    const out = await require("./recount").recount({ rows: rows, printed: printed, plan: plan,
+      record: function (c, detail) { ledger.record("recount test", c, Object.assign(costMetaOf(body), { detail: String(detail || "") })); },
+      log: function (m) { console.log(m); } });
+    return res.json({ ok: true, ms: Date.now() - t0, results: out.results, added: rows.slice(n0), cost_usd: out.cost_usd, printed: printed });
+  } catch (err) {
+    console.error("takeoff recount-test error", err);
+    return res.status(500).json({ ok: false, error: outward(err) });
+  }
+}
+
 async function gradeQuoteHandler(req, res) {
   try {
     const body = req.body || {};
@@ -1106,4 +1126,4 @@ function pricingHandler(req, res) {
 }
 
 module.exports = {
-  printedSizes, printedShort, labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };
+  printedSizes, printedShort, recountTestHandler, labelPiecesHandler, takeoffHandler, reviseHandler, chatHandler, indexHandler, askHandler, pricingHandler, inspectHandler, addendaHandler, addendaProposeHandler, addendaApplyHandler, gradeQuoteHandler, regionHandler, locateHandler, repairHandler, mergeSynopsis, runBatches };
