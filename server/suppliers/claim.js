@@ -4,6 +4,9 @@
 // -----------------------------------------------------------------------------
 //    GET  /api/mfg/suppliers                   the shop's suppliers (+ contacts of its own suppliers)
 //    POST /api/mfg/suppliers/invite            { supplier_id, rep_id } email that contact an invite
+//    POST /api/mfg/suppliers/decision          { match_id, accept } the shop keeps (YES) or pauses (NO) RFQs
+//                                              to that supplier: Manufacture_Accept_Quotes_From_Supplier
+//                                              on the match row. Replaces the Match Hub's Yes/No Match buttons.
 //    GET  /api/suppliers/claim?c=              the invitee's view (signed link, no login)
 //    POST /api/suppliers/claim { c }           accept: the contact gets a login on that supplier
 //
@@ -87,6 +90,29 @@ function readAdminToken(tok, now) {
 }
 const looksPersonal = (email) => PUBLIC_MAIL.test(lc(email));
 
+// ---------- match status (pure, tested) ----------------------------------------------------------
+// One MFG↔supplier match row → where RFQs stand. Same rule as the RFQ send (mfgRfq.js): a NO on
+// EITHER side means no RFQs. A blank shop answer is a new match the shop hasn't looked at yet; it
+// still receives RFQs (nothing blocks blanks), so the page asks the shop to keep or pause it.
+// Own suppliers (Register = No) have no login and never answer, so only the shop's side counts.
+const ACCEPT_YES = 'YES - ACCEPT QUOTES';
+const ACCEPT_NO = 'NO - DO NOT ACCEPT QUOTES';
+const decisionOf = (v) => { const u = s(v).toUpperCase(); return u.startsWith('YES') ? 'yes' : (u.startsWith('NO') ? 'no' : ''); };
+function matchStatus(row, own) {
+  const you = decisionOf(row && row.Manufacture_Accept_Quotes_From_Supplier);
+  const them = own ? '' : decisionOf(row && row.Supplier_Accept_Quotes_From_Manufacture);
+  if (you === 'no') return 'paused';
+  if (them === 'no') return 'they_declined';
+  if (you === '') return 'new';
+  if (!own && them === '') return 'waiting_them';
+  return 'active';
+}
+// A pair can have several match rows; prefer the one carrying the shop's answer, then the supplier's.
+function pickMatchRow(rows) {
+  const score = (r) => (decisionOf(r.Manufacture_Accept_Quotes_From_Supplier) ? 2 : 0) + (decisionOf(r.Supplier_Accept_Quotes_From_Manufacture) ? 1 : 0);
+  return rows.slice().sort((a, b) => score(b) - score(a))[0];
+}
+
 // "a@x.com, b@x.com" + "c@x.com" -> "a@x.com,b@x.com,c@x.com" (once, case-insensitive)
 function addEmail(list, email) {
   const have = emails(list);
@@ -151,7 +177,7 @@ function companyNotice(sup, rep, shopName, link) {
 
 // ---------- routes -----------------------------------------------------------------------------
 function registerSupplierClaim(app, deps) {
-  const { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages } = deps;
+  const { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust } = deps;
   const enc = encodeURIComponent;
   const hdr = async () => ({ headers: zohoHeaders(await getAccessToken()), validateStatus: () => true });
   const publicBase = (req) => process.env.PUBLIC_BASE_URL || ('https://' + req.get('host'));
@@ -196,7 +222,11 @@ function registerSupplierClaim(app, deps) {
         rows('/report/' + SUP_REPORT),
       ]);
       const byId = new Map(dir.map((d) => [s(d.ID), d]));
-      const mine = matches.filter((m) => idOf(m.SUPPLIER) && !truthy(m.Hide_Supplier_From_Matching));
+      const groups = new Map();
+      matches.filter((m) => idOf(m.SUPPLIER) && !truthy(m.Hide_Supplier_From_Matching)).forEach((m) => {
+        const k = idOf(m.SUPPLIER); groups.set(k, (groups.get(k) || []).concat([m]));
+      });
+      const mine = [...groups.values()].map(pickMatchRow);
       const ownIds = mine.map((m) => idOf(m.SUPPLIER)).filter((id) => /^no$/i.test(s((byId.get(id) || {}).Register)));
       const reps = ownIds.length ? await rows('/report/' + REP_REPORT) : [];
       const inv = loadInvites();
@@ -208,11 +238,36 @@ function registerSupplierClaim(app, deps) {
           has_login: logins.includes(c.email) && !!(inv[id] && inv[id][c.id] && inv[id][c.id].claimed),
           invited: (inv[id] && inv[id][c.id] && inv[id][c.id].sent) || '',
         })) : [];
-        return { id, name: s(d.Company_Name) || s(m.SUPPLIER && m.SUPPLIER.zc_display_value) || 'Supplier', own,
+        return { id, match_id: s(m.ID), status: matchStatus(m, own), name: s(d.Company_Name) || s(m.SUPPLIER && m.SUPPLIER.zc_display_value) || 'Supplier', own,
           city: s(d.Address && d.Address.district_city), state: s(d.Address && d.Address.state_province),
           material: s(d.Type_Of_Material_Serviced), email: s(d.Email), contacts };
       }).sort((a, b) => (a.own === b.own ? a.name.localeCompare(b.name) : (a.own ? -1 : 1)));
       res.json({ ok: true, suppliers: list });
+    } catch (e) { fail(res, e); }
+  });
+
+  // The shop keeps or pauses RFQs to one supplier. Writes ALL of the pair's match rows, so a stale
+  // duplicate can't keep (or block) RFQs after the shop has answered.
+  app.post('/api/mfg/suppliers/decision', async (req, res) => {
+    const mfg = shopOf(req), b = req.body || {};
+    const matchId = s(b.match_id), accept = b.accept === true;
+    if (!/^d{6,25}$/.test(mfg) || !/^d{6,25}$/.test(matchId) || typeof b.accept !== 'boolean') return res.status(400).json({ ok: false, error: 'Open this page from Material Compass.' });
+    try {
+      const matches = await rows('/report/' + MATCH_REPORT + '?criteria=' + enc('(MANUFACTURE == ' + mfg + ')'));
+      const row = matches.find((m) => s(m.ID) === matchId);
+      if (!row) return res.status(404).json({ ok: false, error: 'That supplier is not one of yours. Reload the page.' });
+      const pair = matches.filter((m) => idOf(m.SUPPLIER) === idOf(row.SUPPLIER));
+      const h = await hdr();
+      h.headers = Object.assign({}, h.headers, { 'Content-Type': 'application/json' });
+      const data = { Manufacture_Accept_Quotes_From_Supplier: accept ? ACCEPT_YES : ACCEPT_NO, Manufacture_New_Entry: false };
+      const out = await Promise.all(pair.map((m) => axios.patch(creatorApiBase() + '/report/' + MATCH_REPORT + '/' + s(m.ID), { data }, h)));
+      const bad = out.filter((r) => !(r.status < 300 && (r.data && (r.data.code === 3000 || r.data.code == null))));
+      if (typeof cacheBust === 'function') cacheBust('rfq-matches:' + mfg);
+      if (bad.length) {
+        console.error('[suppliers decision]', mfg, matchId, JSON.stringify(bad[0].data).slice(0, 300));
+        return res.status(502).json({ ok: false, error: 'Your answer did not save. Please try again.' });
+      }
+      res.json({ ok: true });
     } catch (e) { fail(res, e); }
   });
 
@@ -465,4 +520,4 @@ function registerSupplierClaim(app, deps) {
   });
 }
 
-module.exports = { registerSupplierClaim, makeClaimToken, readClaimToken, makeAdminToken, readAdminToken, looksPersonal, addEmail, inviteEmail, companyNotice };
+module.exports = { registerSupplierClaim, makeClaimToken, readClaimToken, makeAdminToken, readAdminToken, looksPersonal, addEmail, inviteEmail, companyNotice, matchStatus, pickMatchRow };

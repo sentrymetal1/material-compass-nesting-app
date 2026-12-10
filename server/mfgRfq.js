@@ -292,6 +292,11 @@ function registerMfgRfqRoutes(app, deps) {
       return new Set(rows.filter(r => /^no$/i.test(String(r.Register || '').trim())).map(r => String(r.ID)));
     } catch (e) { return new Set(); }
   };
+  // A NO from either side = no RFQs to that pair (shop paused it on the Suppliers page, or the
+  // supplier declined the shop). The send refuses them even if a stale page ticks them.
+  const matchDeclined = m => /^NO/i.test(m.Supplier_Accept_Quotes_From_Manufacture || '') || /^NO/i.test(m.Manufacture_Accept_Quotes_From_Supplier || '');
+  const declinedNames = (ids, byId) => ids.map(id => byId.get(id)).filter(m => m && matchDeclined(m))
+    .map(m => (m.SUPPLIER && (m.SUPPLIER.Company_Name || m.SUPPLIER.zc_display_value)) || 'A supplier');
   const supplierList = (matches, outside) => matches
     .filter(m => lkid(m.SUPPLIER) && !truthy(m.Hide_Supplier_From_Matching))
     .map(m => ({
@@ -300,7 +305,7 @@ function registerMfgRfqRoutes(app, deps) {
       email_only: !!(outside && outside.has(lkid(m.SUPPLIER))),
       name: (m.SUPPLIER && (m.SUPPLIER.Company_Name || m.SUPPLIER.zc_display_value)) || 'Supplier',
       accepts: /^YES/i.test(m.Supplier_Accept_Quotes_From_Manufacture || ''),
-      declined: /^NO/i.test(m.Supplier_Accept_Quotes_From_Manufacture || '') || /^NO/i.test(m.Manufacture_Accept_Quotes_From_Supplier || ''),
+      declined: matchDeclined(m),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -383,6 +388,8 @@ function registerMfgRfqRoutes(app, deps) {
       }
       const byId = new Map(p.matches.map(m => [String(m.ID), m]));
       if (matchIds.some(id => !byId.has(id))) return res.status(400).json({ ok: false, error: 'One or more suppliers are not matched to your shop.' });
+      const paused = declinedNames(matchIds, byId);
+      if (paused.length) return res.status(400).json({ ok: false, error: paused.join(', ') + (paused.length > 1 ? ' are' : ' is') + ' paused (no RFQs). Turn them back on under Shop setup, Suppliers, or untick them. Nothing was sent.' });
       bust('rfq-sent-to:' + quoteId);
       const sent = await sentSupplierIds(quoteId);
       const fresh = matchIds.filter(id => !sent.has(lkid(byId.get(id).SUPPLIER)));
@@ -557,6 +564,8 @@ function registerMfgRfqRoutes(app, deps) {
       const mine = new Set(p.matches.map(m => String(m.ID)));
       const bad = matchIds.filter(id => !mine.has(id));
       if (bad.length) return res.status(400).json({ ok: false, error: 'One or more suppliers are not matched to your shop.' });
+      const paused = declinedNames(matchIds, new Map(p.matches.map(m => [String(m.ID), m])));
+      if (paused.length) return res.status(400).json({ ok: false, error: paused.join(', ') + (paused.length > 1 ? ' are' : ' is') + ' paused (no RFQs). Turn them back on under Shop setup, Suppliers, or untick them. Nothing was sent.' });
 
       const ctx = { mfg, projectId, accountType: p.accountType, now: zohoNow() };
       // A revision replaces the whole quote, so it re-sends every purchase line, including

@@ -9,7 +9,7 @@
 <!--
   A shop's material suppliers (setup checklist step 4). Opened as
     /takeoff/suppliers.html?manufacturer_id=<MFG id>&t=<token>
-  List + invite: server/suppliers/claim.js. Add one: /api/mfg/rfq/add-supplier (server/mfgRfq.js).
+  List + invite + keep/pause RFQs: server/suppliers/claim.js (replaces the Match Hub's Existing/New Matches for shops). Add one: /api/mfg/rfq/add-supplier (server/mfgRfq.js).
 -->
 <script src="/takeoff/mc-dialog.js"></script>
 <style>
@@ -26,7 +26,10 @@
   table{width:100%;border-collapse:collapse;font-size:13px;} th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px;border-bottom:1px solid var(--line);}
   td{padding:9px 8px;border-bottom:1px solid #f0f2f4;vertical-align:top;}
   .pill{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:10px;font-weight:600;white-space:nowrap;}
-  .p-on{background:var(--grnbg);color:var(--grn);} .p-mail{background:#eef3fa;color:#3d6ea8;} .p-inv{background:var(--ylwbg);color:var(--ylw);}
+  .p-on{background:var(--grnbg);color:var(--grn);} .p-mail{background:#eef3fa;color:#3d6ea8;} .p-inv{background:var(--ylwbg);color:var(--ylw);} .p-off{background:#f1f2f4;color:#667;}
+  tr.off td{color:#8a93a0;} tr.off b{color:#5b6573;}
+  .act{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;} .why{font-size:11.5px;color:var(--mut);margin-top:4px;}
+  .note{background:var(--ylwbg);border:1px solid #f5d7a8;color:#7a4a06;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px;}
   .c{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:3px 0;}
   .form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px;margin-top:10px;} .form label{display:block;font-size:11.5px;color:var(--mut);margin-bottom:3px;}
   input,select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cdd3da;border-radius:6px;width:100%;background:#fff;} input:focus,select:focus{border-color:var(--blue);outline:none;}
@@ -42,7 +45,9 @@
   <div class="card">
     <h1>Your material suppliers</h1>
     <div class="small">Who your material quote requests (RFQs) go to. <b>On Material Compass</b> suppliers are matched to your shop and quote online.
+      <b>Pause</b> a supplier to stop sending them RFQs; turn them back on any time.
       <b>Your own suppliers</b> get every line of your RFQs by email; invite them to claim a free login so they can also see and price your requests online.</div>
+    <div id="newNote" class="note hidden"></div>
     <div style="margin-top:12px"><button class="btn" id="addBtn">+ Add one of your suppliers</button></div>
     <div id="addForm" class="hidden">
       <div class="form">
@@ -61,13 +66,13 @@
     </div>
   </div>
   <div class="card">
-    <table><thead><tr><th style="width:30%">Supplier</th><th style="width:18%">Where</th><th style="width:18%">How they get RFQs</th><th>Contacts</th></tr></thead>
-      <tbody id="rows"><tr><td colspan="4" class="small">Loading…</td></tr></tbody></table>
+    <table><thead><tr><th style="width:26%">Supplier</th><th style="width:14%">Where</th><th style="width:20%">RFQs</th><th>Contacts</th><th style="width:150px"></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5" class="small">Loading…</td></tr></tbody></table>
   </div>
   <div class="ver" id="ver"></div>
 </div>
 <script>
-const VERSION = "v0.2 · 2026-11-21 · Claimed label";
+const VERSION = "v0.3 · 2026-12-09 · Keep / pause RFQs";
 document.getElementById("ver").textContent = VERSION;
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
 const $ = (id) => document.getElementById(id);
@@ -79,25 +84,54 @@ async function post(path, body) {
   try { return await r.json(); } catch (e) { return { ok: false, error: "Something went wrong. Please try again." }; }
 }
 const day = (iso) => { try { return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }); } catch (e) { return ""; } };
+const ORDER = { new: 0, active: 1, waiting_them: 2, paused: 3, they_declined: 4 };
+const STATUS = {
+  active: (s) => s.own ? '<span class="pill p-mail">By email · every line</span>' : '<span class="pill p-on">On Material Compass</span>',
+  new: () => '<span class="pill p-inv">New match</span><div class="why">Gets your RFQs until you pause it.</div>',
+  waiting_them: () => '<span class="pill p-inv">Waiting for them</span><div class="why">They have not accepted your RFQs yet.</div>',
+  paused: () => '<span class="pill p-off">Paused · no RFQs</span><div class="why">You paused this supplier.</div>',
+  they_declined: () => '<span class="pill p-off">Not taking your RFQs</span><div class="why">This supplier declined RFQs from your shop.</div>',
+};
+const btn = (s, accept, label, ghost) => '<button class="btn sm' + (ghost ? " ghost" : "") + '" data-m="' + s.match_id + '" data-a="' + (accept ? 1 : 0) + '">' + label + "</button>";
+function actions(s) {
+  if (s.status === "new") return btn(s, true, "Keep") + btn(s, false, "Pause", true);
+  if (s.status === "paused") return btn(s, true, "Turn back on");
+  if (s.status === "they_declined") return "";
+  return btn(s, false, "Pause RFQs", true);
+}
 function render() {
-  if (!LIST.length) { $("rows").innerHTML = '<tr><td colspan="4" class="small">No suppliers yet. Add the suppliers you buy material from.</td></tr>'; return; }
+  if (!LIST.length) { $("rows").innerHTML = '<tr><td colspan="5" class="small">No suppliers yet. Add the suppliers you buy material from.</td></tr>'; return; }
   $("rows").innerHTML = LIST.map((s) => {
-    const how = s.own ? '<span class="pill p-mail">By email · every line</span>' : '<span class="pill p-on">On Material Compass</span>';
+    const how = STATUS[s.status] ? STATUS[s.status](s) : (s.own ? '<span class="pill p-mail">By email · every line</span>' : '<span class="pill p-on">On Material Compass</span>');
     const cs = s.own ? (s.contacts.map((c) => '<div class="c"><span>' + esc(c.name || c.email) + ' <span class="small">' + esc(c.email) + "</span></span>" +
       (c.has_login ? '<span class="pill p-on" title="They accepted the invite. Their login is active once Material Compass approves it.">Claimed</span>'
         : '<span>' + (c.invited ? '<span class="pill p-inv">Invited ' + esc(day(c.invited)) + "</span> " : "") +
           '<button class="btn sm' + (c.invited ? " ghost" : "") + '" data-s="' + s.id + '" data-r="' + c.id + '">' + (c.invited ? "Resend" : "Invite to Material Compass") + "</button></span>") + "</div>").join("") ||
       '<span class="small">No contact on file.</span>') : '<span class="small">Quotes online through Material Compass.</span>';
-    return "<tr><td><b>" + esc(s.name) + '</b><div class="small">' + esc(s.material) + "</div></td><td>" + esc([s.city, s.state].filter(Boolean).join(", ")) + "</td><td>" + how + "</td><td>" + cs + "</td></tr>";
+    return '<tr class="' + (s.status === "paused" || s.status === "they_declined" ? "off" : "") + '"><td><b>' + esc(s.name) + '</b><div class="small">' + esc(s.material) + "</div></td><td>" + esc([s.city, s.state].filter(Boolean).join(", ")) + "</td><td>" + how + "</td><td>" + cs + '</td><td><div class="act">' + actions(s) + "</div></td></tr>";
   }).join("");
+  const fresh = LIST.filter((s) => s.status === "new").length;
+  $("newNote").classList.toggle("hidden", !fresh);
+  $("newNote").innerHTML = fresh ? "<b>" + fresh + " new supplier" + (fresh > 1 ? "s" : "") + " matched to your shop.</b> They get your RFQs until you pause them. Click <b>Keep</b> or <b>Pause</b> on each." : "";
 }
 async function load() {
   const r = await fetch("/api/mfg/suppliers?manufacturer_id=" + encodeURIComponent(MFG));
   let j; try { j = await r.json(); } catch (e) { j = { ok: false }; }
-  if (!j.ok) { $("rows").innerHTML = '<tr><td colspan="4" class="small">' + esc(j.error || "Could not load your suppliers.") + "</td></tr>"; return; }
-  LIST = j.suppliers; render();
+  if (!j.ok) { $("rows").innerHTML = '<tr><td colspan="5" class="small">' + esc(j.error || "Could not load your suppliers.") + "</td></tr>"; return; }
+  LIST = j.suppliers.slice().sort((a, b) => (ORDER[a.status] ?? 1) - (ORDER[b.status] ?? 1)); render();
 }
 $("rows").addEventListener("click", async (e) => {
+  const d = e.target.closest("button[data-m]");
+  if (d) {
+    const s = LIST.find((x) => x.match_id === d.dataset.m); if (!s) return;
+    const accept = d.dataset.a === "1";
+    if (!accept && !(await mcConfirm("Pause " + s.name + "? They will stop getting your RFQs (quotes already sent are not affected). You can turn them back on any time.", { okText: "Pause" }))) return;
+    busy(accept ? "Saving…" : "Pausing…");
+    const j = await post("/api/mfg/suppliers/decision", { match_id: s.match_id, accept });
+    busy("");
+    if (!j.ok) return mcAlert(j.error);
+    return load();
+  }
   const b = e.target.closest("button[data-r]"); if (!b) return;
   const s = LIST.find((x) => x.id === b.dataset.s), c = s && s.contacts.find((x) => x.id === b.dataset.r);
   if (!c) return;

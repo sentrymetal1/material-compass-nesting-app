@@ -46,3 +46,22 @@ test('company notice: stop warning first, admin = this mailbox', () => {
   assert.match(n.html, /administrator login will be <b>this mailbox<\/b>/);
   assert.match(n.text, /^ONLY FOR THE PERSON WHO MANAGES LANCASTER METAL SERVICES/);
 });
+
+test('match status: a NO on either side stops RFQs; blank shop answer = new', () => {
+  const Y = 'YES - ACCEPT QUOTES', N = 'NO - DO NOT ACCEPT QUOTES';
+  const row = (you, them) => ({ Manufacture_Accept_Quotes_From_Supplier: you, Supplier_Accept_Quotes_From_Manufacture: them });
+  assert.strictEqual(C.matchStatus(row(Y, Y), false), 'active');
+  assert.strictEqual(C.matchStatus(row(N, Y), false), 'paused');           // American Steel, 2026-12-09
+  assert.strictEqual(C.matchStatus(row(Y, N), false), 'they_declined');
+  assert.strictEqual(C.matchStatus(row('', Y), false), 'new');
+  assert.strictEqual(C.matchStatus(row(Y, ''), false), 'waiting_them');
+  assert.strictEqual(C.matchStatus(row(Y, ''), true), 'active');            // own supplier: no login, never answers
+  assert.strictEqual(C.matchStatus(row(Y, N), true), 'active');
+  assert.strictEqual(C.matchStatus(row(N, ''), true), 'paused');
+});
+
+test('pickMatchRow: prefers the duplicate that carries the shop answer', () => {
+  const a = { ID: '1' }, b = { ID: '2', Manufacture_Accept_Quotes_From_Supplier: 'NO - DO NOT ACCEPT QUOTES' }, c = { ID: '3', Supplier_Accept_Quotes_From_Manufacture: 'YES - ACCEPT QUOTES' };
+  assert.strictEqual(C.pickMatchRow([a, c, b]).ID, '2');
+  assert.strictEqual(C.pickMatchRow([a, c]).ID, '3');
+});
