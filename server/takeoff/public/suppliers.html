@@ -10,6 +10,7 @@
   A shop's material suppliers (setup checklist step 4). Opened as
     /takeoff/suppliers.html?manufacturer_id=<MFG id>&t=<token>
   Who works with whom (rep pairings): server/suppliers/contacts.js.
+  Find suppliers near you (Match Hub search, add one): server/suppliers/find.js.
   List + invite + keep/pause RFQs: server/suppliers/claim.js (replaces the Match Hub's Existing/New Matches for shops). Add one: /api/mfg/rfq/add-supplier (server/mfgRfq.js).
 -->
 <script src="/takeoff/mc-dialog.js"></script>
@@ -35,6 +36,13 @@
   .pe .sides{display:grid;grid-template-columns:1fr 1fr;gap:16px;} .pe h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);}
   .reps{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;} .reps label{font-size:13px;display:flex;align-items:center;gap:5px;cursor:pointer;} .reps input{width:auto;}
   .pe .bar{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;}
+  .find .grid{display:grid;grid-template-columns:240px 1fr;gap:16px;margin-top:10px;} .find h4{margin:12px 0 5px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--blue);}
+  .find h4:first-child{margin-top:0;} .find .seg{display:flex;border:1px solid #cdd3da;border-radius:6px;overflow:hidden;} .find .seg button{flex:1;font:inherit;font-size:12.5px;border:0;background:#fff;padding:6px;cursor:pointer;color:var(--mut);}
+  .find .seg button.on{background:var(--blue);color:#fff;font-weight:600;} .find select{margin-bottom:6px;} .chk{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;} .chk label{font-size:12.5px;display:flex;gap:5px;align-items:center;cursor:pointer;} .chk input{width:auto;}
+  .res{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;}
+  .ring{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:4px solid;}
+  .bd{display:flex;gap:12px;font-size:11.5px;color:var(--mut);margin-top:4px;} .bd b{color:var(--ink);}
+  .p-dm{background:#efeefe;color:#3c3489;} .p-loc{background:#e6f6f1;color:#0f7a5c;}
   .note{background:var(--ylwbg);border:1px solid #f5d7a8;color:#7a4a06;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:12px;}
   .c{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:3px 0;}
   .form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px;margin-top:10px;} .form label{display:block;font-size:11.5px;color:var(--mut);margin-bottom:3px;}
@@ -54,7 +62,7 @@
       <b>Pause</b> a supplier to stop sending them RFQs; turn them back on any time.
       <b>Your own suppliers</b> get every line of your RFQs by email; invite them to claim a free login so they can also see and price your requests online.</div>
     <div id="newNote" class="note hidden"></div>
-    <div style="margin-top:12px"><button class="btn" id="addBtn">+ Add one of your suppliers</button></div>
+    <div style="margin-top:12px;display:flex;gap:8px"><button class="btn" id="findBtn">Find suppliers near you</button><button class="btn ghost" id="addBtn">+ Add one of your suppliers</button></div>
     <div id="addForm" class="hidden">
       <div class="form">
         <div class="s2"><label>Company name *</label><input id="aCo"></div>
@@ -71,6 +79,36 @@
       <div style="margin-top:12px;display:flex;gap:8px"><button class="btn" id="aSave">Add supplier</button><button class="btn ghost" id="aCancel">Cancel</button></div>
     </div>
   </div>
+  <div class="card find hidden" id="find">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Find suppliers near you</h2><button class="btn sm ghost" id="fClose">Close</button></div>
+    <div class="small">Suppliers on Material Compass within your radius, ranked by what they stock, their capabilities, distance and your quote history with them.</div>
+    <div class="grid">
+      <div>
+        <h4>Search radius</h4>
+        <div style="display:flex;gap:6px;align-items:center"><input type="range" id="fRad" min="10" max="500" step="10" value="150" style="flex:1;padding:0"><input id="fRadN" value="150" style="width:64px"> <span class="small">mi</span></div>
+        <h4>Material search</h4>
+        <div class="seg" id="fMode"><button data-mode="structural" class="on">Structural</button><button data-mode="fittings">Fittings</button></div>
+        <div id="fStruct" style="margin-top:8px">
+          <select id="fShape"><option value="">All shapes</option></select>
+          <select id="fMat" disabled><option value="">All materials</option></select>
+          <select id="fSpec" disabled><option value="">All specs</option></select>
+        </div>
+        <div id="fFit" class="hidden" style="margin-top:8px">
+          <select id="fType"><option value="">All types</option></select>
+          <select id="fEnd"><option value="">All end types</option></select>
+          <select id="fConn"><option value="">All connections</option></select>
+          <select id="fMake"><option value="">All makes</option></select>
+          <select id="fFSpec"><option value="">All specs</option></select>
+        </div>
+        <h4>Capabilities</h4>
+        <div class="chk" id="fCaps"></div>
+        <h4>Disadvantage &amp; minority</h4>
+        <div class="chk" id="fQuals"></div>
+        <button class="btn" id="fGo" style="width:100%;margin-top:12px">Search</button>
+      </div>
+      <div id="fOut" class="small" style="padding-top:4px">Pick what you need, then click Search.</div>
+    </div>
+  </div>
   <div class="card">
     <table><thead><tr><th style="width:26%">Supplier</th><th style="width:14%">Where</th><th style="width:20%">RFQs</th><th>Contacts</th><th style="width:150px"></th></tr></thead>
       <tbody id="rows"><tr><td colspan="5" class="small">Loading…</td></tr></tbody></table>
@@ -78,7 +116,7 @@
   <div class="ver" id="ver"></div>
 </div>
 <script>
-const VERSION = "v0.4 · 2026-12-09 · Contact pairings";
+const VERSION = "v0.5 · 2026-12-09 · Find suppliers near you";
 document.getElementById("ver").textContent = VERSION;
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
 const $ = (id) => document.getElementById(id);
@@ -252,6 +290,107 @@ $("aSave").addEventListener("click", async () => {
   $("addForm").classList.add("hidden"); $("addBtn").classList.remove("hidden");
   load();
 });
+// ---- Find suppliers near you ----
+const CAPS = [["WELDING - Mig","Welding MIG"],["WELDING - Tig","Welding TIG"],["WELDING - Stick","Welding stick"],["WELDING - Laser","Welding laser"],["CUTTING - Plasma","Plasma cutting"],["CUTTING - Laser","Laser cutting"],["CUTTING - Waterjet","Waterjet"],["SAWING - Band Saw","Band saw"],["SAWING - Cold Saw","Cold saw"],["Straightening","Straightening"],["Shearing","Shearing"],["Press Brake","Press brake"],["ROLLING - Plate","Rolling plate"],["Drilling","Drilling"],["MACHINING - CNC","CNC machining"],["Punching","Punching"]];
+const QUALS = ["WBE","MBE","VBE","DVBE","DBE","SBE","HUBZone","8(a)"];
+let FMODE = "structural", SHAPES = null, FCAT = null, FRES = [];
+$("fCaps").innerHTML = CAPS.map((c) => '<label><input type="checkbox" value="' + esc(c[0]) + '">' + esc(c[1]) + "</label>").join("");
+$("fQuals").innerHTML = QUALS.map((q) => '<label><input type="checkbox" value="' + esc(q) + '">' + esc(q) + "</label>").join("");
+const opts = (sel, items, first) => { sel.innerHTML = '<option value="">' + first + "</option>" + items.slice().sort((a, b) => a.name.localeCompare(b.name)).map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join(""); };
+const checked = (id) => [...document.querySelectorAll("#" + id + " input:checked")].map((x) => x.value);
+async function getJson(url) { const r = await fetch(url); try { return await r.json(); } catch (e) { return { ok: false }; } }
+async function openFind() {
+  $("find").classList.remove("hidden"); $("findBtn").classList.add("hidden");
+  $("find").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!SHAPES) {
+    $("fShape").innerHTML = '<option value="">Loading…</option>';
+    const j = await getJson("/api/mfg/suppliers/find-options?manufacturer_id=" + encodeURIComponent(MFG));
+    SHAPES = j.ok ? j.shapes : [];
+    opts($("fShape"), SHAPES, j.ok ? "All shapes" : "Could not load shapes");
+  }
+}
+async function loadFittings() {
+  if (FCAT) return;
+  $("fType").innerHTML = '<option value="">Loading…</option>';
+  const j = await getJson("/api/fitting-catalog");
+  FCAT = j.ok ? j.catalog : { types: [], makes: [], ends: [], connections: [], specs: [] };
+  opts($("fType"), FCAT.types, "All types"); opts($("fMake"), FCAT.makes, "All makes");
+  opts($("fEnd"), FCAT.ends, "All end types"); opts($("fConn"), FCAT.connections, "All connections"); opts($("fFSpec"), FCAT.specs, "All specs");
+}
+$("findBtn").addEventListener("click", openFind);
+$("fClose").addEventListener("click", () => { $("find").classList.add("hidden"); $("findBtn").classList.remove("hidden"); });
+$("fRad").addEventListener("input", () => { $("fRadN").value = $("fRad").value; });
+$("fRadN").addEventListener("input", () => { const v = parseInt($("fRadN").value, 10); if (v > 0) $("fRad").value = Math.min(v, 500); });
+$("fMode").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-mode]"); if (!b) return;
+  FMODE = b.dataset.mode;
+  [...$("fMode").children].forEach((x) => x.classList.toggle("on", x === b));
+  $("fStruct").classList.toggle("hidden", FMODE !== "structural"); $("fFit").classList.toggle("hidden", FMODE !== "fittings");
+  if (FMODE === "fittings") loadFittings();
+});
+$("fShape").addEventListener("change", () => {
+  const sh = (SHAPES || []).find((x) => x.id === $("fShape").value);
+  opts($("fMat"), sh ? sh.materials : [], "All materials"); $("fMat").disabled = !sh;
+  opts($("fSpec"), [], "All specs"); $("fSpec").disabled = true;
+});
+$("fMat").addEventListener("change", () => {
+  const sh = (SHAPES || []).find((x) => x.id === $("fShape").value), mt = sh && sh.materials.find((x) => x.id === $("fMat").value);
+  opts($("fSpec"), mt ? mt.specs : [], "All specs"); $("fSpec").disabled = !(mt && mt.specs.length);
+});
+$("fType").addEventListener("change", () => {
+  if (!FCAT) return; const t = $("fType").value;
+  opts($("fEnd"), FCAT.ends.filter((x) => !t || !x.type_id || x.type_id === t), "All end types");
+  opts($("fConn"), FCAT.connections.filter((x) => !t || !x.type_id || x.type_id === t), "All connections");
+});
+$("fMake").addEventListener("change", () => {
+  if (!FCAT) return; const m = $("fMake").value;
+  opts($("fFSpec"), FCAT.specs.filter((x) => !m || !x.make_id || x.make_id === m), "All specs");
+});
+$("fGo").addEventListener("click", async () => {
+  const p = new URLSearchParams({ manufacturer_id: MFG, radius: $("fRadN").value || "150", mode: FMODE });
+  const add = (k, id) => { const v = $(id).value; if (v) p.set(k, v); };
+  if (FMODE === "structural") { add("shape", "fShape"); add("material", "fMat"); add("spec", "fSpec"); }
+  else { add("ft_type", "fType"); add("ft_end", "fEnd"); add("ft_conn", "fConn"); add("ft_make", "fMake"); add("ft_spec", "fFSpec"); }
+  const caps = checked("fCaps"); if (caps.length) p.set("caps", caps.join(","));
+  $("fGo").disabled = true; $("fGo").textContent = "Searching…"; $("fOut").innerHTML = "Searching suppliers. This can take up to a minute.";
+  const j = await getJson("/api/mfg/suppliers/find?" + p.toString());
+  $("fGo").disabled = false; $("fGo").textContent = "Search";
+  if (!j.ok) { $("fOut").innerHTML = esc(j.error || "The search did not finish. Please try again."); return; }
+  FRES = j.results; renderFind();
+});
+const FSTAT = { active: ["p-on", "Yours · active"], waiting_them: ["p-inv", "Yours · waiting for them"], new: ["p-inv", "New match · not answered"], paused: ["p-off", "You paused them"], they_declined: ["p-off", "Not taking your RFQs"], none: ["", ""] };
+function renderFind() {
+  const want = checked("fQuals");
+  const hasQ = (r) => want.some((q) => r.quals.some((x) => x.toUpperCase().includes(q.toUpperCase())));
+  const list = FRES.slice().sort((a, b) => (want.length ? (hasQ(b) ? 1 : 0) - (hasQ(a) ? 1 : 0) : 0) || b.score - a.score);
+  if (!list.length) { $("fOut").innerHTML = "No suppliers on Material Compass within that radius. Try a larger radius."; return; }
+  const unit = FMODE === "fittings" ? "fittings" : "stock items";
+  $("fOut").innerHTML = '<div style="margin-bottom:8px"><b>' + list.length + "</b> supplier" + (list.length > 1 ? "s" : "") + " found</div>" + list.map((r) => {
+    const col = r.score >= 60 ? "#1D9E75" : r.score >= 30 ? "#EF9F27" : "#E24B4A";
+    const st = FSTAT[r.status] || FSTAT.none, b = r.breakdown || {};
+    const act = r.status === "active" || r.status === "waiting_them" ? ""
+      : r.status === "they_declined" ? ""
+      : '<button class="btn sm" data-addsup="' + esc(r.id) + '">' + (r.status === "paused" ? "Turn back on" : "Add to my suppliers") + "</button>";
+    return '<div class="res"><div class="ring" style="border-color:' + col + ";color:" + col + '">' + r.score + '%</div><div><b style="color:var(--ink)">' + esc(r.name) + "</b> " +
+      (st[1] ? '<span class="pill ' + st[0] + '">' + st[1] + "</span> " : "") + (r.distance < 25 ? '<span class="pill p-loc">Local</span> ' : "") +
+      r.quals.map((q) => '<span class="pill p-dm">' + esc(q) + "</span>").join(" ") +
+      "<div>" + esc([r.city, r.state].filter(Boolean).join(", ")) + " · " + r.distance + " mi · " + r.stock_count + " " + unit + " · " + r.cap_count + " capabilities</div>" +
+      '<div class="bd"><span>Stock <b>' + (b.stockMatch || 0) + "%</b></span><span>Capabilities <b>" + (b.capabilities || 0) + "%</b></span><span>Distance <b>" + (b.distance || 0) + "%</b></span><span>History <b>" + (b.history || 0) + "%</b></span></div></div>" +
+      "<div>" + act + "</div></div>";
+  }).join("");
+}
+$("fQuals").addEventListener("change", () => { if (FRES.length) renderFind(); });
+$("fOut").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-addsup]"); if (!b) return;
+  const r = FRES.find((x) => x.id === b.dataset.addsup); if (!r) return;
+  busy("Adding " + r.name + "…");
+  const j = await post("/api/mfg/suppliers/add", { supplier_id: r.id });
+  busy("");
+  if (!j.ok) return mcAlert(j.error);
+  r.status = j.status || "active"; renderFind();
+  load();
+});
+
 load();
 </script>
 </body>

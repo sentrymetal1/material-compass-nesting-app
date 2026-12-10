@@ -3971,8 +3971,12 @@ app.get('/api/fitting-catalog', async (req, res) => {
   }
 });
 
-app.get('/api/match-suggestions', async (req, res) => {
-  const { mfg_id, radius = 150, shape = '', material = '', spec = '', caps = '' } = req.query;
+// Scored supplier search (Match Hub widget, and the shop's Suppliers page via suppliers/find.js).
+// Returns { status, body } so both callers share one implementation.
+async function computeMatchSuggestions(q) {
+  const { mfg_id, radius = 150, shape = '', material = '', spec = '', caps = '' } = q;
+  const req = { query: q };
+  const res = { _s: 200, status(c) { this._s = c; return this; }, json(b) { return { status: this._s, body: b }; } };
   const mode = req.query.mode === 'fittings' ? 'fittings' : 'structural';
   const ft_type = req.query.ft_type || '', ft_make = req.query.ft_make || '', ft_end = req.query.ft_end || '', ft_conn = req.query.ft_conn || '', ft_spec = req.query.ft_spec || '';
   const checkedCaps = caps ? caps.split(',').map(c => c.trim().toLowerCase()).filter(Boolean) : [];
@@ -4081,7 +4085,7 @@ app.get('/api/match-suggestions', async (req, res) => {
 
     const filtered = results.sort((a, b) => b.score - a.score);
 
-    res.json({
+    return res.json({
       mfg_id,
       radius,
       mode,
@@ -4092,8 +4096,12 @@ app.get('/api/match-suggestions', async (req, res) => {
 
   } catch (err) {
     console.error('Match suggestions error:', err.response?.data || err.message);
-    res.status(500).json({ error: err.message, details: err.response?.data });
+    return res.status(500).json({ error: err.message, details: err.response?.data });
   }
+}
+app.get('/api/match-suggestions', async (req, res) => {
+  const out = await computeMatchSuggestions(req.query);
+  res.status(out.status).json(out.body);
 });
 
 // Debug Stock
@@ -4683,6 +4691,7 @@ require('./clients/clientsRoutes').registerClients(app, { getAccessToken, creato
 require('./setup/checklist').registerSetupChecklist(app, { fetchAllZohoPages });
 require('./teach/teachRoutes').registerTeach(app, { getAccessToken, creatorApiBase, zohoHeaders });
 const supplierContacts = require('./suppliers/contacts').registerSupplierContacts(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust });
+require('./suppliers/find').registerSupplierFind(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cachedLookup, cacheBust, computeMatchSuggestions });
 require('./suppliers/claim').registerSupplierClaim(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust, pairsOfShop: supplierContacts.pairsOfShop });
 
 // ── ONE ROW, FOR DELUGE ─────────────────────────────────────────────────────────────────────
