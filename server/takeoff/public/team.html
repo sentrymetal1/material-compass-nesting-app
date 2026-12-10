@@ -80,8 +80,8 @@
 
   <div class="card">
     <h2>People</h2>
-    <table><thead><tr><th>Name</th><th>Position</th><th>Email</th><th>Status</th><th></th></tr></thead>
-      <tbody id="rows"><tr><td colspan="5" class="small">Loading…</td></tr></tbody></table>
+    <table><thead><tr><th>Name</th><th>Position</th><th>Email</th><th>Status</th><th>Seat</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="6" class="small">Loading…</td></tr></tbody></table>
   </div>
   <div class="card" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#f4f8fd;border-color:#cfe0f3">
     <div style="flex:1;min-width:260px"><h2 style="margin:0 0 2px">Next step: bring in your clients</h2>
@@ -92,7 +92,7 @@
   <div class="ver" id="ver"></div>
 </div>
 <script>
-const VERSION = "v0.5 · 2026-11-29 · confirm seat price on invite";
+const VERSION = "v0.6 · 2026-12-09 · edit, pause, remove people";
 document.getElementById("ver").textContent = VERSION;
 document.getElementById("nextClients").href = "/takeoff/clients-import.html?manufacturer_id=" + encodeURIComponent(new URLSearchParams(location.search).get("manufacturer_id") || "") + (window.MC_TOKEN ? "&t=" + encodeURIComponent(window.MC_TOKEN) : "");
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
@@ -120,6 +120,28 @@ function sentText(s) {
   // "Nov 18,2026 09:05:07" -> "Nov 18"
   const m = /^([A-Za-z]{3}) (\d{1,2}),/.exec(s || "");
   return m ? m[1] + " " + Number(m[2]) : "";
+}
+let EDIT = "";   // rep id being edited
+const day = (sec) => new Date(sec * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+function seatText(r, d) {
+  if (r.status === "Invited") return '<span class="small">Not billed until they join</span>';
+  if (r.paused) return '<span class="small">Paused · not billed</span>';
+  if (!d.billed) return '<span class="small">No charge</span>';
+  const st = r.seat;
+  if (!st) return '<span class="small">Included in company plan</span>';
+  const price = "$" + Number(d.seat_price).toFixed(0) + "/mo";
+  if (st.status === "trialing" && st.trial_end) return '<span class="small">Free until ' + esc(day(st.trial_end)) + ", then " + price + "</span>";
+  if (st.status === "past_due" || st.status === "unpaid") return '<span class="pill p-inv">Payment failed</span>';
+  return '<span class="small">' + price + "</span>";
+}
+function editRow(r, d) {
+  const pos = d.positions.indexOf(r.position) < 0 && r.position ? [r.position].concat(d.positions) : d.positions;
+  return '<tr class="ed"><td colspan="6"><div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end">' +
+    '<div><label class="small">First name</label><input id="eFirst" value="' + esc(r.first) + '"></div>' +
+    '<div><label class="small">Last name</label><input id="eLast" value="' + esc(r.last) + '"></div>' +
+    '<div><label class="small">Position</label><select id="ePos">' + pos.map((p) => "<option" + (p === r.position ? " selected" : "") + ">" + esc(p) + "</option>").join("") + "</select></div>" +
+    '<div style="white-space:nowrap"><button class="lnk" data-act="save" data-id="' + r.id + '">Save</button><button class="lnk" data-act="noedit" data-id="' + r.id + '">Cancel</button></div></div>' +
+    '<div class="small" style="margin-top:4px">Email is their login and cannot be changed here. To use a different email, remove them and invite the new address.</div></td></tr>';
 }
 function render() {
   const d = DATA;
@@ -152,15 +174,23 @@ function render() {
       pill = '<span class="pill p-inv">Invite sent' + (sentText(r.invite_sent) ? " " + esc(sentText(r.invite_sent)) : "") + "</span>";
       acts = '<button class="lnk" data-act="resend" data-id="' + r.id + '">Resend</button><button class="lnk red" data-act="cancel" data-id="' + r.id + '">Cancel</button>';
     } else if (r.status === "Cancelled") pill = '<span class="pill p-off">Invite cancelled</span>';
-    else if (/^pause/i.test(r.employee_status)) pill = '<span class="pill p-off">Paused</span>';
+    else if (r.paused) {
+      pill = '<span class="pill p-off">Paused</span>';
+      acts = '<button class="lnk" data-act="resume" data-id="' + r.id + '">Resume</button><button class="lnk red" data-act="remove" data-id="' + r.id + '">Remove</button>';
+    }
     else if (/^delete/i.test(r.employee_status)) pill = '<span class="pill p-off">Removed</span>';
-    else pill = r.active ? '<span class="pill p-on">Active</span>' : '<span class="pill p-off">Not active</span>';
-    return '<tr class="' + (r.status === "Cancelled" ? "off" : "") + '"><td><b>' + esc(r.name) + "</b></td><td>" + esc(r.position) + "</td><td>" + esc(r.email) + "</td><td>" + pill + '</td><td style="text-align:right;white-space:nowrap">' + acts + "</td></tr>";
-  }).join("") : '<tr><td colspan="5" class="small">No one yet.</td></tr>';
+    else {
+      pill = r.active ? '<span class="pill p-on">Active</span>' : '<span class="pill p-off">Not active</span>';
+      acts = '<button class="lnk" data-act="edit" data-id="' + r.id + '">Edit</button>' + (r.main_login ? '<span class="small" title="Your company&#39;s main login. It cannot be paused or removed."> Main login</span>'
+        : '<button class="lnk" data-act="pause" data-id="' + r.id + '">Pause</button><button class="lnk red" data-act="remove" data-id="' + r.id + '">Remove</button>');
+    }
+    if (EDIT === r.id) return editRow(r, d);
+    return '<tr class="' + (r.status === "Cancelled" || r.paused ? "off" : "") + '"><td><b>' + esc(r.name) + "</b></td><td>" + esc(r.position) + "</td><td>" + esc(r.email) + "</td><td>" + pill + "</td><td>" + (r.status === "Cancelled" ? "" : seatText(r, d)) + '</td><td style="text-align:right;white-space:nowrap">' + acts + "</td></tr>";
+  }).join("") : '<tr><td colspan="6" class="small">No one yet.</td></tr>';
 }
 async function load() {
   const j = await api("/api/team");
-  if (!j.ok) { $("rows").innerHTML = '<tr><td colspan="5" class="small">' + esc(j.error || "Could not load your team.") + "</td></tr>"; return; }
+  if (!j.ok) { $("rows").innerHTML = '<tr><td colspan="6" class="small">' + esc(j.error || "Could not load your team.") + "</td></tr>"; return; }
   DATA = j; render();
 }
 $("sendBtn").addEventListener("click", async () => {
@@ -186,7 +216,29 @@ $("sendBtn").addEventListener("click", async () => {
 $("rows").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-act]"); if (!b) return;
   const r = DATA.reps.find((x) => x.id === b.dataset.id); if (!r) return;
-  if (b.dataset.act === "cancel") {
+  const act = b.dataset.act;
+  if (act === "edit") { EDIT = r.id; return render(); }
+  if (act === "noedit") { EDIT = ""; return render(); }
+  const price = DATA.billed && DATA.seat_price ? "$" + Number(DATA.seat_price).toFixed(0) + "/month" : "";
+  const seated = DATA.billed && r.seat;
+  if (act === "save") {
+    busy("Saving…");
+    const j = await api("/api/team/update", { rep_id: r.id, first: $("eFirst").value.trim(), last: $("eLast").value.trim(), position: $("ePos").value });
+    if (!j.ok) { busy(""); return mcAlert(j.error); }
+    EDIT = ""; busy("Saved", "ok"); return load();
+  }
+  if (act === "pause" || act === "resume" || act === "remove") {
+    const msg = act === "pause" ? "Pause " + r.name + "? They will not be able to sign in" + (seated ? ", and their " + price + " seat stops being billed" : "") + " until you resume them."
+      : act === "resume" ? "Resume " + r.name + "? They can sign in again" + (seated ? ", and their " + price + " seat is billed again" : "") + "."
+      : "Remove " + r.name + " from your team? They will not be able to sign in" + (seated ? " and their " + price + " seat ends today" : "") + ". If you invite them again later, there is no new free month.";
+    if (!(await mcConfirm(msg, { danger: act === "remove", okText: act === "pause" ? "Pause" : act === "resume" ? "Resume" : "Remove", cancelText: "Not now" }))) return;
+    busy(act === "pause" ? "Pausing…" : act === "resume" ? "Resuming…" : "Removing…");
+    const j = await api("/api/team/" + act, { rep_id: r.id });
+    if (!j.ok) { busy(""); return mcAlert(j.error); }
+    busy(""); if (j.warning) mcAlert(j.warning);
+    return load();
+  }
+  if (act === "cancel") {
     if (!(await mcConfirm("Cancel " + r.name + "'s invite? The link in their email will stop working and the seat is freed.", { danger: true, okText: "Cancel invite", cancelText: "Keep it" }))) return;
     busy("Cancelling…");
     const j = await api("/api/team/cancel", { rep_id: r.id });

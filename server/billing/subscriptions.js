@@ -84,7 +84,9 @@ function accessOf(acct) {
 function subOut(sub) {
   return { id: s(sub.id), status: s(sub.status), trial_end: sub.trial_end || null,
     period_end: sub.current_period_end || (sub.items && sub.items.data && sub.items.data[0] && sub.items.data[0].current_period_end) || null,
-    cancel_at_period_end: !!sub.cancel_at_period_end, cancel_at: shopEnd(sub) };
+    cancel_at_period_end: !!sub.cancel_at_period_end, cancel_at: shopEnd(sub),
+    // Paused by the shop (team page): Stripe keeps the subscription but voids its invoices.
+    paused: !!(sub.pause_collection && sub.pause_collection.behavior) };
 }
 // Paywall text for a reason from accessOf().
 function paywallMessage(reason) {
@@ -286,7 +288,7 @@ async function startRepSeat(mfg, rep, zoho) {
 }
 // The team page calls this with the shop's reps: a seat whose rep no longer takes a seat
 // (cancelled, deleted from the platform) is cancelled, so the shop stops paying for it.
-async function reconcileReps(mfg, reps, takesSeat) {
+async function reconcileReps(mfg, reps, takesSeat, isPaused) {
   if (!enabled() || exempt(mfg)) return;
   const d = load();
   const a = acctOfMfg(d, mfg);
@@ -298,7 +300,16 @@ async function reconcileReps(mfg, reps, takesSeat) {
     const seat = a.reps[id];
     if (['canceled', 'incomplete_expired'].indexOf(seat.status) > -1) continue;
     const r = byId[id];
-    if (r && takesSeat(r)) continue;
+    if (r && takesSeat(r)) {
+      // Paused or resumed in the Zoho Representatives form: bring the seat in line.
+      if (isPaused && !!isPaused(r) !== !!seat.paused) {
+        try {
+          const sub = await stripe('post', '/subscriptions/' + seat.id, isPaused(r) ? { pause_collection: { behavior: 'void' } } : { pause_collection: '' });
+          a.reps[id] = Object.assign({}, seat, subOut(sub)); changed = true;
+        } catch (e) { console.error('[billing] could not follow pause on rep seat ' + seat.id + ': ' + errText(e)); }
+      }
+      continue;
+    }
     try {
       const sub = await stripe('delete', '/subscriptions/' + seat.id);
       a.reps[id] = Object.assign({}, seat, subOut(sub));
@@ -307,6 +318,46 @@ async function reconcileReps(mfg, reps, takesSeat) {
     } catch (e) { console.error('[billing] could not cancel rep seat ' + seat.id + ': ' + errText(e)); }
   }
   if (changed) save(d);
+}
+
+// ---------- one rep's seat, from the team page (Mark, 2026-12-09) -------------------------------
+// A PAUSED rep is not billed: pause_collection "void" keeps the subscription (and its trial dates)
+// but every invoice it would raise is voided. Resume clears it. REMOVE ends the seat now (no
+// refund of the current month, no further charges). Re-inviting someone never gives a second
+// free month (used_rep_trials, startRepSeat). Never throws; returns { ok } / { skipped } / { error }.
+const LIVE = (seat) => seat && ['canceled', 'incomplete_expired'].indexOf(seat.status) < 0;
+async function setRepSeatPaused(mfg, repId, paused) {
+  if (!enabled() || exempt(mfg)) return { skipped: true };
+  const d = load(), a = acctOfMfg(d, mfg), seat = a && a.reps[s(repId)];
+  if (!LIVE(seat)) return { skipped: 'no_seat' };
+  if (!!seat.paused === !!paused) return { ok: true };
+  try {
+    const sub = await stripe('post', '/subscriptions/' + seat.id, paused ? { pause_collection: { behavior: 'void' } } : { pause_collection: '' });
+    a.reps[s(repId)] = Object.assign({}, seat, subOut(sub));
+    save(d);
+    console.log('[billing] rep seat ' + seat.id + (paused ? ' paused' : ' resumed') + ' (rep ' + repId + ', mfg ' + mfg + ')');
+    return { ok: true };
+  } catch (e) { console.error('[billing] could not ' + (paused ? 'pause' : 'resume') + ' rep seat ' + seat.id + ': ' + errText(e)); return { error: 'stripe' }; }
+}
+async function endRepSeat(mfg, repId) {
+  if (!enabled() || exempt(mfg)) return { skipped: true };
+  const d = load(), a = acctOfMfg(d, mfg), seat = a && a.reps[s(repId)];
+  if (!LIVE(seat)) return { skipped: 'no_seat' };
+  try {
+    const sub = await stripe('delete', '/subscriptions/' + seat.id);
+    a.reps[s(repId)] = Object.assign({}, seat, subOut(sub));
+    save(d);
+    console.log('[billing] rep seat ' + seat.id + ' ended (rep ' + repId + ' removed, mfg ' + mfg + ')');
+    return { ok: true };
+  } catch (e) { console.error('[billing] could not end rep seat ' + seat.id + ': ' + errText(e)); return { error: 'stripe' }; }
+}
+// What the team page shows per person: { <rep id>: { status, trial_end, paused, price } }.
+function seatsOf(mfg) {
+  if (!enabled() || exempt(mfg)) return {};
+  const a = acctOfMfg(load(), mfg), out = {};
+  if (!a) return out;
+  Object.keys(a.reps).forEach((id) => { const r = a.reps[id]; if (LIVE(r)) out[id] = { status: r.status, trial_end: r.trial_end, paused: !!r.paused }; });
+  return out;
 }
 
 // ---------- payment history ------------------------------------------------------------------
@@ -448,5 +499,5 @@ function registerBilling(app, deps) {
   });
 }
 
-module.exports = { registerBilling, exempt, listInvoices, invoiceOut, onEvent, startRepSeat, reconcileReps, paywall, shopAccess,
+module.exports = { registerBilling, exempt, listInvoices, invoiceOut, onEvent, startRepSeat, reconcileReps, setRepSeatPaused, endRepSeat, seatsOf, paywall, shopAccess,
   formEncode, accessOf, subOut, paywallMessage, enabled, PRICES, TRIAL_DAYS };

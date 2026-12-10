@@ -77,3 +77,12 @@ test('supplier join token: s-prefixed rep id round-trips and cannot pass as a ma
   assert.strictEqual(T.readJoinToken(t.slice(1)).error, 'bad_signature');
   assert.ok(T.inviteEmail('Otis Metal Supply', { first: 'Al', email: 'al@otis.example', position: 'Sales' }, 'https://x/j', 's').html.includes('quote requests from steel fabricators'));
 });
+
+test('login list: take one email out / put it back, case-insensitive, padding kept', () => {
+  assert.strictEqual(T.loginListWithout(',boss@shop.com,Mike@Shop.com,', 'mike@shop.com'), ',boss@shop.com,');
+  assert.strictEqual(T.loginListWithout('boss@shop.com, mike@shop.com', 'mike@shop.com'), 'boss@shop.com');
+  assert.strictEqual(T.loginListWithout('mike@shop.com', 'mike@shop.com'), '');
+  assert.strictEqual(T.loginListWith(',boss@shop.com,', 'mike@shop.com'), ',boss@shop.com,mike@shop.com,');
+  assert.strictEqual(T.loginListWith('boss@shop.com', 'mike@shop.com'), 'boss@shop.com,mike@shop.com');
+  assert.strictEqual(T.loginListWith('boss@shop.com,Mike@shop.com', 'mike@shop.com'), 'boss@shop.com,Mike@shop.com');
+});

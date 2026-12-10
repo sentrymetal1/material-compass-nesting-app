@@ -50,6 +50,21 @@ function statusOf(r) {
   if (st) return st;                         // Invited / Joined
   return 'Joined';                           // reps from before invites
 }
+const isPaused = (r) => /^pause/i.test(s(r.Employee_Status));
+// The shop's login list (Customer_Entry_Form.Account_User_Email) is comma-separated and may be
+// comma-padded (",a@x.com,b@x.com,"). Take one address out / put it back, keeping that padding. Pure, tested.
+function loginListWithout(list, email) {
+  const raw = String(list || ''), pad = /^\s*,/.test(raw);
+  const kept = raw.split(',').map((x) => x.trim()).filter((x) => x && lc(x) !== lc(email));
+  return kept.length ? (pad ? ',' + kept.join(',') + ',' : kept.join(',')) : '';
+}
+function loginListWith(list, email) {
+  const raw = String(list || ''), pad = /^\s*,/.test(raw);
+  const have = raw.split(',').map((x) => x.trim()).filter(Boolean);
+  if (have.some((x) => lc(x) === lc(email))) return raw;
+  const all = have.concat([lc(email)]);
+  return pad ? ',' + all.join(',') + ',' : all.join(',');
+}
 // A seat is taken by everyone not cancelled and not deleted from the platform.
 function takesSeat(r) {
   return statusOf(r) !== 'Cancelled' && !/^delete/i.test(s(r.Employee_Status));
@@ -208,11 +223,13 @@ function registerTeamInvites(app, deps) {
       const mine = repsOfShop(all, mfg);
       const used = mine.filter(takesSeat).length;
       // Stop charging for anyone who has left the team (cancelled, deleted from the platform).
-      billing.reconcileReps(mfg, mine, (r) => takesSeat(r) && statusOf(r) === 'Joined').catch(() => {});
+      billing.reconcileReps(mfg, mine, (r) => takesSeat(r) && statusOf(r) === 'Joined', isPaused).catch(() => {});
+      const seats = billing.seatsOf(mfg), shop = await shopInfo(mfg);
       const paid = billing.enabled();
       res.json({ ok: true, shop: { id: mfg, name }, cap: paid ? null : CAP, used, positions: POSITIONS,
         seat_price: paid ? billing.PRICES.rep.unit_amount / 100 : null, trial_days: paid ? billing.TRIAL_DAYS : null, billed: paid && !billing.exempt(mfg),
-        reps: mine.map(repOut).sort((a, b) => (a.status === 'Cancelled') - (b.status === 'Cancelled') || a.name.localeCompare(b.name)) });
+        reps: mine.filter((r) => !/^delete/i.test(s(r.Employee_Status))).map((r) => Object.assign(repOut(r), {
+          paused: isPaused(r), seat: seats[s(r.ID)] || null, main_login: !!shop.email && lc(r.Email) === shop.email })).sort((a, b) => (a.status === 'Cancelled') - (b.status === 'Cancelled') || a.name.localeCompare(b.name)) });
     } catch (e) { fail(res, e); }
   });
 
@@ -283,6 +300,86 @@ function registerTeamInvites(app, deps) {
     } catch (e) { fail(res, e); }
   });
 
+  // ---- manage people who have joined (Mark, 2026-12-09) ----
+  // Pause: no login, not billed (seat paused). Resume: both back. Remove: no login, seat ends now,
+  // Employee_Status = Delete (the row stays for history; it no longer shows on the team page).
+  // The login is taken away by removing the email from the shop's login list, which is how the portal
+  // finds a person's shop (the join workflow added it). The shop's main email is never touched.
+  async function ownMember(req, res) {
+    const mfg = shopOf(req), id = s((req.body || {}).rep_id);
+    if (!/^\d{6,25}$/.test(mfg) || !/^\d{6,25}$/.test(id)) { res.status(400).json({ ok: false, error: 'Open this page from Material Compass.' }); return null; }
+    const mine = repsOfShop(await allReps(), mfg);
+    const rep = mine.find((r) => s(r.ID) === id);
+    if (!rep || /^delete/i.test(s(rep.Employee_Status))) { res.status(404).json({ ok: false, error: 'That person is not on your team. Reload the page.' }); return null; }
+    return { mfg, rep, mine, o: repOut(rep) };
+  }
+  async function loginList(mfg, change) {
+    const r = await axios.get(base() + '/report/' + MFG_REPORT + '/' + mfg, await hdr());
+    const d = (r.data && r.data.data) || {};
+    const before = s(d.Account_User_Email), after = change(before);
+    if (after === before) return;
+    const p = await axios.patch(base() + '/report/' + MFG_REPORT + '/' + mfg, { data: { Account_User_Email: after } }, await hdr());
+    if (p.data && p.data.code !== 3000) throw new Error('Zoho login list ' + JSON.stringify(p.data).slice(0, 300));
+  }
+  // Someone else must still be able to sign in and run the shop.
+  function guardLeaving(own, res, verb) {
+    const shop = own.shopEmail;
+    if (shop && lc(own.o.email) === shop) { res.status(400).json({ ok: false, error: own.o.name + ' is your company\'s main login and cannot be ' + verb + '.' }); return false; }
+    const others = own.mine.filter((r) => s(r.ID) !== s(own.rep.ID) && statusOf(r) === 'Joined' && takesSeat(r) && !isPaused(r));
+    if (!others.length && !shop) { res.status(400).json({ ok: false, error: 'At least one other person must stay active on your team.' }); return false; }
+    return true;
+  }
+
+  app.post('/api/team/update', async (req, res) => {
+    try {
+      const own = await ownMember(req, res); if (!own) return;
+      const b = req.body || {};
+      const first = s(b.first), last = s(b.last), position = s(b.position);
+      if (!first || !last) return res.status(400).json({ ok: false, error: 'Enter a first and last name.' });
+      if (position && POSITIONS.indexOf(position) < 0 && position !== s(own.rep.Position)) return res.status(400).json({ ok: false, error: 'Pick a position from the list.' });
+      await patchRep(s(own.rep.ID), { Name: { first_name: first, last_name: last }, Position: position || s(own.rep.Position) });
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.post('/api/team/pause', async (req, res) => {
+    try {
+      const own = await ownMember(req, res); if (!own) return;
+      own.shopEmail = (await shopInfo(own.mfg)).email;
+      if (own.o.status !== 'Joined') return res.status(400).json({ ok: false, error: 'Only someone who has joined can be paused. Cancel the invite instead.' });
+      if (isPaused(own.rep)) return res.json({ ok: true });
+      if (!guardLeaving(own, res, 'paused')) return;
+      await patchRep(s(own.rep.ID), { Employee_Status: 'Pause Employee on Platform' });
+      await loginList(own.mfg, (l) => loginListWithout(l, own.o.email));
+      const b = await billing.setRepSeatPaused(own.mfg, s(own.rep.ID), true);
+      res.json({ ok: true, warning: b.error ? 'Their access is paused, but billing could not be paused. Contact us so you are not charged.' : '' });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.post('/api/team/resume', async (req, res) => {
+    try {
+      const own = await ownMember(req, res); if (!own) return;
+      if (!isPaused(own.rep)) return res.json({ ok: true });
+      await patchRep(s(own.rep.ID), { Employee_Status: 'Keep Employee on Platform', ACTIVE: 'YES' });
+      await loginList(own.mfg, (l) => loginListWith(l, own.o.email));
+      const b = await billing.setRepSeatPaused(own.mfg, s(own.rep.ID), false);
+      res.json({ ok: true, warning: b.error ? 'Their access is back, but billing did not restart. We will sort it out; nothing extra is charged.' : '' });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.post('/api/team/remove', async (req, res) => {
+    try {
+      const own = await ownMember(req, res); if (!own) return;
+      own.shopEmail = (await shopInfo(own.mfg)).email;
+      if (own.o.status === 'Invited') return res.status(400).json({ ok: false, error: 'They have not joined yet. Use Cancel on their invite.' });
+      if (!guardLeaving(own, res, 'removed')) return;
+      await patchRep(s(own.rep.ID), { Employee_Status: 'Delete Employee on Platform', ACTIVE: 'NO' });
+      await loginList(own.mfg, (l) => loginListWithout(l, own.o.email));
+      const b = await billing.endRepSeat(own.mfg, s(own.rep.ID));
+      res.json({ ok: true, warning: b.error ? 'They are removed, but their seat could not be cancelled. Contact us so you are not charged.' : '' });
+    } catch (e) { fail(res, e); }
+  });
+
   // ---- join (the invitee; no tenant token — the signed invite link is the proof) ----
   async function inviteFrom(tok) {
     const t = readJoinToken(tok);
@@ -340,4 +437,4 @@ function registerTeamInvites(app, deps) {
   });
 }
 
-module.exports = { registerTeamInvites, defaultLocation, checkInvite, takesSeat, statusOf, makeJoinToken, readJoinToken, zDateTime, appNow, inviteEmail, CAP, POSITIONS, EMAIL_RE };
+module.exports = { registerTeamInvites, loginListWithout, loginListWith, defaultLocation, checkInvite, takesSeat, statusOf, makeJoinToken, readJoinToken, zDateTime, appNow, inviteEmail, CAP, POSITIONS, EMAIL_RE };

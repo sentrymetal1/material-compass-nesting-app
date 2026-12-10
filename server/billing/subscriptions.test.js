@@ -57,3 +57,8 @@ assert.strictEqual(B.invoiceOut(inv('shop', '', 39900)).amount, 399);
 assert.strictEqual(B.invoiceOut(inv('rep', 'jo@x.com', 14900)).what, 'Team member: jo@x.com');
 assert.strictEqual(B.invoiceOut(inv('rep', 'jo@x.com', 14900)).date, 200);
 console.log('invoice lines: all passed');
+
+// pause / resume a seat: the form Stripe expects
+assert.strictEqual(B.formEncode({ pause_collection: { behavior: 'void' } }), 'pause_collection%5Bbehavior%5D=void');
+assert.strictEqual(B.formEncode({ pause_collection: '' }), 'pause_collection=');
+console.log('pause encoding ok');
