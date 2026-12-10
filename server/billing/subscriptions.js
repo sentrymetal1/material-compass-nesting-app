@@ -28,6 +28,7 @@
 //  Switches (Railway variables):
 //    STRIPE_SECRET_KEY   sk_live_… / sk_test_…  Without it nothing here runs and nothing is locked.
 //    BILLING_PAYWALL     "on" to lock shops that are not paid up. Anything else: record and report only.
+//    BILLING_TEST_MFG    comma list of always-exempt ids to bill anyway (owner trying the real flow).
 //    BILLING_EXEMPT_MFG  comma list of manufacturer ids that never pay (own company, test sandbox,
 //                        Material Compass admin). Sentry Metal and Viking Mfg are always exempt.
 //
@@ -55,7 +56,11 @@ const lc = (v) => s(v).toLowerCase();
 const key = () => process.env.STRIPE_SECRET_KEY || '';
 const enabled = () => /^(sk|rk)_(live|test)_/.test(key());
 const paywallOn = () => enabled() && lc(process.env.BILLING_PAYWALL) === 'on';
-const exempt = (mfg) => ALWAYS_EXEMPT.concat(s(process.env.BILLING_EXEMPT_MFG).split(',').map(s)).filter(Boolean).indexOf(s(mfg)) > -1;
+// BILLING_TEST_MFG: comma list of ids billed even though they are always exempt, so the owner can try
+// the real flow on their own company (Mark, 2026-12-10: Sentry). Cancel before the 30 free days end = $0.
+const listOf = (v) => s(v).split(',').map(s).filter(Boolean);
+const exempt = (mfg) => listOf(process.env.BILLING_TEST_MFG).indexOf(s(mfg)) < 0 &&
+  ALWAYS_EXEMPT.concat(listOf(process.env.BILLING_EXEMPT_MFG)).indexOf(s(mfg)) > -1;
 const publicBase = (req) => process.env.PUBLIC_BASE_URL || ('https://' + req.get('host'));
 
 // ---------- pure helpers (tested) ------------------------------------------------------------
