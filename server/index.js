@@ -4682,7 +4682,8 @@ require('./clients/importRoutes').registerClientImport(app, { getAccessToken, cr
 require('./clients/clientsRoutes').registerClients(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });
 require('./setup/checklist').registerSetupChecklist(app, { fetchAllZohoPages });
 require('./teach/teachRoutes').registerTeach(app, { getAccessToken, creatorApiBase, zohoHeaders });
-require('./suppliers/claim').registerSupplierClaim(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust });
+const supplierContacts = require('./suppliers/contacts').registerSupplierContacts(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust });
+require('./suppliers/claim').registerSupplierClaim(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust, pairsOfShop: supplierContacts.pairsOfShop });
 
 // ── ONE ROW, FOR DELUGE ─────────────────────────────────────────────────────────────────────
 // The project form's BOM subform cannot match a fitting to its catalog row, and the reason is

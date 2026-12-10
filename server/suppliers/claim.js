@@ -177,7 +177,7 @@ function companyNotice(sup, rep, shopName, link) {
 
 // ---------- routes -----------------------------------------------------------------------------
 function registerSupplierClaim(app, deps) {
-  const { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust } = deps;
+  const { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, cacheBust, pairsOfShop } = deps;
   const enc = encodeURIComponent;
   const hdr = async () => ({ headers: zohoHeaders(await getAccessToken()), validateStatus: () => true });
   const publicBase = (req) => process.env.PUBLIC_BASE_URL || ('https://' + req.get('host'));
@@ -217,9 +217,11 @@ function registerSupplierClaim(app, deps) {
     const mfg = shopOf(req);
     if (!/^\d{6,25}$/.test(mfg)) return res.status(400).json({ ok: false, error: 'Open this page from Material Compass.' });
     try {
-      const [matches, dir] = await Promise.all([
+      const [matches, dir, pairs] = await Promise.all([
         rows('/report/' + MATCH_REPORT + '?criteria=' + enc('(MANUFACTURE == ' + mfg + ')')),
         rows('/report/' + SUP_REPORT),
+        // Who works with whom (suppliers/contacts.js). A failure here must not hide the list.
+        pairsOfShop ? pairsOfShop(mfg).catch((e) => { console.error('[suppliers] pairs', e.message); return null; }) : null,
       ]);
       const byId = new Map(dir.map((d) => [s(d.ID), d]));
       const groups = new Map();
@@ -240,7 +242,8 @@ function registerSupplierClaim(app, deps) {
         })) : [];
         return { id, match_id: s(m.ID), status: matchStatus(m, own), name: s(d.Company_Name) || s(m.SUPPLIER && m.SUPPLIER.zc_display_value) || 'Supplier', own,
           city: s(d.Address && d.Address.district_city), state: s(d.Address && d.Address.state_province),
-          material: s(d.Type_Of_Material_Serviced), email: s(d.Email), contacts };
+          material: s(d.Type_Of_Material_Serviced), email: s(d.Email), contacts,
+          pairs: pairs ? (pairs.get(id) || []) : null };
       }).sort((a, b) => (a.own === b.own ? a.name.localeCompare(b.name) : (a.own ? -1 : 1)));
       res.json({ ok: true, suppliers: list });
     } catch (e) { fail(res, e); }
