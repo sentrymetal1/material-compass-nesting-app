@@ -321,6 +321,23 @@ function registerTeamInvites(app, deps) {
     const p = await axios.patch(base() + '/report/' + MFG_REPORT + '/' + mfg, { data: { Account_User_Email: after } }, await hdr());
     if (p.data && p.data.code !== 3000) throw new Error('Zoho login list ' + JSON.stringify(p.data).slice(0, 300));
   }
+  // The Zoho portal cannot pause or disable a login, only delete it, and only by hand (Portal Users).
+  // Removing someone already blocks them (off the login list); this tells the platform owner to
+  // delete the leftover portal login. MC_OWNER_EMAIL unset → logged only.
+  async function noticeRemoved(mfg, o) {
+    const line = '[team] removed ' + o.email + ' (' + o.name + ') from mfg ' + mfg + '; delete their portal login in Zoho if they have one';
+    const to = lc(process.env.MC_OWNER_EMAIL);
+    if (!EMAIL_RE.test(to)) { console.log(line); return; }
+    const shop = await shopName(mfg), esc = mailer.esc;
+    const r = await mailer.send({ to, subject: 'Delete portal login: ' + o.email + ' (removed by ' + shop + ')',
+      text: shop + ' removed ' + o.name + ' (' + o.email + ') from their team on Material Compass.\n\nThey are already blocked from the shop. ' +
+        'To clean up, delete their portal login: Zoho Creator > Material Compass > Portal > Portal Users, select ' + o.email + ', Delete.\n\n' +
+        'If ' + o.email + ' is not in the list, there is nothing to do.',
+      html: '<p>' + esc(shop) + ' removed <b>' + esc(o.name) + '</b> (' + esc(o.email) + ') from their team on Material Compass.</p>' +
+        '<p>They are already blocked from the shop. To clean up, delete their portal login: Zoho Creator &rsaquo; Material Compass &rsaquo; Portal &rsaquo; Portal Users, select <b>' + esc(o.email) + '</b>, <b>Delete</b>.</p>' +
+        '<p style="color:#777">If ' + esc(o.email) + ' is not in the list, there is nothing to do.</p>' });
+    if (!r.ok) console.error(line + ' (notice email failed: ' + (r.error || 'send failed') + ')');
+  }
   // Someone else must still be able to sign in and run the shop.
   function guardLeaving(own, res, verb) {
     const shop = own.shopEmail;
@@ -376,6 +393,7 @@ function registerTeamInvites(app, deps) {
       await patchRep(s(own.rep.ID), { Employee_Status: 'Delete Employee on Platform', ACTIVE: 'NO' });
       await loginList(own.mfg, (l) => loginListWithout(l, own.o.email));
       const b = await billing.endRepSeat(own.mfg, s(own.rep.ID));
+      noticeRemoved(own.mfg, own.o).catch((e) => console.error('[team] removal notice', e.message));
       res.json({ ok: true, warning: b.error ? 'They are removed, but their seat could not be cancelled. Contact us so you are not charged.' : '' });
     } catch (e) { fail(res, e); }
   });
