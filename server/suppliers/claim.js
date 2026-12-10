@@ -251,7 +251,7 @@ function registerSupplierClaim(app, deps) {
   app.post('/api/mfg/suppliers/decision', async (req, res) => {
     const mfg = shopOf(req), b = req.body || {};
     const matchId = s(b.match_id), accept = b.accept === true;
-    if (!/^d{6,25}$/.test(mfg) || !/^d{6,25}$/.test(matchId) || typeof b.accept !== 'boolean') return res.status(400).json({ ok: false, error: 'Open this page from Material Compass.' });
+    if (!/^\d{6,25}$/.test(mfg) || !/^\d{6,25}$/.test(matchId) || typeof b.accept !== 'boolean') return res.status(400).json({ ok: false, error: 'Open this page from Material Compass.' });
     try {
       const matches = await rows('/report/' + MATCH_REPORT + '?criteria=' + enc('(MANUFACTURE == ' + mfg + ')'));
       const row = matches.find((m) => s(m.ID) === matchId);
