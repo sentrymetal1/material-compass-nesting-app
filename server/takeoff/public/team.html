@@ -83,7 +83,7 @@
     <table><thead><tr><th>Name</th><th>Position</th><th>Email</th><th>Status</th><th>Seat</th><th></th></tr></thead>
       <tbody id="rows"><tr><td colspan="6" class="small">Loading…</td></tr></tbody></table>
   </div>
-  <div class="card" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#f4f8fd;border-color:#cfe0f3">
+  <div class="card" id="nextCard" style="display:none;align-items:center;gap:16px;flex-wrap:wrap;background:#f4f8fd;border-color:#cfe0f3">
     <div style="flex:1;min-width:260px"><h2 style="margin:0 0 2px">Next step: bring in your clients</h2>
       <div class="small">Import your customer list from QuickBooks, Outlook or a spreadsheet, so your first quote needs no typing.
         You can add team members later; this page stays under Manufacture Profile › Representatives.</div></div>
@@ -92,7 +92,9 @@
   <div class="ver" id="ver"></div>
 </div>
 <script>
-const VERSION = "v0.6 · 2026-12-09 · edit, pause, remove people";
+const VERSION = "v0.7 · 2026-12-10 · shown in the profile";
+// The import-clients nudge belongs to shop setup, not to Manufacture Profile › Representatives.
+if (new URLSearchParams(location.search).get("from") === "setup") document.getElementById("nextCard").style.display = "flex";
 document.getElementById("ver").textContent = VERSION;
 document.getElementById("nextClients").href = "/takeoff/clients-import.html?manufacturer_id=" + encodeURIComponent(new URLSearchParams(location.search).get("manufacturer_id") || "") + (window.MC_TOKEN ? "&t=" + encodeURIComponent(window.MC_TOKEN) : "");
 const MFG = new URLSearchParams(location.search).get("manufacturer_id") || "";
