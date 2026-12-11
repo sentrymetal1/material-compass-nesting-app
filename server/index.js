@@ -4676,7 +4676,11 @@ require('./fittingsCommit').registerFittingsCommit(app, { getAccessToken, creato
   createDetailRow: fittingDetailRows.createDetailRow, buildFittingIndex, loadFittingCatalog: fittingsCatalogData,
   loadFittingLearning });
 // ---- Material Intelligence: the project's material + fittings against quote history ----
-require('./intel').registerIntel(app, { fetchAllZohoPages, cachedLookup, loadSavedTakeoff,
+const intelShared = require('./intel').registerIntel(app, { fetchAllZohoPages, cachedLookup, loadSavedTakeoff,
+  projectHeader: async (pid) => projectHeader(pid, await getAccessToken(), creatorApiBase()) });
+// ---- Sourcing & purchase page: supplier quote per purchase line, prices, one batch save ----
+require('./sourcing').registerSourcing(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, axios,
+  structuralQuotes: intelShared.structuralQuotes,
   projectHeader: async (pid) => projectHeader(pid, await getAccessToken(), creatorApiBase()) });
 // ---- The take-off's labor hours onto the project (Project_Labor_Details_Form), on approve ----
 require('./labor/laborCommit').registerLaborCommit(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages });

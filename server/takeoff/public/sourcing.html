@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><link rel="icon" type="image/png" href="/favicon.png">
+<script src="/takeoff/mc-token.js"></script>
+<script src="/takeoff/mc-shell.js?v=1"></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sourcing &amp; purchase</title>
+<!--
+  Sourcing & purchase for one project: pick a supplier quote per purchase line, or type a price,
+  and save every change in one batch. Opened from the project's Purchase Material tab (Zoho page
+  "Sourcing") as
+    /takeoff/sourcing.html?project_id=<project record id>&t=<tenant token>
+  Server: server/sourcing.js (GET /api/project/:id/sourcing, POST .../sourcing/save).
+  Mockup Mark approved 2026-12-11: https://claude.ai/artifact/Wbsqjq5m3hUfLHXL6N4TDJ
+-->
+<style>
+  :root{--blue:#5F94CE;--navy:#2E5F8A;--ink:#1A1D23;--mut:#5F6775;--line:#E1E4EA;--bg:#F5F7FA;--amb:#8A4B08;--ambbg:#FEF3E2;--ambln:#F5D9A8;--selbg:#EEF4FB;}
+  *{box-sizing:border-box;}
+  body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;padding:20px 24px 90px;background:var(--bg);color:var(--ink);font-size:13px;}
+  html.mc-embed body{padding:12px 12px 90px;}
+  .num-f{font-family:Consolas,'Cascadia Mono',monospace;}
+  .hdr{background:var(--blue);color:#fff;border-radius:10px;padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;}
+  .hdr h1{margin:0;font-size:19px;font-weight:700;}
+  .hdr .sub{font-size:12px;margin-top:3px;}
+  .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:14px;}
+  @media (max-width:1000px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr));}}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;}
+  .kpi .l{font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);}
+  .kpi .v{font-size:19px;font-weight:600;margin-top:3px;}
+  .kpi .s{font-size:11px;color:var(--mut);margin-top:2px;}
+  .kpi.amb{background:var(--ambbg);border-color:var(--ambln);} .kpi.amb .l,.kpi.amb .v,.kpi.amb .s{color:var(--amb);}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 10px;}
+  .seg{display:flex;gap:4px;background:#E9EDF2;padding:4px;border-radius:10px;}
+  .seg button{font:inherit;font-size:12px;font-weight:600;border:0;background:transparent;color:#444;border-radius:8px;padding:0 16px;height:34px;cursor:pointer;}
+  .seg button.on{background:var(--blue);color:#fff;font-weight:700;}
+  .btn{font:inherit;font-size:12px;font-weight:700;border-radius:8px;padding:0 14px;height:34px;cursor:pointer;border:1px solid var(--blue);background:#fff;color:var(--navy);}
+  .btn.solid{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .btn.dark{background:var(--ink);color:#fff;border-color:var(--ink);}
+  .btn:disabled{opacity:.5;cursor:default;}
+  .lay{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;}
+  .main{flex:999 1 760px;min-width:0;display:flex;flex-direction:column;gap:14px;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;}
+  .card .ch{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);}
+  .card .ch b{font-size:14px;} .card .ch span{font-size:12px;color:var(--mut);}
+  .tw{overflow-x:auto;}
+  table{width:100%;border-collapse:separate;border-spacing:0;min-width:960px;}
+  th{background:var(--bg);color:var(--mut);font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;}
+  td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  tbody tr:last-child td{border-bottom:2px solid var(--blue);}
+  tfoot td{border-bottom:0;font-weight:700;}
+  .r{text-align:right;} .c{text-align:center;}
+  tr.sel td{background:var(--selbg);}
+  tr.conf td{background:#FDF2F2;}
+  .itm{font:inherit;background:none;border:0;padding:0;text-align:left;color:var(--ink);cursor:pointer;}
+  .itm:hover{color:var(--navy);text-decoration:underline;}
+  input.n{width:100%;min-width:72px;height:30px;padding:0 6px;border:1px solid #C9D1DC;border-radius:6px;font:inherit;font-family:Consolas,monospace;font-size:12px;text-align:right;background:#fff;}
+  input.n:focus{outline:2px solid var(--blue);border-color:var(--blue);}
+  input.n.ch{border-color:var(--blue);background:#F4F8FD;}
+  select{font:inherit;font-size:12px;height:30px;border:1px solid #C9D1DC;border-radius:6px;background:#fff;padding:0 4px;}
+  .chip{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;}
+  .chip.blue{background:#E8F0FA;color:var(--navy);} .chip.amb{background:var(--ambbg);color:var(--amb);} .chip.grey{background:#F1F3F6;color:var(--mut);}
+  .side{flex:1 1 360px;min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;position:sticky;top:10px;}
+  .side .sh{background:var(--ink);color:#fff;padding:12px 16px;}
+  .side .sh .k{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#B8C2D0;}
+  .side .sh .t{font-size:14px;font-weight:700;margin-top:4px;line-height:1.35;}
+  .side .sb{padding:14px 16px;display:flex;flex-direction:column;gap:14px;}
+  .lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);margin-bottom:6px;}
+  .q{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;}
+  .q.on{background:var(--selbg);border-color:var(--blue);}
+  .q .qs{font-size:12px;color:var(--mut);margin-top:2px;}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+  .tile{background:var(--bg);border-radius:8px;padding:8px 10px;} .tile .l{font-size:10px;color:var(--mut);font-weight:700;text-transform:uppercase;} .tile .v{font-size:15px;font-weight:600;margin-top:2px;}
+  .hist{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #EEF1F5;font-size:12px;}
+  .note{font-size:12px;color:var(--mut);line-height:1.5;background:var(--bg);border-radius:8px;padding:10px 12px;}
+  .empty{background:#fff;border:1px dashed #C9D1DC;border-radius:10px;padding:36px;text-align:center;color:var(--mut);font-size:14px;}
+  .savebar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);box-shadow:0 -2px 8px rgba(0,0,0,.06);padding:10px 24px;display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;z-index:5;}
+  .savebar .msg{flex:1;min-width:240px;font-size:12px;color:var(--mut);}
+  .savebar .msg.ok{color:var(--navy);font-weight:600;} .savebar .msg.warn{color:var(--amb);font-weight:600;}
+  .loading{padding:60px;text-align:center;color:var(--mut);font-size:14px;}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">Loading purchase lines…</div></div>
+<div class="savebar">
+  <div class="msg" id="msg">Type a price, or pick a supplier quote on any line. Nothing is written until you save.</div>
+  <button class="btn" id="discard" disabled>Discard</button>
+  <button class="btn solid" id="save" disabled>Save</button>
+</div>
+<script>
+(function () {
+  var Q = new URLSearchParams(location.search);
+  var PID = Q.get('project_id') || Q.get('id') || '';
+  var S = { data: null, tab: 's', grouped: true, sel: null, edits: {}, conflicts: {}, saving: false };
+  var app = document.getElementById('app');
+
+  // ── helpers ───────────────────────────────────────────────────────────────────────────────
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function r4(n) { return Math.round(n * 10000) / 10000; }
+  function f2(n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fP(n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
+  function money(n) { return '$' + f2(n); }
+  function same(a, b) { return Math.abs(Number(a || 0) - Number(b || 0)) < 0.00005; }
+  function key(r) { return r.kind + ':' + r.id; }
+  function rows() { return S.tab === 'f' ? S.data.fittings : S.data.structural; }
+  function allRows() { return S.data.structural.concat(S.data.fittings); }
+  function rowByKey(k) { var a = allRows(); for (var i = 0; i < a.length; i++) if (key(a[i]) === k) return a[i]; return null; }
+  function quoteById(r, id) { for (var i = 0; i < r.quotes.length; i++) if (r.quotes[i].cad_id === id) return r.quotes[i]; return null; }
+  function preferred(r) { for (var i = 0; i < r.quotes.length; i++) if (r.quotes[i].preferred) return r.quotes[i]; return null; }
+  function lowest(r) { var lo = null; r.quotes.forEach(function (q) { var p = r.kind === 'f' ? q.total : q.per_lb; if (p > 0 && (!lo || p < (r.kind === 'f' ? lo.total : lo.per_lb))) lo = q; }); return lo; }
+
+  // The line as it will be saved: the record, with this session's edit on top.
+  function eff(r) {
+    var e = S.edits[key(r)] || {};
+    var chosen = e.choose ? quoteById(r, e.choose) : preferred(r);
+    return {
+      per_lb: e.per_lb != null ? e.per_lb : r.per_lb, unit: e.unit != null ? e.unit : r.unit, total: e.total != null ? e.total : r.total,
+      source: e.source || r.source || 'Purchase',
+      supplier: e.choose && chosen ? chosen.supplier : (r.supplier || (preferred(r) ? preferred(r).supplier : '')),
+      chosen: chosen, edited: !!S.edits[key(r)],
+    };
+  }
+  function lineTotal(r, v) { return r.kind === 's' && v.source === 'On Hand' ? 0 : v.total; }
+  // A price that matches no supplier quote, typed by hand: allowed (Mark 2026-12-11), and labelled.
+  function priceTag(r, v) {
+    var price = r.kind === 'f' ? v.unit : v.per_lb;
+    if (!(price > 0)) return { t: 'not priced', c: 'grey' };
+    if (!r.quotes.length) return { t: 'no supplier quote', c: 'grey' };
+    var q = v.chosen;
+    if (!q) return { t: 'manual price', c: 'amb' };
+    var qp = r.kind === 'f' ? (q.unit || (r.qty ? q.total / r.qty : 0)) : q.per_lb;
+    if (qp > 0 && Math.abs(price - qp) / qp > 0.005) return { t: 'manual price', c: 'amb' };
+    var lo = lowest(r);
+    return lo && lo.cad_id === q.cad_id && r.quotes.length > 1 ? { t: 'lowest quote', c: 'blue' } : { t: 'quote', c: 'blue' };
+  }
+  function vsAvg(r, v) {
+    if (r.kind !== 's' || !r.history || !(r.history.avg > 0) || !(v.per_lb > 0)) return null;
+    return (v.per_lb - r.history.avg) / r.history.avg;
+  }
+
+  // ── edits ─────────────────────────────────────────────────────────────────────────────────
+  function edit(r) { var k = key(r); if (!S.edits[k]) S.edits[k] = {}; return S.edits[k]; }
+  function clean(r) {   // drop an edit that no longer changes anything
+    var k = key(r), e = S.edits[k]; if (!e) return;
+    var p = preferred(r);
+    var noPrice = (e.per_lb == null || same(e.per_lb, r.per_lb)) && (e.unit == null || same(e.unit, r.unit)) && (e.total == null || same(e.total, r.total));
+    var noSrc = !e.source || e.source === r.source;
+    var noChoose = !e.choose || (p && p.cad_id === e.choose && r.supplier);
+    if (noPrice && noSrc && noChoose) delete S.edits[k];
+  }
+  // Type in any of $/lb, Unit $ or Line total and the other two follow (Mark 2026-12-11).
+  function setField(r, f, n) {
+    var v = eff(r), e = edit(r);
+    var p = v.per_lb, u = v.unit, t = v.total;
+    if (r.kind === 's') {
+      if (f === 'per_lb') { p = n; if (r.unit_wt) u = r2(n * r.unit_wt); if (r.total_wt) t = r2(n * r.total_wt); else if (r.qty) t = r2(u * r.qty); }
+      if (f === 'unit') { u = n; t = r2(n * r.qty); if (r.unit_wt) p = r4(n / r.unit_wt); }
+      if (f === 'total') { t = n; if (r.total_wt) p = r4(n / r.total_wt); if (r.qty) u = r2(n / r.qty); }
+      e.per_lb = p;
+    } else {
+      if (f === 'unit') { u = n; t = r2(n * r.qty); }
+      if (f === 'total') { t = n; if (r.qty) u = r4(n / r.qty); }
+    }
+    e.unit = u; e.total = t;
+    clean(r);
+  }
+  function choose(r, q) {
+    var e = edit(r);
+    e.choose = q.cad_id;
+    if (r.kind === 's') {
+      var p = q.per_lb;
+      // The supplier's own totals when they priced this same weight; otherwise from this line's weights.
+      var sameWt = q.weight > 0 && r.total_wt > 0 && Math.abs(q.weight - r.total_wt) / r.total_wt < 0.005;
+      e.per_lb = p;
+      e.unit = sameWt && q.unit > 0 ? r2(q.unit) : r2(p * r.unit_wt);
+      e.total = sameWt && q.total > 0 ? q.total : r2(p * r.total_wt);
+    } else {
+      e.unit = q.unit > 0 ? q.unit : (r.qty ? r4(q.total / r.qty) : 0);
+      e.total = q.total > 0 ? q.total : r2(e.unit * r.qty);
+    }
+    clean(r);
+  }
+  function pending() { return Object.keys(S.edits); }
+
+  // ── load ──────────────────────────────────────────────────────────────────────────────────
+  function load(keepMsg) {
+    if (!PID) { app.innerHTML = '<div class="empty">No project was named. Open this page from the project\'s Purchase Material tab.</div>'; return; }
+    return fetch('/api/project/' + encodeURIComponent(PID) + '/sourcing').then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) { app.innerHTML = '<div class="empty">' + esc(d.error || 'Could not load this project.') + '</div>'; return; }
+      S.data = d;
+      if (!S.sel || !rowByKey(S.sel)) { var first = d.structural[0] || d.fittings[0]; S.sel = first ? key(first) : null; }
+      if (!d.structural.length && d.fittings.length) S.tab = 'f';
+      if (!keepMsg) msg('Type a price, or pick a supplier quote on any line. Nothing is written until you save.');
+      render();
+    }).catch(function () { app.innerHTML = '<div class="empty">Could not reach Material Compass. Check the connection and reload.</div>'; });
+  }
+
+  // ── render ────────────────────────────────────────────────────────────────────────────────
+  function render() {
+    var d = S.data; if (!d) return;
+    var all = allRows(), amt = 0, wt = 0, withQ = 0, onLow = 0, over = 0, manual = 0;
+    all.forEach(function (r) {
+      var v = eff(r); amt += lineTotal(r, v); wt += r.total_wt || 0;
+      if (r.quotes.length) { withQ++; var lo = lowest(r); if (lo && v.chosen && v.chosen.cad_id === lo.cad_id) onLow++; }
+      var a = vsAvg(r, v); if (a != null && a > 0.10) over++;
+      if (priceTag(r, v).t === 'manual price') manual++;
+    });
+    var bom = (d.project.total_weight || 0) + (d.project.fittings_weight || 0);
+    var h = '';
+    h += '<div class="hdr"><div><h1>Sourcing &amp; purchase · ' + esc(d.project.number) + (d.project.name ? ' · ' + esc(d.project.name) : '') + '</h1>' +
+         '<div class="sub">Pick a supplier quote per line, or type a price. Saving writes the project\'s purchase lines.</div></div></div>';
+    h += '<div class="kpis">' +
+      kpi('Material $', '<span class="num-f">' + money(amt) + '</span>', 'purchase lines, not on-hand') +
+      kpi('Purchase wt', '<span class="num-f">' + f2(wt) + ' lb</span>', bom ? 'BOM ' + f2(bom) + ' lb' + (wt >= bom ? ' · covered' : ' · SHORT ' + f2(bom - wt) + ' lb') : 'no BOM weight on the project') +
+      kpi('Lines with quotes', withQ + ' of ' + all.length, d.quote_rows ? d.quote_rows + ' supplier quote rows' : 'no supplier quotes yet') +
+      kpi('On lowest quote', withQ ? onLow + ' of ' + withQ : '—', 'lines that have quotes') +
+      kpi('Over your avg >10%', over + ' line' + (over === 1 ? '' : 's'), 'click a line to check it', over ? 'amb' : '') +
+      kpi('Manual prices', String(manual), 'typed, not from a quote') + '</div>';
+    h += '<div class="bar"><div class="seg">' +
+      '<button data-act="tab" data-v="s" class="' + (S.tab === 's' ? 'on' : '') + '">Structural &amp; Pipe · ' + d.structural.length + '</button>' +
+      '<button data-act="tab" data-v="f" class="' + (S.tab === 'f' ? 'on' : '') + '">Fittings · ' + d.fittings.length + '</button></div>' +
+      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+      '<button class="btn" data-act="lowall"' + (rows().some(function (r) { return r.quotes.length; }) ? '' : ' disabled') + '>Pick lowest quote on every line</button>' +
+      '<span style="font-size:12px;color:var(--mut);margin-left:6px">View:</span>' +
+      '<button class="btn ' + (S.grouped ? 'dark' : '') + '" data-act="group" data-v="1">By supplier</button>' +
+      '<button class="btn ' + (!S.grouped ? 'dark' : '') + '" data-act="group" data-v="0">Flat list</button></div></div>';
+    h += '<div class="lay"><div class="main">' + tables() + '</div>' + panel() + '</div>';
+    app.innerHTML = h;
+    var n = pending().length;
+    document.getElementById('save').disabled = !n || S.saving;
+    document.getElementById('discard').disabled = !n || S.saving;
+    document.getElementById('save').textContent = S.saving ? 'Saving…' : n ? 'Save ' + n + ' line' + (n > 1 ? 's' : '') : 'All saved';
+  }
+  function kpi(l, v, s, cls) { return '<div class="kpi ' + (cls || '') + '"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + '</div></div>'; }
+
+  function tables() {
+    var rs = rows();
+    if (!rs.length) return '<div class="empty">' + (S.tab === 'f' ? 'No fitting purchase lines on this project.' : 'No structural purchase lines on this project yet. Build them from the BOM (nesting) first.') + '</div>';
+    var groups = [];
+    if (S.grouped) {
+      var by = {}, order = [];
+      rs.forEach(function (r) { var s = eff(r).supplier || 'No supplier yet'; if (!by[s]) { by[s] = []; order.push(s); } by[s].push(r); });
+      order.sort(function (a, b) { return (a === 'No supplier yet') - (b === 'No supplier yet') || a.localeCompare(b); });
+      groups = order.map(function (s) { return { name: s, rows: by[s] }; });
+    } else groups = [{ name: S.tab === 'f' ? 'All fitting lines' : 'All structural lines', rows: rs }];
+    return groups.map(function (g) {
+      var gw = 0, gt = 0; g.rows.forEach(function (r) { gw += r.total_wt || 0; gt += lineTotal(r, eff(r)); });
+      var head = S.tab === 's'
+        ? '<th class="c" style="width:4%">Line</th><th style="width:30%">Item</th><th class="r" style="width:5%">QTY</th><th class="r" style="width:8%">Total wt</th><th class="r" style="width:9%">$ / lb</th><th class="r" style="width:9%">Unit $</th><th class="r" style="width:10%">Line total</th><th class="r" style="width:7%">Your avg</th><th class="c" style="width:8%">vs avg</th><th style="width:10%">Source</th>'
+        : '<th class="c" style="width:5%">Line</th><th style="width:43%">Fitting</th><th class="r" style="width:6%">QTY</th><th class="r" style="width:9%">Total wt</th><th class="r" style="width:12%">Unit $</th><th class="r" style="width:12%">Total $</th><th class="c" style="width:13%">Price</th>';
+      var body = g.rows.map(rowHtml).join('');
+      var foot = S.tab === 's'
+        ? '<td></td><td style="color:var(--navy);font-size:12px;text-transform:uppercase">Subtotal</td><td></td><td class="r num-f">' + f2(gw) + '</td><td></td><td></td><td class="r num-f" style="color:var(--navy)">' + money(gt) + '</td><td></td><td></td><td></td>'
+        : '<td></td><td style="color:var(--navy);font-size:12px;text-transform:uppercase">Subtotal</td><td></td><td class="r num-f">' + f2(gw) + '</td><td></td><td class="r num-f" style="color:var(--navy)">' + money(gt) + '</td><td></td>';
+      return '<div class="card"><div class="ch"><b>' + esc(g.name) + '</b><span>' + g.rows.length + ' lines · <span class="num-f">' + f2(gw) + ' lb · ' + money(gt) + '</span></span></div>' +
+        '<div class="tw"><table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody><tfoot><tr>' + foot + '</tr></tfoot></table></div></div>';
+    }).join('');
+  }
+  function inp(r, f, val, dp) {
+    var e = S.edits[key(r)], changed = e && e[f] != null && !same(e[f], r[f]);
+    return '<input class="n' + (changed ? ' ch' : '') + '" aria-label="' + f + '" data-k="' + esc(key(r)) + '" data-f="' + f + '" value="' + (dp === 4 ? fP(val) : f2(val)) + '">';
+  }
+  function rowHtml(r) {
+    var v = eff(r), k = key(r), tag = priceTag(r, v);
+    var cls = (S.sel === k ? 'sel' : '') + (S.conflicts[k] ? ' conf' : '');
+    var item = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="itm" data-act="pick" data-k="' + esc(k) + '">' + esc(r.desc || '(no description)') + '</button>' +
+      (v.edited ? '<span class="chip blue">edited</span>' : '') + (S.conflicts[k] ? '<span class="chip amb">changed elsewhere</span>' : '') + '</div>';
+    if (r.kind === 's') {
+      var a = vsAvg(r, v), chip = '<span class="chip grey">no history</span>';
+      if (a != null) { var p = Math.round(Math.abs(a) * 100); chip = a > 0.10 ? '<span class="chip amb">▲ ' + p + '%</span>' : a < -0.02 ? '<span class="chip blue">▼ ' + p + '%</span>' : '<span class="chip grey">' + (a >= 0 ? '+' : '−') + p + '%</span>'; }
+      return '<tr class="' + cls + '"><td class="c num-f" style="color:var(--mut)">' + esc(r.line) + '</td><td>' + item + '<div style="margin-top:3px"><span class="chip ' + tag.c + '">' + tag.t + '</span></div></td>' +
+        '<td class="r num-f">' + esc(r.qty) + '</td><td class="r num-f">' + f2(r.total_wt) + '</td>' +
+        '<td>' + inp(r, 'per_lb', v.per_lb, 4) + '</td><td>' + inp(r, 'unit', v.unit, 2) + '</td><td>' + inp(r, 'total', v.total, 2) + '</td>' +
+        '<td class="r num-f" style="color:var(--mut)">' + (r.history && r.history.avg ? '$' + fP(r.history.avg) : '—') + '</td><td class="c">' + chip + '</td>' +
+        '<td><select aria-label="Material source" data-k="' + esc(k) + '" data-f="source"><option' + (v.source === 'Purchase' ? ' selected' : '') + '>Purchase</option><option' + (v.source === 'On Hand' ? ' selected' : '') + '>On Hand</option></select></td></tr>';
+    }
+    return '<tr class="' + cls + '"><td class="c num-f" style="color:var(--mut)">' + esc(r.line) + '</td><td>' + item + '</td>' +
+      '<td class="r num-f">' + esc(r.qty) + '</td><td class="r num-f">' + f2(r.total_wt) + '</td>' +
+      '<td>' + inp(r, 'unit', v.unit, 4) + '</td><td>' + inp(r, 'total', v.total, 2) + '</td><td class="c"><span class="chip ' + tag.c + '">' + tag.t + '</span></td></tr>';
+  }
+
+  function panel() {
+    var r = S.sel && rowByKey(S.sel);
+    if (!r) return '<aside class="side"><div class="sb"><div class="note">Click a line to see its supplier quotes and price history.</div></div></aside>';
+    var v = eff(r), h = '';
+    var now = r.kind === 'f' ? '$' + fP(v.unit) + ' each' : '$' + fP(v.per_lb) + '/lb';
+    h += '<div class="sh"><div class="k">' + (r.kind === 'f' ? 'Fitting line ' : 'Line ') + esc(r.line) + ' · ' + esc(v.supplier || 'no supplier') + ' · ' + now + '</div><div class="t">' + esc(r.desc) + '</div></div><div class="sb">';
+    h += '<div><div class="lbl">Supplier quotes on this project</div>';
+    if (!r.quotes.length) h += '<div class="note">No supplier quotes for this line yet. They appear here once the quote is closed out and suppliers have responded. You can still type a price.</div>';
+    var lo = lowest(r);
+    r.quotes.forEach(function (q) {
+      var on = v.chosen && v.chosen.cad_id === q.cad_id;
+      var price = r.kind === 'f' ? '$' + fP(q.unit || (r.qty ? q.total / r.qty : 0)) + ' each' : '$' + fP(q.per_lb) + '/lb';
+      var bits = [money(q.total)]; if (q.lead) bits.push(esc(q.lead)); if (q.expires) bits.push('valid to ' + esc(q.expires)); if (q.quote_number) bits.push(esc(q.quote_number));
+      h += '<div class="q' + (on ? ' on' : '') + '"><div style="min-width:0"><div style="display:flex;gap:6px;align-items:center"><b>' + esc(q.supplier) + '</b>' +
+        (lo && lo.cad_id === q.cad_id && r.quotes.length > 1 ? '<span class="chip blue">lowest</span>' : '') + '</div>' +
+        '<div class="qs"><span class="num-f" style="color:var(--ink);font-weight:600">' + price + '</span> · ' + bits.join(' · ') + '</div></div>' +
+        (on ? '<span style="font-size:12px;font-weight:700;color:var(--navy);white-space:nowrap">✓ Chosen</span>' : '<button class="btn solid" data-act="choose" data-k="' + esc(key(r)) + '" data-q="' + esc(q.cad_id) + '">Choose</button>') + '</div>';
+    });
+    h += '</div>';
+    if (r.kind === 's') {
+      var hi = r.history;
+      h += '<div class="tiles"><div class="tile"><div class="l">Your avg</div><div class="v num-f">' + (hi && hi.avg ? '$' + fP(hi.avg) : '—') + '</div></div>' +
+        '<div class="tile"><div class="l">Last paid</div><div class="v num-f">' + (hi && hi.last ? '$' + fP(hi.last) : '—') + '</div></div>' +
+        '<div class="tile"><div class="l">Industry</div><div class="v num-f">' + (hi && hi.industry ? '$' + fP(hi.industry) : '—') + '</div></div></div>';
+      if (hi && hi.avg) {
+        h += '<div><div class="lbl">Your price history' + (hi.match === 'similar' ? ' (same shape &amp; grade, any size)' : '') + '</div>' +
+          (hi.previous || []).map(function (p) { return '<div class="hist"><span style="color:var(--mut)">' + esc(p.date || '') + '</span><span>' + esc(p.supplier || '') + '</span><span class="num-f" style="font-weight:600">$' + fP(p.price) + '</span></div>'; }).join('') + '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" style="flex:1 1 120px;height:40px" data-act="uselast" data-k="' + esc(key(r)) + '">Use last · $' + fP(hi.last) + '</button>' +
+          '<button class="btn" style="flex:1 1 120px;height:40px" data-act="useavg" data-k="' + esc(key(r)) + '">Use avg · $' + fP(hi.avg) + '</button></div>';
+      } else h += '<div class="note">No past quotes for this size yet, so there is no history to compare against.</div>';
+    } else h += '<div class="note">Fitting price history is not tracked yet. Quotes on this project, above, are the reference.</div>';
+    if (S.edits[key(r)]) h += '<button class="btn" style="border:0;text-align:left;padding:0" data-act="undo" data-k="' + esc(key(r)) + '">↺ Undo changes on this line</button>';
+    h += '<div style="font-size:11px;color:var(--mut);line-height:1.5;border-top:1px solid #EEF1F5;padding-top:10px">' +
+      (r.kind === 's' ? 'Type in $/lb, Unit $ or Line total and the other two follow. ' : 'Type in Unit $ or Total $ and the other follows. ') +
+      'Industry = average from 3+ other shops, same size and grade.</div></div>';
+    return '<aside class="side">' + h + '</aside>';
+  }
+
+  // ── events ────────────────────────────────────────────────────────────────────────────────
+  app.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-act]'); if (!b || b.disabled) return;
+    var act = b.getAttribute('data-act'), k = b.getAttribute('data-k'), r = k && rowByKey(k);
+    if (act === 'tab') { S.tab = b.getAttribute('data-v'); var f = rows()[0]; if (f && (!S.sel || S.sel.charAt(0) !== S.tab)) S.sel = key(f); }
+    else if (act === 'group') S.grouped = b.getAttribute('data-v') === '1';
+    else if (act === 'pick') S.sel = k;
+    else if (act === 'choose' && r) { var q = quoteById(r, b.getAttribute('data-q')); if (q) choose(r, q); }
+    else if (act === 'uselast' && r && r.history) setField(r, 'per_lb', r.history.last);
+    else if (act === 'useavg' && r && r.history) setField(r, 'per_lb', r.history.avg);
+    else if (act === 'undo' && r) { delete S.edits[k]; delete S.conflicts[k]; }
+    else if (act === 'lowall') rows().forEach(function (x) { var lo = lowest(x); if (lo) choose(x, lo); });
+    render();
+  });
+  app.addEventListener('change', function (ev) {
+    var t = ev.target, k = t.getAttribute('data-k'), f = t.getAttribute('data-f'), r = k && rowByKey(k);
+    if (!r || !f) return;
+    S.sel = k;
+    if (f === 'source') { edit(r).source = t.value; clean(r); render(); return; }
+    var n = parseFloat(String(t.value).replace(/[$,\s]/g, ''));
+    if (isFinite(n) && n >= 0) setField(r, f, n);
+    render();
+  });
+  app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.matches('input.n')) ev.target.blur(); });
+
+  function msg(t, cls) { var m = document.getElementById('msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
+  document.getElementById('discard').addEventListener('click', function () { S.edits = {}; S.conflicts = {}; msg('Changes discarded.'); render(); });
+  document.getElementById('save').addEventListener('click', function () {
+    var ks = pending(); if (!ks.length || S.saving) return;
+    var lines = ks.map(function (k) {
+      var r = rowByKey(k), e = S.edits[k]; if (!r) return null;
+      var o = { kind: r.kind, id: r.id, line: r.line, modified: r.modified, force: !!S.conflicts[k] };
+      if (e.per_lb != null) o.per_lb = e.per_lb; if (e.unit != null) o.unit = e.unit; if (e.total != null) o.total = e.total;
+      if (e.source) o.source = e.source; if (e.choose) o.choose = e.choose;
+      return o;
+    }).filter(Boolean);
+    S.saving = true; render(); msg('Saving ' + lines.length + ' line' + (lines.length > 1 ? 's' : '') + '…');
+    fetch('/api/project/' + encodeURIComponent(PID) + '/sourcing/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines: lines }) })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        S.saving = false;
+        var conf = {}; (d.conflicts || []).forEach(function (c) { conf[c.kind + ':' + c.id] = true; });
+        // Keep only what did not go through: lines changed elsewhere (shown, savable again knowingly).
+        Object.keys(S.edits).forEach(function (k) { if (!conf[k]) delete S.edits[k]; });
+        S.conflicts = conf;
+        var warn = (d.warnings || []);
+        var text;
+        if (!d.ok) text = d.error || 'Save failed.';
+        else {
+          text = 'Saved ' + d.saved + ' line' + (d.saved === 1 ? '' : 's') + (d.selections ? ', ' + d.selections + ' supplier selection' + (d.selections === 1 ? '' : 's') : '') + '.';
+          if ((d.conflicts || []).length) text += ' ' + d.conflicts.length + ' line' + (d.conflicts.length > 1 ? 's were' : ' was') + ' changed elsewhere since this page opened and ' + (d.conflicts.length > 1 ? 'were' : 'was') + ' NOT saved (marked "changed elsewhere"). Save again to overwrite, or Undo to keep the other change.';
+          text += ' Back on the project, reload it before pressing Update, so the totals pick up these prices.';
+        }
+        if (warn.length) text += ' Note: ' + warn.join(' · ');
+        msg(text, !d.ok || warn.length || (d.conflicts || []).length ? 'warn' : 'ok');
+        return load(true);
+      }).catch(function () { S.saving = false; render(); msg('Could not reach Material Compass. Nothing was confirmed saved; reload to check.', 'warn'); });
+  });
+  window.addEventListener('beforeunload', function (e) { if (pending().length) { e.preventDefault(); e.returnValue = ''; } });
+
+  load();
+})();
+</script>
+</body>
+</html>

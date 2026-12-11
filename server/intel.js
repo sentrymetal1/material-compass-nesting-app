@@ -299,6 +299,8 @@ function registerIntel(app, deps) {
       res.status(quota ? 503 : 500).json({ ok: false, error: quota ? 'Daily Zoho data limit reached — resets overnight.' : (e.message || 'failed') });
     }
   });
+  // Shared with the sourcing page, so the quote history is read and cached once, not twice.
+  return { structuralQuotes };
 }
 
 module.exports = { registerIntel, buildIntel, staleWhileRefresh, normQuote, normFittingQuote, stats, industry, parseDate, MIN_SHOPS, ALERT_PCT };
