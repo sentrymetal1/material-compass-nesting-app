@@ -311,6 +311,12 @@
           '<button class="btn" style="flex:1 1 120px;height:40px" data-act="useavg" data-k="' + esc(key(r)) + '">Use avg · $' + fP(hi.avg) + '</button></div>';
       } else h += '<div class="note">No past quotes for this size yet, so there is no history to compare against.</div>';
     } else h += '<div class="note">Fitting price history is not tracked yet. Quotes on this project, above, are the reference.</div>';
+    h += '<div><div class="lbl">Add or remove</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="addq" style="font-size:12px;color:var(--mut)">Qty</label>' +
+      '<input id="addq" class="n" style="width:80px;min-width:0" value="1" inputmode="numeric">' +
+      '<button class="btn" data-act="addmore" data-k="' + esc(key(r)) + '">Add more of this line</button></div>' +
+      '<button class="btn" style="margin-top:8px;border-color:#E3B9B9;color:#8A1F1F" data-act="delline" data-k="' + esc(key(r)) + '">Delete this line</button>' +
+      '<div style="font-size:11px;color:var(--mut);margin-top:6px;line-height:1.5">New material goes on the BOM first: Edit BOM, then Nest BOM.</div></div>';
     if (S.edits[key(r)]) h += '<button class="btn" style="border:0;text-align:left;padding:0" data-act="undo" data-k="' + esc(key(r)) + '">↺ Undo changes on this line</button>';
     h += '<div style="font-size:11px;color:var(--mut);line-height:1.5;border-top:1px solid #EEF1F5;padding-top:10px">' +
       (r.kind === 's' ? 'Type in $/lb, Unit $ or Line total and the other two follow. ' : 'Type in Unit $ or Total $ and the other follows. ') +
@@ -322,6 +328,7 @@
   app.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-act]'); if (!b || b.disabled) return;
     var act = b.getAttribute('data-act'), k = b.getAttribute('data-k'), r = k && rowByKey(k);
+    if ((act === 'addmore' || act === 'delline') && r) { lineChange(act, r); return; }
     if (act === 'tab') { S.tab = b.getAttribute('data-v'); var f = rows()[0]; if (f && (!S.sel || S.sel.charAt(0) !== S.tab)) S.sel = key(f); }
     else if (act === 'group') S.grouped = b.getAttribute('data-v') === '1';
     else if (act === 'pick') S.sel = k;
@@ -342,6 +349,31 @@
     render();
   });
   app.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.matches('input.n')) ev.target.blur(); });
+
+  // Add more of a line / delete a line: written at once, then the page reloads its lines.
+  // Edits waiting on other lines stay (they are kept by line id).
+  function lineChange(act, r) {
+    if (S.saving) return;
+    var body = { action: act === 'addmore' ? 'add' : 'delete', kind: r.kind, id: r.id };
+    var name = (r.kind === 'f' ? 'fitting line ' : 'line ') + r.line + ' (' + r.desc + ')';
+    if (act === 'addmore') {
+      var q = Math.round(Number((document.getElementById('addq') || {}).value));
+      if (!(q > 0)) { msg('Enter a quantity of 1 or more.', 'warn'); return; }
+      body.qty = q;
+      if (!confirm('Add a new line: ' + q + ' more of ' + name + '?\n\nIt is saved now, with no supplier yet.')) return;
+    } else if (!confirm('Delete ' + name + ' from the purchase list?\n\nThis cannot be undone here.' + (r.quotes.length ? ' Its supplier quotes will no longer show on this page.' : ''))) return;
+    S.saving = true; render(); msg(act === 'addmore' ? 'Adding the line…' : 'Deleting the line…');
+    fetch('/api/project/' + encodeURIComponent(PID) + '/sourcing/line', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (x) { return x.json(); }).then(function (d) {
+        S.saving = false;
+        if (!d.ok) { render(); msg(d.error || 'Not changed.', 'warn'); return; }
+        if (act === 'delline') { delete S.edits[key(r)]; delete S.conflicts[key(r)]; S.sel = null; }
+        else S.sel = r.kind + ':' + d.id;
+        msg((act === 'addmore' ? 'Added line ' + d.line + '.' : 'Line deleted.') + (d.warnings && d.warnings.length ? ' Note: ' + d.warnings.join(' · ') + '.' : '') +
+          ' Back on the project, reload it before pressing Update.', d.warnings && d.warnings.length ? 'warn' : 'ok');
+        return load(true);
+      }).catch(function () { S.saving = false; render(); msg('Could not reach Material Compass. Reload to check what changed.', 'warn'); });
+  }
 
   function msg(t, cls) { var m = document.getElementById('msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
   document.getElementById('discard').addEventListener('click', function () { S.edits = {}; S.conflicts = {}; msg('Changes discarded.'); render(); });

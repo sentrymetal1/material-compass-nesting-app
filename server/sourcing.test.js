@@ -53,3 +53,25 @@ test('no quote rows → empty list, not an error', () => {
   assert.deepStrictEqual(s.quotesForStruct(struct, []), []);
   assert.deepStrictEqual(s.quotesForFit(fit, []), []);
 });
+
+test('"add more of this line" copies the material, sets the new qty, weight and total, links the project', () => {
+  const raw = { ID: '900', Line_Item: '3', QTY: '64', Material: { ID: 'M1', zc_display_value: 'W8X10' }, Form_Type: { ID: 'F1' },
+    Unit_Weight: '200', CalcWeight: '12800', Price_Per_LB: '0.6500', Unit_Price: '130.00', Unit_Total: '8320.00',
+    Item_QTY_and_Description: 'Beam | W8X10 | 20\'', Supplier: 'Alpha', Supplier1: { ID: 'A' }, Quote_ID: { ID: 'Q' } };
+  const out = s.copyRow('s', raw, 5, 24, 'P1');
+  assert.strictEqual(out.Material, 'M1');
+  assert.strictEqual(out.QTY, 5);
+  assert.strictEqual(out.CalcWeight, 1000);
+  assert.strictEqual(out.Unit_Total, 650);
+  assert.strictEqual(out.Line_Item, 24);
+  assert.strictEqual(out.Project_Bi_Directional_Lookup, 'P1');   // else the project's cleanup workflow deletes it
+  assert.ok(!('Supplier' in out) && !('Supplier1' in out) && !('Quote_ID' in out) && !('ID' in out));
+});
+
+test('fittings copy uses Quantity, Total_Weight (3 dp) and Total_Price', () => {
+  const out = s.copyRow('f', { ID: '700', Quantity: '10', Weight: '1.255', Unit_Price: '4.25', Fitting_Type: { ID: 'T' } }, 3, 7, 'P1');
+  assert.strictEqual(out.Quantity, 3);
+  assert.strictEqual(out.Total_Weight, 3.765);
+  assert.strictEqual(out.Total_Price, 12.75);
+  assert.strictEqual(out.Fitting_Type, 'T');
+});

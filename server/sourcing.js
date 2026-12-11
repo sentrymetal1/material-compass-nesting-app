@@ -174,6 +174,53 @@ function historyFor(row, mine, others, now) {
   };
 }
 
+// ── "Add more of this line": a new purchase row copied from an existing one ─────────────────
+// The BOM is the material list (Mark's rule), so new MATERIAL still comes from Edit BOM → Nest BOM.
+// This only adds more of something already on the list. It copies the fields the nesting app writes
+// when it creates the row (index.js generate-purchase-list), sets the new quantity and its weight
+// and total, and links the row to the project the same three ways — without
+// Project_Bi_Directional_Lookup the project's "Delete Project Records with no directional" workflow
+// deletes the row on the next save. No supplier or quote is copied: the new row has no quote of its
+// own, so its copied price shows as a manual price until it is quoted or chosen.
+const COPY = {
+  s: {
+    lookups: ['Form_Type', 'Specification', 'Material', 'Material_Type', 'Length_INCH', 'Width_FT', 'Width_INCH'],
+    numbers: ['Feet_Length', 'Weight_Per_FT', 'Unit_Weight', 'Area', 'Total_Length', 'Total_Plate_Width', 'Material_Size',
+      'Price_Per_LB', 'Unit_Price', 'Density', 'Dim1_Result', 'Length_INCH_Result', 'Dim2_Result', 'Dim3_Result'],
+    texts: ['Item_Description', 'Item_QTY_and_Description', 'Description', 'Input_of_Material', 'Material_Source'],
+    essential: ['QTY', 'MCP_Customer_Project_Form', 'Project_Bi_Directional_Lookup', 'Material'],
+  },
+  f: {
+    lookups: ['Fitting_Type', 'Fitting_Make', 'End_Type', 'Connection_Type', 'Fitting_Specification', 'Fitting_Description'],
+    numbers: ['Weight', 'Unit_Price'],
+    texts: ['Fitting_ID', 'BOM_Item', 'Fitting_Description_Text'],
+    essential: ['Quantity', 'MCP_Customer_Project_Form', 'Project_Bi_Directional_Lookup'],
+  },
+};
+function copyRow(kind, raw, qty, nextLine, pid) {
+  const spec = COPY[kind];
+  const out = {};
+  spec.lookups.forEach((f) => { const v = idOf(raw[f]); if (v) out[f] = v; });
+  spec.numbers.forEach((f) => { if (raw[f] != null && String(raw[f]).trim() !== '') out[f] = num(raw[f]); });
+  spec.texts.forEach((f) => { const v = txt(raw[f]); if (v) out[f] = v; });
+  out.MCP_Customer_Project_Form = pid;
+  out.Project_Bi_Directional_Lookup = pid;
+  out.Project_LU = pid;
+  if (kind === 's') {
+    out.Line_Item = nextLine;
+    out.QTY = qty;
+    out.CalcWeight = r2(num(raw.Unit_Weight) * qty);
+    out.Unit_Total = r2(num(raw.Unit_Price) * qty);
+  } else {
+    out.Line_Item = nextLine;
+    out.Line_Item_Fitting = nextLine;
+    out.Quantity = qty;
+    out.Total_Weight = Math.round(num(raw.Weight) * qty * 1000) / 1000;
+    out.Total_Price = r2(num(raw.Unit_Price) * qty);
+  }
+  return out;
+}
+
 function registerSourcing(app, deps) {
   const { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, projectHeader, axios } = deps;
   const quotesHistory = deps.structuralQuotes || (async () => []);
@@ -247,6 +294,72 @@ function registerSourcing(app, deps) {
       console.error('[sourcing] read failed:', e.response?.data || e.message);
       const quota = e.zohoCode === 4000 || (e.response && e.response.data && e.response.data.code === 4000);
       res.status(quota ? 503 : 500).json({ ok: false, error: quota ? 'Material Compass has reached its daily data limit. It resets overnight.' : 'Could not load this project\'s purchase lines.' });
+    }
+  });
+
+  // ── ADD MORE OF A LINE / DELETE A LINE ──────────────────────────────────────────────────
+  // body {action:'add'|'delete', kind:'s'|'f', id, qty?}. Acts at once (not part of the batch save).
+  app.post('/api/project/:id/sourcing/line', async (req, res) => {
+    const warnings = [];
+    try {
+      const project = await ownProject(req, res);
+      if (!project) return;
+      const pid = project.id;
+      const b = req.body || {};
+      const kind = b.kind === 'f' ? 'f' : 's';
+      const report = kind === 'f' ? FIT_REPORT : STRUCT_REPORT;
+      const rows = await byProject(report, 'MCP_Customer_Project_Form', pid);
+      const raw = rows.find((r) => String(r.ID) === String(b.id));
+      if (!raw) return res.status(404).json({ ok: false, error: 'That line is no longer on this project. Reload the page.' });
+      const token = await getAccessToken();
+      const base = creatorApiBase();
+      const H = Object.assign({}, zohoHeaders(token), { 'Content-Type': 'application/json' });
+      const codeOf = (d) => { const r0 = Array.isArray(d.result) ? d.result[0] : d; return { r0, code: (r0 && r0.code) || d.code }; };
+
+      if (b.action === 'delete') {
+        let resp;
+        try { resp = await axios.delete(base + '/report/' + report + '/' + raw.ID, { headers: zohoHeaders(token) }); }
+        catch (e) { resp = e.response || { data: { message: e.message } }; }
+        const d = resp.data || {};
+        const { code } = codeOf(d);
+        if (code === 4000) throw Object.assign(new Error('quota'), { zohoCode: 4000 });
+        if (code !== 3000) return res.status(502).json({ ok: false, error: 'The line was not deleted (' + (d.message || 'code ' + code) + ').' });
+        console.log('[sourcing] project ' + pid + ': deleted ' + kind + ' line ' + raw.ID);
+        return res.json({ ok: true, deleted: String(raw.ID) });
+      }
+
+      if (b.action !== 'add') return res.status(400).json({ ok: false, error: 'Unknown action.' });
+      const qty = Math.round(Number(b.qty));
+      if (!(qty > 0) || qty > 100000) return res.status(400).json({ ok: false, error: 'Enter a quantity of 1 or more.' });
+      const lineOf = (r) => kind === 'f' ? num(r.Line_Item_Fitting != null ? r.Line_Item_Fitting : r.Line_Item) : num(r.Line_Item);
+      const nextLine = rows.reduce((m, r) => Math.max(m, lineOf(r)), 0) + 1;
+      let data = copyRow(kind, raw, qty, nextLine, pid);
+      const essential = COPY[kind].essential;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        let resp;
+        try { resp = await axios.post(base + '/form/' + (kind === 'f' ? 'Project_Allocate_Quote_Form' : 'Project_Material_Allocated_Detail_Form'), { data }, { headers: H }); }
+        catch (e) { resp = e.response || { data: { message: e.message } }; }
+        const d = resp.data || {};
+        const { r0, code } = codeOf(d);
+        if (code === 3000 || (r0 && r0.data && r0.data.ID)) {
+          console.log('[sourcing] project ' + pid + ': added ' + kind + ' line ' + nextLine + ' (copy of ' + raw.ID + ')');
+          return res.json({ ok: true, id: String((r0.data && r0.data.ID) || ''), line: nextLine, warnings });
+        }
+        if (code === 4000) throw Object.assign(new Error('quota'), { zohoCode: 4000 });
+        const bad = Object.keys((r0 && r0.error) || d.error || {}).filter((f) => Object.prototype.hasOwnProperty.call(data, f));
+        const drop = bad.filter((f) => !essential.includes(f));
+        if (code === 3001 && drop.length && drop.length === bad.length) {
+          data = Object.assign({}, data); drop.forEach((f) => delete data[f]);
+          warnings.push('Not copied: ' + drop.join(', '));
+          continue;
+        }
+        return res.status(502).json({ ok: false, error: 'The line was not added (' + (d.message || (r0 && r0.message) || 'code ' + code) + (bad.length ? ': ' + bad.join(', ') : '') + ').' });
+      }
+      res.status(502).json({ ok: false, error: 'The line was not added.' });
+    } catch (e) {
+      console.error('[sourcing] line change failed:', e.response?.data || e.message);
+      const quota = e.zohoCode === 4000 || (e.response && e.response.data && e.response.data.code === 4000);
+      res.status(quota ? 503 : 500).json({ ok: false, warnings, error: quota ? 'Material Compass has reached its daily data limit. It resets overnight.' : 'Could not change the line.' });
     }
   });
 
@@ -404,4 +517,4 @@ function registerSourcing(app, deps) {
   });
 }
 
-module.exports = { registerSourcing, normStruct, normFit, normCad, quotesForStruct, quotesForFit, dedupBySupplier, historyFor };
+module.exports = { registerSourcing, copyRow, normStruct, normFit, normCad, quotesForStruct, quotesForFit, dedupBySupplier, historyFor };
