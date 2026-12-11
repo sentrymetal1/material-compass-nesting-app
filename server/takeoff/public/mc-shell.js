@@ -6,6 +6,10 @@
       Opt out with <script src="/takeoff/mc-shell.js" data-embed="off"> (pages with their own layout).
    2. BACK LINK: a page opened with ?from=setup shows "← Back to shop setup" in its header. Links to our
       other pages clicked on it carry from= along, so Setup → Team → Import clients still leads back.
+   2b. PROJECT BACK: a page opened from the project rail with ?return_url=<portal project page> shows
+      "← Back to project". The address is kept for the tab (sessionStorage), so the take-off's later
+      steps (drawings, review) keep the link though their own links don't carry it. Only portal / Zoho
+      addresses are accepted. Opt out with data-back="off" (pages with their own back link).
    3. PANEL: mcOpenPanel(url, {title}) opens one of our pages over this one (iframe + Close), instead
       of a new tab. Links marked <a data-mc-panel="Title" href="..."> do the same. Closing it fires
       window event "mc-panel-closed" (detail = {url}) so the page can re-read what may have changed.
@@ -31,6 +35,21 @@
   var here = (location.pathname.split("/").pop() || "").toLowerCase();
   if (from && FROM[from].page === here) from = "";   // already back where we came from
 
+  // Project back link (2b). Not inside a frame: there the portal page around us has its own.
+  var backOn = !(me && me.getAttribute("data-back") === "off");
+  function okReturn(u) {
+    try { var x = new URL(u); return x.protocol === "https:" && /(^|\.)(materialcompassportal\.com|zoho\.com)$/.test(x.hostname) ? x.href : ""; }
+    catch (e) { return ""; }
+  }
+  var RET = "";
+  if (backOn && !framed) {
+    RET = okReturn(Q.get("return_url") || "");
+    try {
+      if (RET) sessionStorage.setItem("mc_return_url", RET);
+      else RET = okReturn(sessionStorage.getItem("mc_return_url") || "");
+    } catch (e) {}
+  }
+
   var CSS =
     "html.mc-embed .appbar .brand{display:none!important}" +
     "html.mc-embed body{padding:12px 16px!important}" +
@@ -40,6 +59,7 @@
     ".mcs-back{display:flex;align-items:center;gap:10px;margin:0 0 12px}" +
     "a.mcs-bl{font:600 13px/1.4 'Segoe UI',system-ui,sans-serif;color:#2f6db3;text-decoration:none;background:#fff;border:1px solid #cdd3da;border-radius:8px;padding:5px 12px;white-space:nowrap}" +
     "a.mcs-bl:hover{background:#f3f7fc}" +
+    ".mcs-top{display:flex;align-items:center;padding:8px 14px;background:#fff;border-bottom:1px solid #e3e7ec}" +
     ".mcs-pw{position:fixed;inset:0;z-index:2147482000;background:rgba(29,36,48,.42);display:flex;padding:22px}" +
     ".mcs-pc{flex:1;display:flex;flex-direction:column;background:#eef1f5;border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(20,30,40,.3)}" +
     ".mcs-ph{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#fff;border-bottom:1px solid #e3e7ec;font:600 14px 'Segoe UI',system-ui,sans-serif;color:#1d2430}" +
@@ -74,6 +94,20 @@
       back.className = "mcs-bl";
       back.href = pageUrl(FROM[from].page);
       back.textContent = "← Back to " + FROM[from].label;
+    }
+    if (!back && RET) {
+      back = document.createElement("a");
+      back.className = "mcs-bl";
+      back.href = RET;
+      back.target = "_top";
+      back.textContent = "← Back to project";
+      if (!bar) {   // no page header: a slim bar across the top of the page
+        var top = document.createElement("div");
+        top.className = "mcs-top";
+        top.appendChild(back);
+        document.body.insertBefore(top, document.body.firstChild);
+        return;
+      }
     }
     if (bar) {
       if (back) bar.insertBefore(back, bar.firstChild);
