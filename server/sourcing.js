@@ -212,8 +212,7 @@ function copyRow(kind, raw, qty, nextLine, pid) {
     out.CalcWeight = r2(num(raw.Unit_Weight) * qty);
     out.Unit_Total = r2(num(raw.Unit_Price) * qty);
   } else {
-    out.Line_Item = nextLine;
-    out.Line_Item_Fitting = nextLine;
+    out.Line_Item_Fitting = nextLine;   // the fittings form has no Line_Item
     out.Quantity = qty;
     out.Total_Weight = Math.round(num(raw.Weight) * qty * 1000) / 1000;
     out.Total_Price = r2(num(raw.Unit_Price) * qty);
@@ -331,7 +330,7 @@ function registerSourcing(app, deps) {
       if (b.action !== 'add') return res.status(400).json({ ok: false, error: 'Unknown action.' });
       const qty = Math.round(Number(b.qty));
       if (!(qty > 0) || qty > 100000) return res.status(400).json({ ok: false, error: 'Enter a quantity of 1 or more.' });
-      const lineOf = (r) => kind === 'f' ? num(r.Line_Item_Fitting != null ? r.Line_Item_Fitting : r.Line_Item) : num(r.Line_Item);
+      const lineOf = (r) => kind === 'f' ? num(r.Line_Item_Fitting) : num(r.Line_Item);
       const nextLine = rows.reduce((m, r) => Math.max(m, lineOf(r)), 0) + 1;
       let data = copyRow(kind, raw, qty, nextLine, pid);
       const essential = COPY[kind].essential;
