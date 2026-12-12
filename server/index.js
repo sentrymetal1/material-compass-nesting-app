@@ -4681,6 +4681,9 @@ require('./fittingsCommit').registerFittingsCommit(app, { getAccessToken, creato
 // ---- Material Intelligence: the project's material + fittings against quote history ----
 const intelShared = require('./intel').registerIntel(app, { fetchAllZohoPages, cachedLookup, loadSavedTakeoff,
   projectHeader: async (pid) => projectHeader(pid, await getAccessToken(), creatorApiBase()) });
+// ---- BOM Editor's Fittings view: list, quantity, delete (adding goes through commit-fittings) ----
+require('./bomFittings').registerBomFittings(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, axios,
+  projectHeader: async (pid) => projectHeader(pid, await getAccessToken(), creatorApiBase()) });
 // ---- Sourcing & purchase page: supplier quote per purchase line, prices, one batch save ----
 require('./sourcing').registerSourcing(app, { getAccessToken, creatorApiBase, zohoHeaders, fetchAllZohoPages, axios,
   structuralQuotes: intelShared.structuralQuotes,
