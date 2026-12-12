@@ -61,7 +61,7 @@ textarea{width:100%;min-height:70px;border:1px solid #cbd5e1;border-radius:6px;p
 </head>
 <body>
 <div class="bar">
-  <div><h1>IMPORT BOM</h1><div class="sub" id="sub">Any format — the AI reads it, you check it, it goes to BOM Staging Review</div></div>
+  <div><h1>IMPORT BOM</h1><div class="sub" id="sub">Any format — the AI reads it, you check it. Material goes to BOM Staging Review; fittings go onto the project</div></div>
   <a id="back" href="#" target="_top">← Back to project</a>
 </div>
 <div class="wrap">
@@ -87,6 +87,16 @@ textarea{width:100%;min-height:70px;border:1px solid #cbd5e1;border-radius:6px;p
         <tbody id="tbody"></tbody>
       </table>
     </div>
+    <div id="fitWrap" style="display:none">
+      <div class="sec" style="margin-top:14px">Fittings read from the list</div>
+      <div class="scroll">
+        <table class="tbl">
+          <thead><tr><th></th><th>Tag</th><th>Component</th><th>Fitting type</th><th>Make</th><th>End type</th><th>Connection</th><th>Spec</th><th>Size</th><th>Sch / class</th><th>Qty</th><th>Conf.</th><th>As written</th><th>Check</th></tr></thead>
+          <tbody id="fbody"></tbody>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:6px">Fittings go straight onto the project's fittings (not staging review). Each is matched to your fitting catalog for weight and price; anything it can't match is listed after sending. They are always added to the project's fittings, in either mode below.</div>
+    </div>
     <div class="hint" style="margin-top:6px">Yellow rows need a look. You can fix a cell here, or leave it — staging review matches every row to your catalog and lists anything it can't resolve. Untick a row to leave it out.</div>
 
     <div class="sec">3 · Send to BOM Staging Review</div>
@@ -104,7 +114,7 @@ textarea{width:100%;min-height:70px;border:1px solid #cbd5e1;border-radius:6px;p
 </div>
 
 <script>
-var BUILD = 'bom-import-2026-11-08a';
+var BUILD = 'bom-import-2026-12-12a';
 document.getElementById('build').textContent = BUILD;
 var qs = new URLSearchParams(location.search);
 var P = { project: qs.get('project_id') || '', mfg: qs.get('manufacturer_id') || qs.get('Manufacture_ID') || qs.get('manufacture') || '' };
@@ -114,7 +124,7 @@ var back = qs.get('return_url') || (P.project ? PORTAL + '#Page:Project_Dashboar
 if (back) document.getElementById('back').href = back; else document.getElementById('back').style.display = 'none';
 if (qs.get('project_number') || qs.get('description')) document.getElementById('sub').textContent = [qs.get('project_number'), qs.get('description')].filter(Boolean).join(' · ');
 
-var FILES = [], ROWS = [];
+var FILES = [], ROWS = [], FITS = [];
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function setMsg(id, html, cls){ var e = document.getElementById(id); e.className = 'msg' + (cls ? ' ' + cls : ''); e.innerHTML = html || ''; }
 
@@ -160,11 +170,12 @@ document.getElementById('readBtn').onclick = async function(){
     var d = await r.json().catch(function(){ return {}; });
     if (!r.ok || !d.ok) throw new Error(d.error || ('The read failed (' + r.status + ').'));
     ROWS = (d.rows || []).map(function(x){ x.include = true; return x; });
+    FITS = (d.fittings || []).map(function(x){ x.include = true; return x; });
     var n = document.getElementById('notes');
     if (d.notes) { n.style.display = ''; n.textContent = d.notes; } else n.style.display = 'none';
-    setMsg('readMsg', '✓ Read ' + ROWS.length + ' row' + (ROWS.length === 1 ? '' : 's') + (d.cost_usd != null ? ' · AI cost $' + d.cost_usd.toFixed(2) : '') + '.', 'ok');
-    document.getElementById('result').style.display = ROWS.length ? '' : 'none';
-    if (!ROWS.length) setMsg('readMsg', 'No material rows were found in that document.', 'err');
+    setMsg('readMsg', '✓ Read ' + ROWS.length + ' row' + (ROWS.length === 1 ? '' : 's') + (FITS.length ? ' and ' + FITS.length + ' fitting' + (FITS.length === 1 ? '' : 's') : '') + (d.cost_usd != null ? ' · AI cost $' + d.cost_usd.toFixed(2) : '') + '.', 'ok');
+    document.getElementById('result').style.display = (ROWS.length || FITS.length) ? '' : 'none';
+    if (!ROWS.length && !FITS.length) setMsg('readMsg', 'No material rows were found in that document.', 'err');
     draw();
   } catch (e) {
     setMsg('readMsg', esc(e.message), 'err');
@@ -175,9 +186,12 @@ document.getElementById('readBtn').onclick = async function(){
 // ---- table ----------------------------------------------------------------------------------
 var TXT = ['tag','component','form_type','material_type','specification','size'];
 var NUM = ['qty','length_ft','length_in','width_ft','width_in'];
+var FTXT = ['tag','component','fitting_type','fitting_make','end_type','connection_type','specification','size','schedule_or_class'];
 function draw(){
-  var flagged = ROWS.filter(function(r){ return r.issue; }).length, on = ROWS.filter(function(r){ return r.include; }).length;
-  document.getElementById('stats').innerHTML = '<span>Rows <b>' + ROWS.length + '</b></span><span>To send <b>' + on + '</b></span><span>Need a look <b>' + flagged + '</b></span>';
+  var flagged = ROWS.filter(function(r){ return r.issue; }).length + FITS.filter(function(r){ return r.issue; }).length, on = ROWS.filter(function(r){ return r.include; }).length;
+  var fon = FITS.filter(function(r){ return r.include; }).length;
+  document.getElementById('stats').innerHTML = '<span>Rows <b>' + ROWS.length + '</b></span><span>To send <b>' + on + '</b></span>' + (FITS.length ? '<span>Fittings <b>' + fon + ' of ' + FITS.length + '</b></span>' : '') + '<span>Need a look <b>' + flagged + '</b></span>';
+  drawFits();
   document.getElementById('tbody').innerHTML = ROWS.map(function(r, i){
     var c = r.confidence >= 80 ? 'c-hi' : r.confidence >= 50 ? 'c-mid' : 'c-lo';
     return '<tr class="' + (r.issue ? 'flag ' : '') + (r.include ? '' : 'off') + '">' +
@@ -192,22 +206,75 @@ function draw(){
   }).join('');
 }
 
+function drawFits(){
+  document.getElementById('fitWrap').style.display = FITS.length ? '' : 'none';
+  document.getElementById('fbody').innerHTML = FITS.map(function(r, i){
+    var c = r.confidence >= 80 ? 'c-hi' : r.confidence >= 50 ? 'c-mid' : 'c-lo';
+    return '<tr class="' + (r.issue ? 'flag ' : '') + (r.include ? '' : 'off') + '">' +
+      '<td><input type="checkbox" ' + (r.include ? 'checked' : '') + ' onchange="FITS[' + i + '].include=this.checked;draw()"></td>' +
+      FTXT.map(function(k){ return '<td><input type="text" value="' + esc(r[k]) + '" onchange="FITS[' + i + '].' + k + '=this.value"></td>'; }).join('') +
+      '<td><input class="num" type="number" step="any" value="' + (r.qty == null ? '' : r.qty) + '" onchange="FITS[' + i + '].qty=(this.value===\'\'?null:Number(this.value))"></td>' +
+      '<td class="conf ' + c + '">' + r.confidence + '</td>' +
+      '<td class="src">' + esc(r.source_text) + '</td>' +
+      '<td class="iss">' + esc(r.issue) + '</td></tr>';
+  }).join('');
+}
+
+// Fittings go through the take-off's fittings commit: names resolved to the catalog, weight and Fitting_ID set.
+async function sendFittings(fits){
+  var list = fits.filter(function(f){ return Number(f.qty) > 0; }).map(function(f){
+    return { fitting_type: f.fitting_type, fitting_make: f.fitting_make, end_type: f.end_type, connection_type: f.connection_type,
+      specification: f.specification, size: f.size, schedule_or_class: f.schedule_or_class,
+      quantity: Number(f.qty), quantity_total: Number(f.qty), component: f.component, source_sheet: f.drawing };
+  });
+  var noQty = fits.length - list.length;
+  if (!list.length) return { written: 0, problems: noQty ? [noQty + ' fitting(s) had no quantity and were not sent'] : [] };
+  var r = await fetch('/api/takeoff/commit-fittings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project_id: P.project, manufacturer_id: P.mfg, fittings: list }) });
+  var d = await r.json().catch(function(){ return {}; });
+  if (!r.ok || d.ok === false) throw new Error('Fittings: ' + (d.error || ('sending failed (' + r.status + ')')));
+  var problems = [];
+  if (noQty) problems.push(noQty + ' fitting(s) had no quantity and were not sent');
+  (d.skipped || []).forEach(function(x){ problems.push('Not added: ' + x.what + (x.size ? ' ' + x.size : '') + ' (' + x.why + ')'); });
+  (d.failed || []).forEach(function(x){ problems.push('Not added: ' + (x.what || 'a fitting') + ' (' + x.why + ')'); });
+  (d.no_fitting_id || []).forEach(function(x){ problems.push('Added but not matched to the catalog, so it has no price: ' + x.what + ' (' + x.why + ')'); });
+  return { written: d.written || 0, problems: problems };
+}
+
 // ---- send -----------------------------------------------------------------------------------
 document.getElementById('sendBtn').onclick = async function(){
   if (!P.project) { setMsg('sendMsg', 'Open this page from a project — it has no project to send to.', 'err'); return; }
   var rows = ROWS.filter(function(r){ return r.include; });
-  if (!rows.length) { setMsg('sendMsg', 'No rows are ticked.', 'err'); return; }
+  var fits = FITS.filter(function(r){ return r.include; });
+  if (!rows.length && !fits.length) { setMsg('sendMsg', 'No rows are ticked.', 'err'); return; }
   var mode = (document.querySelector('input[name=mode]:checked') || {}).value || 'Append';
-  if (mode === 'Replace' && !confirm('Replace the project\'s BOM?\n\nThe rows you approve in staging will REPLACE every BOM row this project has now.')) return;
+  if (rows.length && mode === 'Replace' && !confirm('Replace the project\'s BOM?\n\nThe rows you approve in staging will REPLACE every BOM row this project has now.')) return;
   var btn = this; btn.disabled = true;
-  setMsg('sendMsg', '<span class="spin"></span>Sending ' + rows.length + ' rows to BOM Staging Review…');
   try {
+    var fitDone = null;
+    if (fits.length) {
+      setMsg('sendMsg', '<span class="spin"></span>Adding ' + fits.length + ' fitting' + (fits.length === 1 ? '' : 's') + ' to the project…');
+      fitDone = await sendFittings(fits);
+      FITS = FITS.filter(function(f){ return !f.include; }); draw();
+    }
+    var fitLine = fitDone ? '✓ ' + fitDone.written + ' fitting' + (fitDone.written === 1 ? '' : 's') + ' added to the project.' : '';
+    var fitProb = fitDone && fitDone.problems.length ? '<ul style="margin:6px 0 0 18px">' + fitDone.problems.map(function(p){ return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '';
+    if (!rows.length) {
+      setMsg('sendMsg', fitLine + fitProb + '<div style="margin-top:6px">Go back to the project and click Nest BOM to add them to purchasing.</div>', fitProb ? 'err' : 'ok');
+      btn.disabled = false; return;
+    }
+    setMsg('sendMsg', (fitLine ? fitLine + '<br>' : '') + '<span class="spin"></span>Sending ' + rows.length + ' rows to BOM Staging Review…');
     var r = await fetch('/api/takeoff/commit', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_id: P.project, manufacturer_id: P.mfg, rows: rows, mode: mode }) });
     var d = await r.json().catch(function(){ return {}; });
     if (!r.ok || d.ok === false) throw new Error(d.error || ('Sending failed (' + r.status + ').'));
-    setMsg('sendMsg', '✓ Sent. Opening BOM Staging Review — check the rows there, then click Import Approved Rows.', 'ok');
     var url = REVIEW_PAGE + '?import_id=' + encodeURIComponent(d.import_id || '') + '&project_id=' + encodeURIComponent(P.project) + '&client_id=' + encodeURIComponent(P.mfg);
+    if (fitProb) {
+      // Leave the fitting problems on screen; the person goes on when they have read them.
+      setMsg('sendMsg', fitLine + fitProb + '<div style="margin-top:8px">✓ Rows sent. <a href="' + esc(url) + '" target="_top">Open BOM Staging Review</a> to check them, then click Import Approved Rows.</div>', 'err');
+      return;
+    }
+    setMsg('sendMsg', (fitLine ? fitLine + '<br>' : '') + '✓ Sent. Opening BOM Staging Review — check the rows there, then click Import Approved Rows.', 'ok');
     setTimeout(function(){ window.open(url, '_top'); }, 1200);
   } catch (e) {
     setMsg('sendMsg', esc(e.message), 'err'); btn.disabled = false;

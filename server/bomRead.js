@@ -53,6 +53,30 @@ const TOOL = {
           required: ['qty', 'source_text', 'confidence'],
         },
       },
+      fittings: {
+        type: 'array',
+        description: 'Pipe FITTINGS on the BOM (elbows, tees, reducers, caps, flanges, couplings, nipples, unions, olets, stub ends, crosses). These go here, never in rows. Empty if the BOM has none.',
+        items: {
+          type: 'object',
+          properties: {
+            tag: { type: 'string', description: 'Item / mark as written. Empty if none.' },
+            component: { type: 'string', description: 'Assembly the fitting belongs to, if the BOM groups rows. Empty if none.' },
+            drawing: { type: 'string', description: 'Drawing / sheet number written for the row, if any.' },
+            fitting_type: { type: 'string', description: 'Copied verbatim from the FITTING TYPES in the fitting catalog. A threadolet / weldolet is type "Olet" with that word as end_type. Empty if unsure.' },
+            fitting_make: { type: 'string', description: 'Material family verbatim from FITTING MAKES (e.g. "Carbon Steel", "Stainless Steel", "Wrought - Carbon Steel"). Empty if not stated.' },
+            end_type: { type: 'string', description: 'How it joins, verbatim from the end types listed under that fitting type (e.g. Butt Weld, Socket Weld, Threaded). Empty if not stated.' },
+            connection_type: { type: 'string', description: 'Geometry / face verbatim from the connections listed under that type (e.g. "90° (Long Radius)", "Concentric", "Raised Face"). Empty if not stated.' },
+            specification: { type: 'string', description: 'Grade / spec verbatim from the specifications listed under the make (e.g. "WPB | ASTM A234"). Empty if not stated.' },
+            size: { type: 'string', description: 'Nominal size as written, e.g. 6" or 2-1/2"; reducers and reducing tees give both, largest first: 6" x 4".' },
+            schedule_or_class: { type: 'string', description: 'Wall or pressure rating as written: SCH 40, SCH 80, STD, XS, Class 150, 3000#. Empty if not stated.' },
+            qty: { type: ['number', 'null'], description: 'Quantity exactly as written. Null if not written. Never multiply or add.' },
+            confidence: { type: 'number', description: '0-100: how sure you are this fitting is read and named correctly.' },
+            source_text: { type: 'string', description: 'The row as it appears on the document, copied (short).' },
+            issue: { type: 'string', description: 'Anything a person must check. Empty if none.' },
+          },
+          required: ['qty', 'source_text', 'confidence'],
+        },
+      },
       notes: { type: 'string', description: 'One or two lines about the document as a whole (e.g. "quantities are per assembly, 4 assemblies noted in title block"). Empty if nothing.' },
     },
     required: ['rows'],
@@ -70,7 +94,9 @@ const SYSTEM =
   'plainly the same item ("W8X31" = "W 8 x 31", "L 4x4x3/8" = angle "L4 x 4 x 3/8", "PL 1/2 x 12 x 24" = ' +
   'plate 1/2" thick, width 12 in, length 24 in). When a size is not in the catalog, copy it as written and ' +
   'put "size not in catalog" in issue. If quantities look per assembly with a separate assembly count, copy ' +
-  'them as written and explain in notes and issue — never multiply.';
+  'them as written and explain in notes and issue — never multiply. PIPE FITTINGS (elbows, tees, reducers, ' +
+  'caps, flanges, couplings, nipples, unions, olets, stub ends, crosses) go in fittings, not rows, named in ' +
+  'the FITTING CATALOG\'s words when one is given; pipe itself stays in rows.';
 
 // ---- files -> content blocks --------------------------------------------------------------------
 function isExcel(name, mt) {
@@ -160,12 +186,13 @@ function buildImportCsv(rows) {
 }
 
 // ---- the read ------------------------------------------------------------------------------------
-async function readBom({ files, text, catalogText, client }) {
+async function readBom({ files, text, catalogText, fittingCatalogText, client }) {
   const blocks = await toBlocks(files, text);
   if (!blocks.length) throw Object.assign(new Error('Add a file or paste the BOM text first.'), { status: 400 });
   const ai = client || new Anthropic();
   const content = [];
   if (catalogText) content.push({ type: 'text', text: 'SHOP CATALOG (form | materials, valid specifications, sizes):\n' + catalogText, cache_control: { type: 'ephemeral' } });
+  if (fittingCatalogText) content.push({ type: 'text', text: 'FITTING CATALOG:\n' + fittingCatalogText, cache_control: { type: 'ephemeral' } });
   content.push.apply(content, blocks);
   content.push({ type: 'text', text: 'Copy every material row of the BOM above. Answer only by calling ' + TOOL.name + '.' });
 
@@ -204,7 +231,27 @@ async function readBom({ files, text, catalogText, client }) {
       source_text: String(r.source_text || '').trim(), issue: issues.filter(Boolean).join('; '),
     };
   });
-  return { rows, notes: String(out.notes || '').trim(), cost_usd: Math.round(cost * 100) / 100 };
+  const fittings = (Array.isArray(out.fittings) ? out.fittings : []).map(normFitting);
+  return { rows, fittings, notes: String(out.notes || '').trim(), cost_usd: Math.round(cost * 100) / 100 };
 }
 
-module.exports = { readBom, buildImportCsv, excelText };
+// One fitting as the page shows it and as /api/takeoff/commit-fittings takes it.
+function normFitting(f) {
+  const t = function (v) { return String(v == null ? '' : v).trim(); };
+  const issues = [];
+  if (f.issue) issues.push(t(f.issue));
+  if (f.qty == null || !(Number(f.qty) > 0)) issues.push('No quantity read');
+  if (!t(f.fitting_type)) issues.push('No fitting type read');
+  if (!t(f.size)) issues.push('No size read');
+  return {
+    tag: t(f.tag), component: t(f.component), drawing: t(f.drawing),
+    fitting_type: t(f.fitting_type), fitting_make: t(f.fitting_make), end_type: t(f.end_type),
+    connection_type: t(f.connection_type), specification: t(f.specification),
+    size: t(f.size), schedule_or_class: t(f.schedule_or_class),
+    qty: f.qty == null ? null : Number(f.qty),
+    confidence: Math.max(0, Math.min(100, Math.round(Number(f.confidence) || 0))),
+    source_text: t(f.source_text), issue: issues.filter(Boolean).join('; '),
+  };
+}
+
+module.exports = { readBom, buildImportCsv, excelText, normFitting };

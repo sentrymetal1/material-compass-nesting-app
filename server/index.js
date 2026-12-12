@@ -1826,7 +1826,10 @@ app.post('/api/takeoff/bom-read', async (req, res) => {
     const { files, text } = req.body || {};
     let catalogText = '';
     try { catalogText = await buildLiveCatalogContext(); } catch (e) { console.error('[bom-read] catalog unavailable:', e.message || e); }
-    const out = await require('./bomRead').readBom({ files: Array.isArray(files) ? files : [], text, catalogText });
+    // Fittings on the list are read into their own table and go on through the take-off's fittings commit.
+    let fittingCatalogText = '';
+    try { fittingCatalogText = await buildFittingsCatalogContext(); } catch (e) { console.error('[bom-read] fitting catalog unavailable:', e.message || e); }
+    const out = await require('./bomRead').readBom({ files: Array.isArray(files) ? files : [], text, catalogText, fittingCatalogText });
     res.json(Object.assign({ ok: true }, out));
   } catch (err) {
     console.error('[bom-read]', err && (err.message || err));
