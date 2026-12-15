@@ -401,7 +401,7 @@ function registerMfgRfqRoutes(app, deps) {
         requirements: QUOTE_REQUIREMENTS,
         item_requirements: ITEM_REQUIREMENTS,
         account_type: p.accountType,
-        // Drawings already kept for this project (triage, take-off, or added here before).
+        // Burn-out drawings added on this screen before (never the take-off drawings).
         files: projectFiles(projectId),
       });
     } catch (err) { fail(res, err); }
@@ -411,8 +411,10 @@ function registerMfgRfqRoutes(app, deps) {
   // Kept in the project's file store; the RFQ email attaches them and the supplier quote
   // page lists them. See rfqFiles.js.
   const shapeFile = f => ({ id: f.id, name: f.name, size: f.size, kind: f.kind, media_type: f.media_type, added: f.added });
+  // Only files added on this screen (kind 'rfq'): burn-out details made for the supplier
+  // (CAD / PDF). The project's take-off and intake drawings are never offered or sent.
   function projectFiles(projectId) {
-    try { return filestore.listFiles('project', projectId).map(shapeFile); } catch (e) { return []; }
+    try { return filestore.listFiles('project', projectId).filter(f => f.kind === 'rfq').map(shapeFile); } catch (e) { return []; }
   }
   async function ownsProject(mfg, projectId) {
     const projects = await projectsOf(mfg);
@@ -442,7 +444,7 @@ function registerMfgRfqRoutes(app, deps) {
     try {
       if (!(await ownsProject(mfg, projectId))) return res.status(404).send('Not found.');
       const got = filestore.readFile('project', projectId, fileId);
-      if (!got) return res.status(404).send('Not found.');
+      if (!got || got.rec.kind !== 'rfq') return res.status(404).send('Not found.');
       res.setHeader('Content-Type', got.rec.media_type);
       res.setHeader('Content-Disposition', 'inline; filename="' + got.rec.name.replace(/"/g, '') + '"');
       res.send(got.buf);
@@ -459,8 +461,7 @@ function registerMfgRfqRoutes(app, deps) {
     try {
       if (!(await ownsProject(mfg, projectId))) return res.status(404).json({ ok: false, error: 'Project not found for this shop.' });
       const f = filestore.listFiles('project', projectId).find(x => x.id === fileId);
-      if (!f) return res.json({ ok: true, files: projectFiles(projectId) });
-      if (f.kind !== 'rfq') return res.status(409).json({ ok: false, error: 'That drawing came from the project, so it stays. Untick it to leave it out of this quote.' });
+      if (!f || f.kind !== 'rfq') return res.json({ ok: true, files: projectFiles(projectId) });
       filestore.removeFile('project', projectId, fileId);
       res.json({ ok: true, files: projectFiles(projectId) });
     } catch (err) { res.status(400).json({ ok: false, error: String((err && err.message) || err) }); }

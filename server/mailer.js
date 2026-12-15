@@ -106,7 +106,7 @@ revisedBanner +
 (reqs.length || q.notes ? '<tr><td style="padding:0 28px 12px"><div style="font-size:11px;color:#7a8a99">REQUIREMENTS &amp; NOTES</div>' +
   reqs.map(r => '<div style="border-left:3px solid ' + BLUE + ';background:#f4f7fb;padding:6px 10px;margin-top:6px;font-size:13px">' + esc(r) + '</div>').join('') +
   (q.notes ? '<div style="margin-top:6px;font-size:13px">' + esc(q.notes) + '</div>' : '') + '</td></tr>' : '') +
-((q.files || []).length ? '<tr><td style="padding:0 28px 12px"><div style="font-size:11px;color:#7a8a99">DRAWINGS (ATTACHED)</div>' +
+((q.files || []).length ? '<tr><td style="padding:0 28px 12px"><div style="font-size:11px;color:#7a8a99">DRAWINGS / BURN-OUTS (ATTACHED)</div>' +
   q.files.map(f => '<div style="border-left:3px solid ' + BLUE + ';background:#f4f7fb;padding:6px 10px;margin-top:6px;font-size:13px">' +
     esc(f.name) + (f.refs ? ' <span style="color:#7a8a99">— ' + esc(f.refs) + '</span>' : '') + '</div>').join('') + '</td></tr>' : '') +
 (button ? '<tr><td style="padding:8px 28px 18px" align="center">' + button + '</td></tr>' : '') +

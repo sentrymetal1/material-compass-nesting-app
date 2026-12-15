@@ -6,7 +6,7 @@ import { useConfirm } from './ConfirmDialog';
 // Quote Form's screens; the send creates the same Quote_Form record, so Zoho numbers it,
 // matches each line to supplier stock, creates the supplier RFQ lines and sends the emails.
 // Opened with /mfg-rfq?manufacturer_id=<Customer_Entry ID>&t=<token>[&project_id=…]
-const BUILD_TAG = 'mfg-rfq-2026-12-14a-drawings';
+const BUILD_TAG = 'mfg-rfq-2026-12-15a-burnouts';
 const BASE = '/api/mfg/rfq/';
 
 const MATERIAL_CHOICES = ['Structural And Pipe', 'Fittings And Pipe', 'Structural Pipe And Fittings'];
@@ -95,6 +95,11 @@ function AddSupplier({ auth, contacts, locations, defaultRep, onAdded }) {
 }
 
 const MAX_FILE_MB = 40;
+// Burn-out details made for the supplier: CAD and PDF. Browsers often give CAD files no
+// type, so it comes from the extension (the email attachment and download need one).
+const BURNOUT_ACCEPT = '.pdf,.dxf,.dwg,.step,.stp,.igs,.iges,.nc,.png,.jpg,.jpeg,.tif,.tiff,.zip';
+const CAD_TYPES = { dxf: 'image/vnd.dxf', dwg: 'image/vnd.dwg', step: 'model/step', stp: 'model/step', igs: 'model/iges', iges: 'model/iges', nc: 'text/plain' };
+const typeOf = f => f.type || CAD_TYPES[(f.name.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
 const fmtSize = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB');
 const readB64 = file => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -138,7 +143,7 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
         const data = await readB64(f);
         const r = await fetch(BASE + 'files?' + auth, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ project_id: projectId, files: [{ name: f.name, media_type: f.type || 'application/octet-stream', data }] }),
+          body: JSON.stringify({ project_id: projectId, files: [{ name: f.name, media_type: typeOf(f), data }] }),
         });
         const j = await r.json();
         if (!j.ok) { problems.push(f.name + ': ' + (j.error || 'not saved')); continue; }
@@ -168,9 +173,9 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
   const tickedCount = Object.keys(sel).length;
   return (
     <section className="sup-section mq-pick">
-      <h2>Drawings &amp; files <span className="muted">— {tickedCount ? tickedCount + ' going with this quote' : 'none chosen'}</span></h2>
-      <p className="mq-lead">Tick the files suppliers should get. Leave a file on <strong>All lines</strong>, or pick the lines it shows. Suppliers only get the files for the lines they're sent, and each of those lines says which file to look at.</p>
-      {files.length === 0 && <div className="sup-empty">No drawings on this project yet. Add them below.</div>}
+      <h2>Burn-out drawings <span className="muted">— {tickedCount ? tickedCount + ' going with this quote' : 'none chosen'}</span></h2>
+      <p className="mq-lead">Add the burn-out details you made for the supplier (CAD — DXF, DWG, STEP — or PDF) so they can price the cut profile. Tie each file to the plate lines it shows, or leave it on <strong>All lines</strong>. Suppliers only get the files for the lines they're sent, and each of those lines says which file to look at. Take-off drawings are not sent.</p>
+      {files.length === 0 && <div className="sup-empty">No burn-outs added for this project yet.</div>}
       <div className="mq-files">
         {files.map(f => {
           const s = sel[f.id];
@@ -179,8 +184,8 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
               <div className="mq-file-head">
                 <input type="checkbox" checked={!!s} onChange={() => toggleFile(f.id)} aria-label={'Send ' + f.name} />
                 <a className="mq-file-name" href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.name}</a>
-                <span className="mq-file-meta">{fmtSize(f.size)}{f.kind === 'rfq' ? ' · added here' : ' · from the project'}</span>
-                {f.kind === 'rfq' && <button type="button" className="btn-link mq-file-rm" onClick={() => remove(f)}>Remove</button>}
+                <span className="mq-file-meta">{fmtSize(f.size)}</span>
+                <button type="button" className="btn-link mq-file-rm" onClick={() => remove(f)}>Remove</button>
               </div>
               {s && (
                 <div className="mq-file-lines">
@@ -205,14 +210,14 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
       </div>
       <div className="mq-upload">
         <label className="btn-link" style={{ marginLeft: 0 }}>
-          + Add drawings or files
-          <input type="file" multiple style={{ display: 'none' }} onChange={onPick} disabled={up.status === 'saving'} />
+          + Add burn-outs (CAD or PDF)
+          <input type="file" multiple accept={BURNOUT_ACCEPT} style={{ display: 'none' }} onChange={onPick} disabled={up.status === 'saving'} />
         </label>
         {up.status === 'saving' && <span className="muted">Uploading…</span>}
         {up.status === 'error' && <span className="q-result q-result-warn">{up.msg}</span>}
       </div>
       <label className="q-notes">Notes for files
-        <textarea rows={3} value={note} maxLength={2000} placeholder="e.g. Dimensions on sheet S-201 govern; revision B replaces A."
+        <textarea rows={3} value={note} maxLength={2000} placeholder="e.g. DXFs are 1:1 in inches; burn per DXF, PDF for reference. Edges as-burned."
           onChange={e => setNote(e.target.value)} />
       </label>
     </section>
@@ -423,7 +428,7 @@ export default function MfgRfqApp() {
                     <h2>Material <span className="muted">— {quotable.length} line{quotable.length === 1 ? '' : 's'} to quote · {num(quotable.reduce((s, l) => s + l.weight, 0), 0)} lb</span></h2>
                     {proj.lines.length === 0 ? <div className="sup-empty">No purchase material on this project.</div> : (
                       <table className="q-table">
-                        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Weight</th><th>Supplier note</th><th>Item requirement</th><th>Part #</th><th>Drawings</th><th></th></tr></thead>
+                        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Weight</th><th>Supplier note</th><th>Item requirement</th><th>Part #</th><th>Burn-outs</th><th></th></tr></thead>
                         <tbody>
                           {proj.lines.map(l => {
                             const skip = l.on_hand || (!revising && l.already_quoted);
@@ -454,7 +459,7 @@ export default function MfgRfqApp() {
                                     ))}
                                     {canTie.length > 0 && (
                                       <select className="mq-in" style={{ width: 'auto' }} value="" onChange={e => e.target.value && tie(e.target.value, l.id)}>
-                                        <option value="">+ drawing</option>
+                                        <option value="">+ burn-out</option>
                                         {canTie.map(fid => <option key={fid} value={fid}>{nameOf(fid)}</option>)}
                                       </select>
                                     )}

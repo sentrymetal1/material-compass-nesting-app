@@ -90,7 +90,9 @@ function saveFiles(scope, owner, incoming) {
 
     // Same name and same size as something already held = the same document
     // being added twice. Keep the first; a second copy helps nobody downstream.
-    if (files.some((x) => x.name === name && Number(x.size) === buf.length)) {
+    // Same kind only: an RFQ burn-out may be the same file as a take-off drawing.
+    const kind = String(f.kind || '').slice(0, 20) || 'file';
+    if (files.some((x) => x.name === name && Number(x.size) === buf.length && (x.kind || 'file') === kind)) {
       rejected.push({ name, why: 'already stored' });
       return;
     }
@@ -100,7 +102,7 @@ function saveFiles(scope, owner, incoming) {
     fs.writeFileSync(path.join(dir, stored), buf);
     const rec = {
       id, name, stored,
-      kind: String(f.kind || '').slice(0, 20) || 'file',
+      kind,
       media_type: String(f.media_type || '').slice(0, 100) || 'application/octet-stream',
       size: buf.length,
       added: new Date().toISOString(),
