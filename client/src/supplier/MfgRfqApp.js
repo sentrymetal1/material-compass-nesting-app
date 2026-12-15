@@ -6,7 +6,7 @@ import { useConfirm } from './ConfirmDialog';
 // Quote Form's screens; the send creates the same Quote_Form record, so Zoho numbers it,
 // matches each line to supplier stock, creates the supplier RFQ lines and sends the emails.
 // Opened with /mfg-rfq?manufacturer_id=<Customer_Entry ID>&t=<token>[&project_id=…]
-const BUILD_TAG = 'mfg-rfq-2026-12-15a-burnouts';
+const BUILD_TAG = 'mfg-rfq-2026-12-15b-layout';
 const BASE = '/api/mfg/rfq/';
 
 const MATERIAL_CHOICES = ['Structural And Pipe', 'Fittings And Pipe', 'Structural Pipe And Fittings'];
@@ -95,7 +95,7 @@ function AddSupplier({ auth, contacts, locations, defaultRep, onAdded }) {
 }
 
 const MAX_FILE_MB = 40;
-// Burn-out details made for the supplier: CAD and PDF. Browsers often give CAD files no
+// Drawing details for cutting (made for the supplier): CAD and PDF. Browsers often give CAD files no
 // type, so it comes from the extension (the email attachment and download need one).
 const BURNOUT_ACCEPT = '.pdf,.dxf,.dwg,.step,.stp,.igs,.iges,.nc,.png,.jpg,.jpeg,.tif,.tiff,.zip';
 const CAD_TYPES = { dxf: 'image/vnd.dxf', dwg: 'image/vnd.dwg', step: 'model/step', stp: 'model/step', igs: 'model/iges', iges: 'model/iges', nc: 'text/plain' };
@@ -129,9 +129,10 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
   });
   const setAll = id => setSel(s => ({ ...s, [id]: { all: true, lines: [], fittings: [] } }));
 
-  const onPick = async e => {
-    const picked = Array.from(e.target.files || []);
-    e.target.value = '';
+  const [over, setOver] = useState(false);
+  const onPick = e => { const list = Array.from(e.target.files || []); e.target.value = ''; addFiles(list); };
+  const onDrop = e => { e.preventDefault(); setOver(false); if (up.status !== 'saving') addFiles(Array.from(e.dataTransfer.files || [])); };
+  const addFiles = async picked => {
     if (!picked.length) return;
     const big = picked.filter(f => f.size > MAX_FILE_MB * 1048576).map(f => f.name);
     const ok = picked.filter(f => f.size <= MAX_FILE_MB * 1048576);
@@ -172,10 +173,16 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
 
   const tickedCount = Object.keys(sel).length;
   return (
-    <section className="sup-section mq-pick">
-      <h2>Burn-out drawings <span className="muted">— {tickedCount ? tickedCount + ' going with this quote' : 'none chosen'}</span></h2>
-      <p className="mq-lead">Add the burn-out details you made for the supplier (CAD — DXF, DWG, STEP — or PDF) so they can price the cut profile. Tie each file to the plate lines it shows, or leave it on <strong>All lines</strong>. Suppliers only get the files for the lines they're sent, and each of those lines says which file to look at. Take-off drawings are not sent.</p>
-      {files.length === 0 && <div className="sup-empty">No burn-outs added for this project yet.</div>}
+    <section className="sup-section mq-card">
+      <h2><span className="mq-step">3</span>Drawing details for cutting <span className="muted">— {tickedCount ? tickedCount + ' going with this quote' : 'optional'}</span></h2>
+      <p className="mq-hint">CAD (DXF, DWG, STEP) or PDF of parts to be cut, so suppliers can price the profile. Tie each file to its lines; suppliers only get the files for the lines they're sent.</p>
+      <label className={'mq-drop' + (over ? ' mq-drop-over' : '') + (up.status === 'saving' ? ' mq-drop-busy' : '')}
+        onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
+        <input type="file" multiple accept={BURNOUT_ACCEPT} style={{ display: 'none' }} onChange={onPick} disabled={up.status === 'saving'} />
+        <span className="mq-drop-main">{up.status === 'saving' ? 'Uploading…' : <>Drop files here or <u>browse</u></>}</span>
+        <span className="mq-drop-sub">DXF · DWG · STEP · PDF — up to {MAX_FILE_MB} MB each</span>
+      </label>
+      {up.status === 'error' && <div className="q-result q-result-warn">{up.msg}</div>}
       <div className="mq-files">
         {files.map(f => {
           const s = sel[f.id];
@@ -208,18 +215,12 @@ function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines,
           );
         })}
       </div>
-      <div className="mq-upload">
-        <label className="btn-link" style={{ marginLeft: 0 }}>
-          + Add burn-outs (CAD or PDF)
-          <input type="file" multiple accept={BURNOUT_ACCEPT} style={{ display: 'none' }} onChange={onPick} disabled={up.status === 'saving'} />
+      {files.length > 0 && (
+        <label className="mq-f">Notes for the drawings
+          <textarea className="mq-ctl" rows={2} value={note} maxLength={2000} placeholder="e.g. DXFs are 1:1 in inches; burn per DXF, PDF for reference."
+            onChange={e => setNote(e.target.value)} />
         </label>
-        {up.status === 'saving' && <span className="muted">Uploading…</span>}
-        {up.status === 'error' && <span className="q-result q-result-warn">{up.msg}</span>}
-      </div>
-      <label className="q-notes">Notes for files
-        <textarea rows={3} value={note} maxLength={2000} placeholder="e.g. DXFs are 1:1 in inches; burn per DXF, PDF for reference. Edges as-burned."
-          onChange={e => setNote(e.target.value)} />
-      </label>
+      )}
     </section>
   );
 }
@@ -386,8 +387,8 @@ export default function MfgRfqApp() {
           : projects.status === 'error' ? <div className="sup-msg sup-msg-error">Couldn’t load your projects: {projects.error} <button className="btn-link" onClick={loadProjects}>Retry</button></div>
           : (
             <>
-              <section className="sup-section mq-pick">
-                <p className="mq-lead">Pick a project. Its purchase material is listed below; choose the suppliers and send. Each supplier only receives the lines they stock.</p>
+              <section className="sup-section mq-card mq-pick">
+                <p className="mq-lead">Pick a project, fill in the quote details, choose suppliers, add any cutting drawings, and send. Each supplier only receives the lines they stock.</p>
                 <label className="mq-field">Project
                   <select value={projectId} onChange={e => setProjectId(e.target.value)}>
                     <option value="">— choose a project —</option>
@@ -424,11 +425,74 @@ export default function MfgRfqApp() {
                     <div className="sup-msg sup-msg-error">Can’t send yet: the project material report doesn’t show {proj.missing_columns.join(', ')}, so On Hand material can’t be told apart. Add that column to Project_Material_Allocated_Detail_Form_Report.</div>
                   )}
 
-                  {!am && <section className="sup-section">
-                    <h2>Material <span className="muted">— {quotable.length} line{quotable.length === 1 ? '' : 's'} to quote · {num(quotable.reduce((s, l) => s + l.weight, 0), 0)} lb</span></h2>
+                  {!am && <section className="sup-section mq-card">
+                    <h2><span className="mq-step">1</span>Quote details</h2>
+                    <div className="mq-row">
+                      <label className="mq-f">Contact
+                        <select className="mq-ctl" value={form.contact_id} onChange={e => setF({ contact_id: e.target.value })}>
+                          {proj.contacts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="mq-f">Responses due <span className="req-star">*</span>
+                        <input className="mq-ctl" type="date" value={form.due_date} onChange={e => setF({ due_date: e.target.value })} />
+                      </label>
+                      <label className="mq-f mq-f-grow">Description
+                        <input className="mq-ctl" value={form.description} onChange={e => setF({ description: e.target.value })} />
+                      </label>
+                    </div>
+                    <div className="mq-sublbl">Requirements <span className="muted">— suppliers confirm they meet these</span></div>
+                    <div className="q-req-pills">
+                      {proj.requirements.map(r => (
+                        <button key={r} type="button" className={'q-req-pill' + (form.requirements.includes(r) ? ' mq-req-on' : ' mq-req-off')} onClick={() => toggleReq(r)}>{r}</button>
+                      ))}
+                    </div>
+                  </section>}
+
+                  <section className="sup-section mq-card">
+                    <h2>{!am && <span className="mq-step">2</span>}Suppliers <span className="muted">— {picked.length ? picked.length + ' chosen' : 'tap to choose'}</span></h2>
+                    {addMsg && <div className="sup-msg">{addMsg}</div>}
+                    {proj.suppliers.length === 0 ? <div className="sup-empty">You have no matched suppliers yet. Add one below, or match suppliers in the Match Hub.</div> : (
+                      <div className="mq-suppliers">
+                        {proj.suppliers.map(s => {
+                          const already = sentTo.has(s.supplier_id);
+                          return (
+                            <button key={s.match_id} type="button" disabled={already}
+                              className={'mq-sup' + (picked.includes(s.match_id) ? ' mq-sup-on' : '') + (already ? ' mq-sup-sent' : '')}
+                              title={already ? 'Already has this quote' : s.declined ? 'Set to not accept quotes from you; you can still send to them' : ''}
+                              onClick={() => togglePick(s.match_id)}>
+                              <span className="mq-sup-name">{picked.includes(s.match_id) ? '✓ ' : ''}{s.name}</span>
+                              {already ? <span className="mq-sup-st mq-st-done">Already sent</span>
+                                : s.declined ? <span className="mq-sup-st mq-st-no">Not accepting</span>
+                                : s.email_only ? <span className="mq-sup-st mq-st-wait">Email only</span>
+                                : s.accepts ? <span className="mq-sup-st mq-st-done">On the platform</span>
+                                : <span className="mq-sup-st mq-st-wait">By email</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <AddSupplier auth={auth} contacts={proj.contacts || []} locations={proj.locations || []} defaultRep={form.contact_id}
+                      onAdded={j => {
+                        setProj(p => ({ ...p, suppliers: j.suppliers || p.suppliers }));
+                        setPicked(p => [...new Set([...p, ...(j.added_match_ids || [])])]);
+                        setAddMsg(j.message || '');
+                      }} />
+                  </section>
+
+                  {!am && (
+                    <DrawingsSection auth={auth} projectId={projectId} files={files} setFiles={setFiles}
+                      sel={fileSel} setSel={setFileSel} lines={quotable} fittings={proj.fittings}
+                      note={filesNote} setNote={setFilesNote} />
+                  )}
+                  {am && am.allowed && (
+                    <div className="sup-msg">Added suppliers get the same drawings that went with {eq.number}, for the lines they're sent.</div>
+                  )}
+
+                  {!am && <section className="sup-section mq-card">
+                    <h2><span className="mq-step">4</span>Material <span className="muted">— {quotable.length} line{quotable.length === 1 ? '' : 's'} to quote · {num(quotable.reduce((s, l) => s + l.weight, 0), 0)} lb</span></h2>
                     {proj.lines.length === 0 ? <div className="sup-empty">No purchase material on this project.</div> : (
                       <table className="q-table">
-                        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Weight</th><th>Supplier note</th><th>Item requirement</th><th>Part #</th><th>Burn-outs</th><th></th></tr></thead>
+                        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Weight</th><th>Supplier note</th><th>Item requirement</th><th>Part #</th><th>Drawings</th><th></th></tr></thead>
                         <tbody>
                           {proj.lines.map(l => {
                             const skip = l.on_hand || (!revising && l.already_quoted);
@@ -459,7 +523,7 @@ export default function MfgRfqApp() {
                                     ))}
                                     {canTie.length > 0 && (
                                       <select className="mq-in" style={{ width: 'auto' }} value="" onChange={e => e.target.value && tie(e.target.value, l.id)}>
-                                        <option value="">+ burn-out</option>
+                                        <option value="">+ drawing</option>
                                         {canTie.map(fid => <option key={fid} value={fid}>{nameOf(fid)}</option>)}
                                       </select>
                                     )}
@@ -493,69 +557,6 @@ export default function MfgRfqApp() {
                         </table>
                       </>
                     )}
-                  </section>}
-
-                  {!am && (
-                    <DrawingsSection auth={auth} projectId={projectId} files={files} setFiles={setFiles}
-                      sel={fileSel} setSel={setFileSel} lines={quotable} fittings={proj.fittings}
-                      note={filesNote} setNote={setFilesNote} />
-                  )}
-                  {am && am.allowed && (
-                    <div className="sup-msg">Added suppliers get the same drawings that went with {eq.number}, for the lines they're sent.</div>
-                  )}
-
-                  <section className="sup-section mq-pick">
-                    <h2>Suppliers</h2>
-                    {addMsg && <div className="sup-msg">{addMsg}</div>}
-                    {proj.suppliers.length === 0 ? <div className="sup-empty">You have no matched suppliers yet. Add one below, or match suppliers in the Match Hub.</div> : (
-                      <div className="mq-suppliers">
-                        {proj.suppliers.map(s => {
-                          const already = sentTo.has(s.supplier_id);
-                          return (
-                            <button key={s.match_id} type="button" disabled={already}
-                              className={'mq-sup' + (picked.includes(s.match_id) ? ' mq-sup-on' : '') + (already ? ' mq-sup-sent' : '')}
-                              title={already ? 'Already has this quote' : s.declined ? 'Set to not accept quotes from you; you can still send to them' : ''}
-                              onClick={() => togglePick(s.match_id)}>
-                              <span className="mq-sup-name">{picked.includes(s.match_id) ? '✓ ' : ''}{s.name}</span>
-                              {already ? <span className="mq-sup-st mq-st-done">Already sent</span>
-                                : s.declined ? <span className="mq-sup-st mq-st-no">Not accepting</span>
-                                : s.email_only ? <span className="mq-sup-st mq-st-wait">Email only</span>
-                                : s.accepts ? <span className="mq-sup-st mq-st-done">On the platform</span>
-                                : <span className="mq-sup-st mq-st-wait">By email</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <AddSupplier auth={auth} contacts={proj.contacts || []} locations={proj.locations || []} defaultRep={form.contact_id}
-                      onAdded={j => {
-                        setProj(p => ({ ...p, suppliers: j.suppliers || p.suppliers }));
-                        setPicked(p => [...new Set([...p, ...(j.added_match_ids || [])])]);
-                        setAddMsg(j.message || '');
-                      }} />
-                  </section>
-
-                  {!am && <section className="sup-section mq-pick">
-                    <h2>Quote details</h2>
-                    <div className="q-grid q-grid-8">
-                      <label className="q-sum-field">Contact
-                        <select value={form.contact_id} onChange={e => setF({ contact_id: e.target.value })}>
-                          {proj.contacts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
-                      </label>
-                      <label className="q-sum-field">Responses due<span className="req-star">*</span>
-                        <input type="date" value={form.due_date} onChange={e => setF({ due_date: e.target.value })} />
-                      </label>
-                    </div>
-                    <label className="q-notes">Description
-                      <input value={form.description} onChange={e => setF({ description: e.target.value })} />
-                    </label>
-                    <div className="q-ireq-lbl">Requirements <span className="muted">(suppliers confirm they meet these)</span></div>
-                    <div className="q-req-pills">
-                      {proj.requirements.map(r => (
-                        <button key={r} type="button" className={'q-req-pill' + (form.requirements.includes(r) ? ' mq-req-on' : ' mq-req-off')} onClick={() => toggleReq(r)}>{r}</button>
-                      ))}
-                    </div>
                   </section>}
 
                   {am && am.allowed && (
