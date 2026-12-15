@@ -6,7 +6,7 @@ import { useConfirm } from './ConfirmDialog';
 // Quote Form's screens; the send creates the same Quote_Form record, so Zoho numbers it,
 // matches each line to supplier stock, creates the supplier RFQ lines and sends the emails.
 // Opened with /mfg-rfq?manufacturer_id=<Customer_Entry ID>&t=<token>[&project_id=…]
-const BUILD_TAG = 'mfg-rfq-2026-11-07d-rep-by-location';
+const BUILD_TAG = 'mfg-rfq-2026-12-14a-drawings';
 const BASE = '/api/mfg/rfq/';
 
 const MATERIAL_CHOICES = ['Structural And Pipe', 'Fittings And Pipe', 'Structural Pipe And Fittings'];
@@ -94,6 +94,131 @@ function AddSupplier({ auth, contacts, locations, defaultRep, onAdded }) {
   );
 }
 
+const MAX_FILE_MB = 40;
+const fmtSize = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB');
+const readB64 = file => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+  r.onerror = () => reject(r.error || new Error('Could not read ' + file.name));
+  r.readAsDataURL(file);
+});
+
+// Drawings sent with the quote. Each ticked file goes to suppliers either for the whole
+// quote or for the lines picked here; a supplier gets the files for the lines they're sent.
+//   sel: { <file id>: { all, lines: [purchase row id], fittings: [fitting row id] } }
+function DrawingsSection({ auth, projectId, files, setFiles, sel, setSel, lines, fittings, note, setNote }) {
+  const [up, setUp] = useState({ status: 'idle', msg: '' });
+  const fileUrl = id => BASE + 'file?' + auth + '&project_id=' + encodeURIComponent(projectId) + '&file_id=' + encodeURIComponent(id);
+  const toggleFile = id => setSel(s => {
+    const n = { ...s };
+    if (n[id]) delete n[id]; else n[id] = { all: true, lines: [], fittings: [] };
+    return n;
+  });
+  const toggleRef = (id, kind, ref) => setSel(s => {
+    const cur = s[id] || { all: true, lines: [], fittings: [] };
+    const list = cur.all ? [] : cur[kind];
+    const next = list.includes(ref) ? list.filter(x => x !== ref) : [...list, ref];
+    const other = cur.all ? [] : cur[kind === 'lines' ? 'fittings' : 'lines'];
+    const v = { lines: kind === 'lines' ? next : other, fittings: kind === 'fittings' ? next : other };
+    return { ...s, [id]: { ...v, all: !v.lines.length && !v.fittings.length } };
+  });
+  const setAll = id => setSel(s => ({ ...s, [id]: { all: true, lines: [], fittings: [] } }));
+
+  const onPick = async e => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!picked.length) return;
+    const big = picked.filter(f => f.size > MAX_FILE_MB * 1048576).map(f => f.name);
+    const ok = picked.filter(f => f.size <= MAX_FILE_MB * 1048576);
+    setUp({ status: 'saving', msg: '' });
+    const problems = big.map(n => n + ' is over ' + MAX_FILE_MB + ' MB');
+    const added = [];
+    for (const f of ok) {
+      try {
+        const data = await readB64(f);
+        const r = await fetch(BASE + 'files?' + auth, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_id: projectId, files: [{ name: f.name, media_type: f.type || 'application/octet-stream', data }] }),
+        });
+        const j = await r.json();
+        if (!j.ok) { problems.push(f.name + ': ' + (j.error || 'not saved')); continue; }
+        (j.rejected || []).forEach(x => problems.push(x.name + ': ' + x.why));
+        (j.saved || []).forEach(x => added.push(x.id));
+        setFiles(j.files || []);
+      } catch (err) { problems.push(f.name + ': ' + String(err.message || err)); }
+    }
+    // A drawing just added is for this quote: tick it (whole quote until lines are picked).
+    if (added.length) setSel(s => { const n = { ...s }; added.forEach(id => { if (!n[id]) n[id] = { all: true, lines: [], fittings: [] }; }); return n; });
+    setUp({ status: problems.length ? 'error' : 'idle', msg: problems.join(' · ') });
+  };
+
+  const remove = async f => {
+    try {
+      const r = await fetch(BASE + 'files/remove?' + auth, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: projectId, file_id: f.id }),
+      });
+      const j = await r.json();
+      if (!j.ok) { setUp({ status: 'error', msg: j.error || 'Could not remove ' + f.name }); return; }
+      setFiles(j.files || []);
+      setSel(s => { const n = { ...s }; delete n[f.id]; return n; });
+    } catch (err) { setUp({ status: 'error', msg: String(err.message || err) }); }
+  };
+
+  const tickedCount = Object.keys(sel).length;
+  return (
+    <section className="sup-section mq-pick">
+      <h2>Drawings &amp; files <span className="muted">— {tickedCount ? tickedCount + ' going with this quote' : 'none chosen'}</span></h2>
+      <p className="mq-lead">Tick the files suppliers should get. Leave a file on <strong>All lines</strong>, or pick the lines it shows. Suppliers only get the files for the lines they're sent, and each of those lines says which file to look at.</p>
+      {files.length === 0 && <div className="sup-empty">No drawings on this project yet. Add them below.</div>}
+      <div className="mq-files">
+        {files.map(f => {
+          const s = sel[f.id];
+          return (
+            <div key={f.id} className={'mq-file' + (s ? ' mq-file-on' : '')}>
+              <div className="mq-file-head">
+                <input type="checkbox" checked={!!s} onChange={() => toggleFile(f.id)} aria-label={'Send ' + f.name} />
+                <a className="mq-file-name" href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.name}</a>
+                <span className="mq-file-meta">{fmtSize(f.size)}{f.kind === 'rfq' ? ' · added here' : ' · from the project'}</span>
+                {f.kind === 'rfq' && <button type="button" className="btn-link mq-file-rm" onClick={() => remove(f)}>Remove</button>}
+              </div>
+              {s && (
+                <div className="mq-file-lines">
+                  <span className="mq-file-lines-lbl">For</span>
+                  <button type="button" className={'mq-lchip mq-lchip-all' + (s.all ? ' mq-lchip-on' : '')} onClick={() => setAll(f.id)}>All lines</button>
+                  {lines.map(l => (
+                    <button key={l.id} type="button" title={l.description}
+                      className={'mq-lchip' + (!s.all && s.lines.includes(l.id) ? ' mq-lchip-on' : '')}
+                      onClick={() => toggleRef(f.id, 'lines', l.id)}>{l.line}</button>
+                  ))}
+                  {fittings.length > 0 && <span className="mq-file-lines-lbl">Fittings</span>}
+                  {fittings.map(x => (
+                    <button key={x.id} type="button" title={x.description}
+                      className={'mq-lchip' + (!s.all && s.fittings.includes(x.id) ? ' mq-lchip-on' : '')}
+                      onClick={() => toggleRef(f.id, 'fittings', x.id)}>F{x.line}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mq-upload">
+        <label className="btn-link" style={{ marginLeft: 0 }}>
+          + Add drawings or files
+          <input type="file" multiple style={{ display: 'none' }} onChange={onPick} disabled={up.status === 'saving'} />
+        </label>
+        {up.status === 'saving' && <span className="muted">Uploading…</span>}
+        {up.status === 'error' && <span className="q-result q-result-warn">{up.msg}</span>}
+      </div>
+      <label className="q-notes">Notes for files
+        <textarea rows={3} value={note} maxLength={2000} placeholder="e.g. Dimensions on sheet S-201 govern; revision B replaces A."
+          onChange={e => setNote(e.target.value)} />
+      </label>
+    </section>
+  );
+}
+
 function params() {
   const p = new URLSearchParams(window.location.search);
   return { mfg: p.get('manufacturer_id') || p.get('Manufacture_ID') || '', token: p.get('t') || '', projectId: p.get('project_id') || '',
@@ -118,6 +243,12 @@ export default function MfgRfqApp() {
   const [form, setForm] = useState({ contact_id: '', description: '', due_date: defaultDue(), requirements: [] });
   const [send, setSend] = useState(null);
   const [addMsg, setAddMsg] = useState('');
+  // Per purchase line: { note, req, part } typed on this screen (blank = the defaults).
+  const [lineMeta, setLineMeta] = useState({});
+  const [files, setFiles] = useState([]);
+  const [fileSel, setFileSel] = useState({});
+  const [filesNote, setFilesNote] = useState('');
+  const setMeta = (id, patch) => setLineMeta(m => ({ ...m, [id]: { ...(m[id] || {}), ...patch } }));
   const [dialog, confirm] = useConfirm();
   const setF = patch => setForm(f => ({ ...f, ...patch }));
 
@@ -134,11 +265,13 @@ export default function MfgRfqApp() {
     if (!projectId) { setProj({ status: 'idle' }); return undefined; }
     let live = true;
     setProj({ status: 'loading' }); setPicked([]); setSend(null); setAddMsg('');
+    setLineMeta({}); setFileSel({}); setFilesNote(''); setFiles([]);
     const add = addTo && projectId === p0 ? '&add_to=' + encodeURIComponent(addTo) : '';
     fetch(BASE + 'project?' + auth + '&project_id=' + encodeURIComponent(projectId) + add).then(r => r.json()).then(j => {
       if (!live) return;
       if (!j.ok) { setProj({ status: 'error', error: j.error || 'Could not load the project' }); return; }
       setProj({ status: 'ready', ...j });
+      setFiles(j.files || []);
       const eq = j.existing_quote;
       setForm(f => ({ ...f, contact_id: j.project.rep_id || (j.contacts[0] && j.contacts[0].id) || '', description: (eq && eq.description) || j.project.description || '' }));
     }).catch(e => { if (live) setProj({ status: 'error', error: String(e.message || e) }); });
@@ -158,6 +291,19 @@ export default function MfgRfqApp() {
   const busy = !!(send && (send.status === 'sending' || send.status === 'done'));
   const canSend = proj.status === 'ready' && !blocked && !nothing && picked.length > 0 && !!form.due_date && !busy;
   const togglePick = id => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
+  // Tie a ticked drawing to one line, or untie it. A drawing tied to no line is for the
+  // whole quote again (the server reads it the same way).
+  const tie = (fid, lid) => setFileSel(s => {
+    const cur = s[fid]; if (!cur) return s;
+    const lines = cur.all ? [lid] : (cur.lines.includes(lid) ? cur.lines : [...cur.lines, lid]);
+    return { ...s, [fid]: { all: false, lines, fittings: cur.all ? [] : cur.fittings } };
+  });
+  const untie = (fid, lid) => setFileSel(s => {
+    const cur = s[fid]; if (!cur || cur.all) return s;
+    const lines = cur.lines.filter(x => x !== lid);
+    const all = !lines.length && !cur.fittings.length;
+    return { ...s, [fid]: { all, lines: all ? [] : lines, fittings: all ? [] : cur.fittings } };
+  });
   const toggleReq = r => setF({ requirements: form.requirements.includes(r) ? form.requirements.filter(x => x !== r) : [...form.requirements, r] });
 
   const onAdd = async () => {
@@ -188,8 +334,10 @@ export default function MfgRfqApp() {
     const names = proj.suppliers.filter(s => picked.includes(s.match_id)).map(s => s.name);
     const declined = proj.suppliers.filter(s => picked.includes(s.match_id) && s.declined).map(s => s.name);
     const note = declined.length ? ' Note: ' + declined.join(', ') + (declined.length === 1 ? ' is' : ' are') + ' set to not accept quotes from you.' : '';
+    const nFiles = Object.keys(fileSel).length;
     const what = quotable.length + ' material line' + (quotable.length === 1 ? '' : 's')
-      + (proj.fittings.length ? ' and ' + proj.fittings.length + ' fitting' + (proj.fittings.length === 1 ? '' : 's') : '');
+      + (proj.fittings.length ? ' and ' + proj.fittings.length + ' fitting' + (proj.fittings.length === 1 ? '' : 's') : '')
+      + (nFiles ? ', with ' + nFiles + ' drawing' + (nFiles === 1 ? '' : 's') + ' attached' : '');
     const ok = await confirm(revising ? {
       title: 'Send Rev # ' + eq.revision + ' of ' + eq.number + '?',
       message: 'Everything sent for ' + eq.number + ' before is voided, including any supplier quotes already received. '
@@ -205,7 +353,12 @@ export default function MfgRfqApp() {
     try {
       const r = await fetch(BASE + 'send?' + auth, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: projectId, supplier_match_ids: picked, ...form, ...(revising ? { revise_quote_id: eq.id } : {}) }),
+        body: JSON.stringify({
+          project_id: projectId, supplier_match_ids: picked, ...form, ...(revising ? { revise_quote_id: eq.id } : {}),
+          line_meta: lineMeta,
+          files: Object.entries(fileSel).map(([id, s]) => ({ id, name: (files.find(f => f.id === id) || {}).name, all: s.all, lines: s.lines, fittings: s.fittings })),
+          files_note: filesNote,
+        }),
       });
       const j = await r.json();
       if (!j.ok) { setSend({ status: 'error', error: j.error || 'Send failed', reasons: j.reasons || [] }); return; }
@@ -270,16 +423,44 @@ export default function MfgRfqApp() {
                     <h2>Material <span className="muted">— {quotable.length} line{quotable.length === 1 ? '' : 's'} to quote · {num(quotable.reduce((s, l) => s + l.weight, 0), 0)} lb</span></h2>
                     {proj.lines.length === 0 ? <div className="sup-empty">No purchase material on this project.</div> : (
                       <table className="q-table">
-                        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Weight</th><th></th></tr></thead>
+                        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Weight</th><th>Supplier note</th><th>Item requirement</th><th>Part #</th><th>Drawings</th><th></th></tr></thead>
                         <tbody>
                           {proj.lines.map(l => {
                             const skip = l.on_hand || (!revising && l.already_quoted);
+                            const m = lineMeta[l.id] || {};
+                            const tied = Object.entries(fileSel).filter(([, s]) => !s.all && s.lines.includes(l.id)).map(([fid]) => fid);
+                            const canTie = Object.keys(fileSel).filter(fid => !tied.includes(fid));
+                            const nameOf = fid => (files.find(f => f.id === fid) || {}).name || 'file';
                             return (
                               <tr key={l.id} className={skip ? 'q-line q-noquote' : 'q-line'}>
                                 <td className="q-ln-cell"><span className="q-ln">{l.line}</span></td>
                                 <td className="q-desc">{l.description}</td>
                                 <td className="q-num">{num(l.qty)}</td>
                                 <td className="q-num">{num(l.weight, 1)} lb</td>
+                                <td>{!skip && <input className="mq-in mq-in-note" value={m.note || ''} maxLength={180} placeholder="Note to suppliers"
+                                  onChange={e => setMeta(l.id, { note: e.target.value })} />}</td>
+                                <td>{!skip && (
+                                  <select className="mq-in mq-in-req" value={m.req || l.req_default || 'Stock Size'} onChange={e => setMeta(l.id, { req: e.target.value })}>
+                                    {(proj.item_requirements || ['Stock Size', 'Cut To Size']).map(o => <option key={o} value={o}>{o}</option>)}
+                                  </select>
+                                )}</td>
+                                <td>{!skip && <input className="mq-in mq-in-part" value={m.part || ''} maxLength={100} placeholder="N/A"
+                                  onChange={e => setMeta(l.id, { part: e.target.value })} />}</td>
+                                <td>{!skip && (
+                                  <div className="mq-line-files">
+                                    {tied.map(fid => (
+                                      <span key={fid} className="mq-fchip" title={nameOf(fid) + ' (click to untie)'} style={{ cursor: 'pointer' }}
+                                        onClick={() => untie(fid, l.id)}>{nameOf(fid)} ×</span>
+                                    ))}
+                                    {canTie.length > 0 && (
+                                      <select className="mq-in" style={{ width: 'auto' }} value="" onChange={e => e.target.value && tie(e.target.value, l.id)}>
+                                        <option value="">+ drawing</option>
+                                        {canTie.map(fid => <option key={fid} value={fid}>{nameOf(fid)}</option>)}
+                                      </select>
+                                    )}
+                                    {!tied.length && !canTie.length && <span className="muted">—</span>}
+                                  </div>
+                                )}</td>
                                 <td>{l.on_hand ? <span className="mq-sup-st mq-st-wait">On Hand — not sent</span>
                                   : skip ? <span className="mq-sup-st mq-st-wait">Already quoted</span>
                                   : <span className="mq-sup-st mq-st-done">Quote</span>}</td>
@@ -308,6 +489,15 @@ export default function MfgRfqApp() {
                       </>
                     )}
                   </section>}
+
+                  {!am && (
+                    <DrawingsSection auth={auth} projectId={projectId} files={files} setFiles={setFiles}
+                      sel={fileSel} setSel={setFileSel} lines={quotable} fittings={proj.fittings}
+                      note={filesNote} setNote={setFilesNote} />
+                  )}
+                  {am && am.allowed && (
+                    <div className="sup-msg">Added suppliers get the same drawings that went with {eq.number}, for the lines they're sent.</div>
+                  )}
 
                   <section className="sup-section mq-pick">
                     <h2>Suppliers</h2>
@@ -381,7 +571,7 @@ export default function MfgRfqApp() {
                     {am && !blocked && picked.length > 0 && !form.due_date && <span className="q-missing">Choose the date their responses are due.</span>}
                     {nothing && !blocked && <span className="q-missing">Nothing on this project to quote.</span>}
                     {send && send.status === 'done' && !send.added && (
-                      <span className="q-result q-result-ok">Sent{send.revision ? ' Rev # ' + send.revision : ''}{send.quote_number ? ' as ' + send.quote_number : ''} —{send.lines} line{send.lines === 1 ? '' : 's'}{send.fittings ? ', ' + send.fittings + ' fitting' + (send.fittings === 1 ? '' : 's') : ''} to {send.suppliers} supplier{send.suppliers === 1 ? '' : 's'}.</span>
+                      <span className="q-result q-result-ok">Sent{send.revision ? ' Rev # ' + send.revision : ''}{send.quote_number ? ' as ' + send.quote_number : ''} —{send.lines} line{send.lines === 1 ? '' : 's'}{send.fittings ? ', ' + send.fittings + ' fitting' + (send.fittings === 1 ? '' : 's') : ''}{send.files ? ', ' + send.files + ' drawing' + (send.files === 1 ? '' : 's') : ''} to {send.suppliers} supplier{send.suppliers === 1 ? '' : 's'}.</span>
                     )}
                     {send && send.status === 'error' && (
                       <span className="q-result q-result-warn">{send.error}{send.reasons && send.reasons.length ? ' ' + send.reasons.join(' ') : ''}</span>

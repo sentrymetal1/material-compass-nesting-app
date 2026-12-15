@@ -14,6 +14,9 @@
 //  never fire on an API add, which is why that copy has to happen here.
 // =============================================================================
 
+const filestore = require('./filestore');
+const rfqFiles = require('./rfqFiles');
+
 const PURCHASE_REPORT = 'Project_Material_Allocated_Detail_Form_Report';
 const FITTING_REPORT = 'Project_Allocate_Quote_Form_Report';
 
@@ -23,6 +26,9 @@ const QUOTE_REQUIREMENTS = [
   'ISO 14000', 'ISO 14001', 'ISO 17025', 'ISO 22000', 'ISO 45001', 'ISO 50001',
   'ISO 9000', 'ISO 9001', 'MIL-STD-129', 'MTRs Required',
 ];
+
+// Item Requirements a quote line can ask for. Only values the live form is known to take.
+const ITEM_REQUIREMENTS = ['Stock Size', 'Cut To Size'];
 
 // Columns the copy needs that the API only returns when the report shows them. A missing
 // Material_Source would let On Hand material be RFQ'd, so the send refuses without it.
@@ -60,8 +66,12 @@ function clean(o) {
 }
 
 // One structural line, as "Populate JeffCalcs Subform" card 1 builds it.
+// ctx.meta[<purchase row id>] = { req, part, note } chosen on the send screen (note already
+// carries the "See: <file>" references).
 function jeffCalcsRow(s, n, ctx) {
   const lengthFt = num(s.Feet_Length), lengthInchResult = num(s.Length_INCH_Result);
+  const m = (ctx.meta && ctx.meta[String(s.ID)]) || {};
+  const autoReq = /cut\s*to\s*size/i.test(String(s.Item_QTY_and_Description || '') + ' ' + String(s.Item_Description || '')) ? 'Cut To Size' : 'Stock Size';
   return clean({
     Project_ID: ctx.projectId,
     Project_ID_Number: ctx.projectId,
@@ -104,8 +114,11 @@ function jeffCalcsRow(s, n, ctx) {
     Populate: ['YES'],
     // Field defaults a form submit fills and an API insert does not (every live line carries them).
     // A cut-to-size purchase line asks for Cut To Size, not Stock Size (Mark 2026-11-07).
-    Item_Requirements: [/cut\s*to\s*size/i.test(String(s.Item_QTY_and_Description || '') + ' ' + String(s.Item_Description || '')) ? 'Cut To Size' : 'Stock Size'],
-    Part_Number: 'N/A',
+    // The screen can override either default.
+    Item_Requirements: [ITEM_REQUIREMENTS.includes(m.req) ? m.req : autoReq],
+    Part_Number: String(m.part || '').trim().slice(0, 100) || 'N/A',
+    // The MFG's per-line note to suppliers; the supplier app and RFQ email read it back.
+    Supplier_Notes: m.note || '',
     New_Material_Needed: false,
     Revise_by_Manufacture: false,
     Item_Timestamp: ctx.now,
@@ -147,6 +160,42 @@ function fittingRow(f, n, ctx) {
     Weight: f.Weight,
     Line_Item_Fitting: n,
   });
+}
+
+// The send screen's per-line choices and drawings, turned into what the quote carries.
+//   quotable: [{ id }] in send order (quote line n = index + 1); fittings: raw fitting rows
+//   body: { line_meta: { <row id>: { note, req, part } },
+//           files: [{ id, all, lines: [row id], fittings: [fitting row id] }], files_note }
+//   stored: the project's stored files [{ id, name, size, media_type }]
+// Returns { meta, files, note, missing }: meta for jeffCalcsRow, files for the manifest
+// (refs as QUOTE line numbers), and the names of chosen files no longer on the project.
+function planFiles(quotable, fittings, body, stored) {
+  const b = body || {};
+  const lineNo = new Map(quotable.map((l, i) => [String(l.id), i + 1]));
+  const fitNo = new Map((fittings || []).map((f, i) => [String(f.ID), i + 1]));
+  const byId = new Map((stored || []).map(f => [String(f.id), f]));
+  const nums = (ids, map) => [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(id => map.has(id)).map(id => map.get(id)))].sort((x, y) => x - y);
+  const files = [], missing = [], seen = new Set();
+  for (const sel of (Array.isArray(b.files) ? b.files : [])) {
+    const id = String((sel && sel.id) || '');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const f = byId.get(id);
+    if (!f) { missing.push(String((sel && sel.name) || 'a file')); continue; }
+    // No lines picked at all = for the whole quote.
+    const all = !!sel.all || (!(sel.lines || []).length && !(sel.fittings || []).length);
+    files.push({ id: f.id, name: f.name, size: f.size, media_type: f.media_type, all,
+      lines: all ? [] : nums(sel.lines, lineNo), fittings: all ? [] : nums(sel.fittings, fitNo) });
+  }
+  const lm = (b.line_meta && typeof b.line_meta === 'object') ? b.line_meta : {};
+  const meta = {};
+  for (const l of quotable) {
+    const m = lm[String(l.id)] || {};
+    const n = lineNo.get(String(l.id));
+    const names = files.filter(f => !f.all && f.lines.includes(n)).map(f => f.name);
+    meta[String(l.id)] = { req: String(m.req || ''), part: String(m.part || ''), note: rfqFiles.lineNote(m.note, names) };
+  }
+  return { meta, files, missing, note: String(b.files_note || '').trim().slice(0, 2000) };
 }
 
 // A quote in one of these states is finished; it can't be revised.
@@ -268,6 +317,8 @@ function registerMfgRfqRoutes(app, deps) {
       description: s.Item_Description || s.Description || '',
       qty: num(s.QTY),
       weight: num(s.CalcWeight),
+      // What jeffCalcsRow fills in when the screen leaves Item Requirements alone.
+      req_default: /cut\s*to\s*size/i.test(String(s.Item_QTY_and_Description || '') + ' ' + String(s.Item_Description || '')) ? 'Cut To Size' : 'Stock Size',
       on_hand: s.Material_Source === 'On Hand',
       already_quoted: truthy(s.Material_Used_For_Original_Material_Quote),
     }));
@@ -348,9 +399,71 @@ function registerMfgRfqRoutes(app, deps) {
           location_ids: (Array.isArray(r.Location) ? r.Location : r.Location ? [r.Location] : []).map(x => String((x && x.ID) || x)).filter(Boolean) })),
         locations: p.locations.map(l => ({ id: String(l.ID), name: disp(l.Location_Name) || disp(l) || 'Location' })),
         requirements: QUOTE_REQUIREMENTS,
+        item_requirements: ITEM_REQUIREMENTS,
         account_type: p.accountType,
+        // Drawings already kept for this project (triage, take-off, or added here before).
+        files: projectFiles(projectId),
       });
     } catch (err) { fail(res, err); }
+  });
+
+  // ── Drawings to send with the quote ────────────────────────────────────────────────
+  // Kept in the project's file store; the RFQ email attaches them and the supplier quote
+  // page lists them. See rfqFiles.js.
+  const shapeFile = f => ({ id: f.id, name: f.name, size: f.size, kind: f.kind, media_type: f.media_type, added: f.added });
+  function projectFiles(projectId) {
+    try { return filestore.listFiles('project', projectId).map(shapeFile); } catch (e) { return []; }
+  }
+  async function ownsProject(mfg, projectId) {
+    const projects = await projectsOf(mfg);
+    return projects.some(p => String(p.ID) === String(projectId));
+  }
+
+  // POST /api/mfg/rfq/files { project_id, files: [{ name, media_type, data (base64) }] }
+  app.post('/api/mfg/rfq/files', async (req, res) => {
+    const mfg = mfgOf(req, res); if (!mfg) return;
+    const b = req.body || {};
+    const projectId = String(b.project_id || '').trim();
+    if (!/^\d+$/.test(projectId)) return res.status(400).json({ ok: false, error: 'Choose a project.' });
+    try {
+      if (!(await ownsProject(mfg, projectId))) return res.status(404).json({ ok: false, error: 'Project not found for this shop.' });
+      const incoming = (Array.isArray(b.files) ? b.files : []).map(f => ({ name: f.name, media_type: f.media_type, data: f.data, kind: 'rfq' }));
+      if (!incoming.length) return res.status(400).json({ ok: false, error: 'No file was sent.' });
+      const out = filestore.saveFiles('project', projectId, incoming);
+      res.json({ ok: true, saved: out.saved.map(shapeFile), rejected: out.rejected, files: projectFiles(projectId) });
+    } catch (err) { res.status(400).json({ ok: false, error: String((err && err.message) || err) }); }
+  });
+
+  // GET /api/mfg/rfq/file?project_id=&file_id= — open a drawing from the send screen.
+  app.get('/api/mfg/rfq/file', async (req, res) => {
+    const mfg = mfgOf(req, res); if (!mfg) return;
+    const projectId = String(req.query.project_id || '').trim(), fileId = String(req.query.file_id || '').trim();
+    if (!/^\d+$/.test(projectId) || !/^[a-f0-9]{8,40}$/.test(fileId)) return res.status(400).send('Bad request.');
+    try {
+      if (!(await ownsProject(mfg, projectId))) return res.status(404).send('Not found.');
+      const got = filestore.readFile('project', projectId, fileId);
+      if (!got) return res.status(404).send('Not found.');
+      res.setHeader('Content-Type', got.rec.media_type);
+      res.setHeader('Content-Disposition', 'inline; filename="' + got.rec.name.replace(/"/g, '') + '"');
+      res.send(got.buf);
+    } catch (err) { res.status(400).send(String((err && err.message) || err)); }
+  });
+
+  // POST /api/mfg/rfq/files/remove { project_id, file_id } — only files added on this
+  // screen; drawings from intake or the take-off are left alone.
+  app.post('/api/mfg/rfq/files/remove', async (req, res) => {
+    const mfg = mfgOf(req, res); if (!mfg) return;
+    const b = req.body || {};
+    const projectId = String(b.project_id || '').trim(), fileId = String(b.file_id || '').trim();
+    if (!/^\d+$/.test(projectId) || !/^[a-f0-9]{8,40}$/.test(fileId)) return res.status(400).json({ ok: false, error: 'Bad request.' });
+    try {
+      if (!(await ownsProject(mfg, projectId))) return res.status(404).json({ ok: false, error: 'Project not found for this shop.' });
+      const f = filestore.listFiles('project', projectId).find(x => x.id === fileId);
+      if (!f) return res.json({ ok: true, files: projectFiles(projectId) });
+      if (f.kind !== 'rfq') return res.status(409).json({ ok: false, error: 'That drawing came from the project, so it stays. Untick it to leave it out of this quote.' });
+      filestore.removeFile('project', projectId, fileId);
+      res.json({ ok: true, files: projectFiles(projectId) });
+    } catch (err) { res.status(400).json({ ok: false, error: String((err && err.message) || err) }); }
   });
 
   // ── Add suppliers to a quote already sent ──────────────────────────────────────────
@@ -567,11 +680,15 @@ function registerMfgRfqRoutes(app, deps) {
       const paused = declinedNames(matchIds, new Map(p.matches.map(m => [String(m.ID), m])));
       if (paused.length) return res.status(400).json({ ok: false, error: paused.join(', ') + (paused.length > 1 ? ' are' : ' is') + ' paused (no RFQs). Turn them back on under Shop setup, Suppliers, or untick them. Nothing was sent.' });
 
-      const ctx = { mfg, projectId, accountType: p.accountType, now: zohoNow() };
       // A revision replaces the whole quote, so it re-sends every purchase line, including
       // the ones the earlier revision flagged as quoted. Fittings always come straight from
       // the project's fitting rows, so a revision can't lose them.
       const quotable = p.lines.filter(l => !l.on_hand && (rev || !l.already_quoted));
+      const plan = planFiles(quotable, p.fittings, b, projectFiles(projectId));
+      if (plan.missing.length) {
+        return res.status(409).json({ ok: false, error: plan.missing.join(', ') + (plan.missing.length > 1 ? ' are' : ' is') + ' no longer on this project. Reload the page and choose the drawings again. Nothing was sent.' });
+      }
+      const ctx = { mfg, projectId, accountType: p.accountType, now: zohoNow(), meta: plan.meta };
       const jc = quotable.map((l, i) => jeffCalcsRow(l.raw, i + 1, ctx));
       const fit = p.fittings.map((f, i) => fittingRow(f, i + 1, ctx));
       if (!jc.length && !fit.length) return res.status(400).json({ ok: false, error: 'This project has no material or fittings to quote.' });
@@ -614,19 +731,37 @@ function registerMfgRfqRoutes(app, deps) {
         Fitting_Subform: fit,
       });
 
+      // The drawings for this send, written BEFORE the Quote_Form exists: Zoho's submit
+      // workflow calls the RFQ email hook during the add below, and the hook finds the
+      // files through the project (rfqFiles.manifestFor). Always written, even with no
+      // files, so an earlier send's drawings can't ride along.
+      const manifest = { project_id: projectId, at: new Date().toISOString(), note: plan.note, files: plan.files };
+      const pendingName = 'rfqfiles-p' + projectId + '.json';
+      try { filestore.writeJson(pendingName, manifest); }
+      catch (e) { return res.status(500).json({ ok: false, error: 'The drawings could not be prepared. Nothing was sent.' }); }
+      // A failed add must not leave the pending manifest for the next send to pick up.
+      const dropPending = () => { try { filestore.writeJson(pendingName, { ...manifest, quote_id: 'not-sent' }); } catch (e) { /* stale after 15 min anyway */ } };
+
       const token = await getAccessToken();
       let r;
       try {
         r = await axios.post(creatorApiBase() + '/form/Quote_Form', { data }, { headers: { ...zohoHeaders(token), 'Content-Type': 'application/json' } });
       } catch (e) {
+        dropPending();
         const d = e.response && e.response.data;
         return res.status(502).json({ ok: false, error: 'The quote could not be saved. Nothing was sent.', reasons: reasonsOf(d), detail: d || e.message });
       }
       const code = r.data && r.data.code;
       if (code !== 3000) {
+        dropPending();
         return res.status(502).json({ ok: false, error: 'The quote could not be saved. Nothing was sent.', reasons: reasonsOf(r.data), detail: r.data });
       }
       const quoteId = String((r.data.data && r.data.data.ID) || '');
+      try {
+        if (/^\d+$/.test(quoteId)) filestore.writeJson('rfqfiles-' + quoteId + '.json', { ...manifest, quote_id: quoteId });
+        filestore.writeJson(pendingName, { ...manifest, quote_id: quoteId || 'sent' });
+      } catch (e) { console.error('[mfg-rfq] drawings manifest not saved', quoteId, e.message); }
+      bust('quote-files');
       bust('rfq-quotes:' + mfg); bust('rfq-projects:' + mfg); bust('mfg-sent-rfqs:' + mfg);
       // Read back the number Zoho issued (best-effort: the quote exists either way).
       let number = '';
@@ -635,7 +770,7 @@ function registerMfgRfqRoutes(app, deps) {
         number = (back[0] && back[0].Reference_Number) || '';
       } catch (e) { /* the send already happened */ }
       res.json({
-        ok: true, quote_id: quoteId, quote_number: number, lines: jc.length, fittings: fit.length, suppliers: matchIds.length,
+        ok: true, quote_id: quoteId, quote_number: number, lines: jc.length, fittings: fit.length, suppliers: matchIds.length, files: plan.files.length,
         revision: rev ? rev.number : 0, replaced: rev ? rev.replaces_number : '',
       });
     } catch (err) { fail(res, err); }
@@ -653,4 +788,4 @@ function registerMfgRfqRoutes(app, deps) {
   }
 }
 
-module.exports = { registerMfgRfqRoutes, jeffCalcsRow, fittingRow, revisionPlan };
+module.exports = { registerMfgRfqRoutes, jeffCalcsRow, fittingRow, revisionPlan, planFiles };

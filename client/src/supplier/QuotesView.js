@@ -244,6 +244,7 @@ export function mergeQuotes(structuralQuotes, fittingQuotes) {
     e.status = e.status || q.status || '';
     if (Array.isArray(q.mfg_requirements) && q.mfg_requirements.length) e.mfg_requirements = q.mfg_requirements;
     if (Array.isArray(q.files) && q.files.length) e.files = q.files;
+    if (q.files_note) e.files_note = q.files_note;
     if (q.saved) e.saved = q.saved;   // the quote as last saved (server's disk copy)
   }
   for (const q of fittingQuotes || []) {
@@ -253,6 +254,11 @@ export function mergeQuotes(structuralQuotes, fittingQuotes) {
     if (!e.quote_description) e.quote_description = q.quote_description || '';
     if (!e.manufacturer) e.manufacturer = q.manufacturer || '';
     if (!e.status) e.status = q.status || '';
+    // Drawings for the fittings; a whole-quote drawing also came with the structural side.
+    for (const f of (Array.isArray(q.files) ? q.files : [])) {
+      if (!e.files.some(x => (x.file_id && x.file_id === f.file_id) || x.name === f.name)) e.files = [...e.files, f];
+    }
+    if (!e.files_note && q.files_note) e.files_note = q.files_note;
   }
   return [...m.values()];
 }
@@ -1020,12 +1026,17 @@ export function QuoteCard({ quote, lookups, ep, revise, alterationCatalog, mfg, 
             <div className="q-files">
               <span className="q-files-lbl">📎 {mfg ? 'Your reference files:' : 'Manufacturer reference files:'}</span>
               {quote.files.map((f, i) => (
-                <a key={i} className="q-file" target="_blank" rel="noreferrer"
-                  href={ep('quote-file') + '&record=' + encodeURIComponent(quote.quote_id) + '&filepath=' + encodeURIComponent(f.filepath)}>{f.name}</a>
+                <span key={i} className="q-file-wrap">
+                  <a className="q-file" target="_blank" rel="noreferrer"
+                    href={ep('quote-file') + '&record=' + encodeURIComponent(quote.quote_id)
+                      + (f.file_id ? '&file=' + encodeURIComponent(f.file_id) : '&filepath=' + encodeURIComponent(f.filepath))}>{f.name}</a>
+                  {f.refs && <span className="q-file-refs">{f.refs}</span>}
+                </span>
               ))}
               {!mfg && <span className="q-files-note">review all files before quoting</span>}
             </div>
           )}
+          {quote.files_note && <div className="q-files-notes"><strong>Notes for the drawings:</strong> {quote.files_note}</div>}
           <div className="q-af">
             <div className="q-af-row">
               <span className="q-af-lbl">✨ {mfg ? "Have the supplier's quote as a PDF?" : 'Upload your quote'}</span>

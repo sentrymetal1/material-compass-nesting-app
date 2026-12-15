@@ -59,7 +59,7 @@ app.use((req, res, next) => {
 app.use('/api/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 app.use('/api/takeoff', express.json({ limit: '200mb' }));
 app.use('/api/triage/manual', express.json({ limit: '40mb' })); // manual intake carries base64 photos/PDFs; same reason, same placement
-app.use('/api/files', express.json({ limit: '60mb' })); // drawings saved to the project store are base64 PDFs; same reason, same placement
+app.use(['/api/files', '/api/mfg/rfq/files'], express.json({ limit: '60mb' })); // drawings saved to the project store are base64 PDFs; same reason, same placement
 app.use(['/api/supplier/me/autofill', '/api/mfg/supplier-quotes/autofill', '/api/supplier/me/quote-attachment', '/api/mfg/supplier-quotes/quote-attachment'], express.json({ limit: '40mb' })); // a supplier's quote PDF, base64; same reason, same placement
 app.use('/api/clients/import', express.json({ limit: '40mb' })); // an uploaded customer list (base64) or its rows; same reason, same placement
 app.use('/api/teach', express.json({ limit: '45mb' })); // one past-job document (base64); same reason, same placement

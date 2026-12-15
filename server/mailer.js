@@ -60,7 +60,7 @@ const HEADER_MARK = '<img src="' + esc(LOGO) + '" alt="" width="46" height="46" 
 function fmtWt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' lbs'; }
 
 // q: { quote_number, revision, quote_date, due_date, manufacturer, mfg_contact:{name,email,phone},
-//      requirements:[], notes, lines:[{line, description, qty, unit_weight, total_weight, note}] }
+//      requirements:[], notes, files:[{name, refs}], lines:[{line, description, qty, unit_weight, total_weight, note}] }
 // opts: { supplierName, link, firstTime, revised }
 function rfqEmail(q, opts) {
   const o = opts || {};
@@ -106,6 +106,9 @@ revisedBanner +
 (reqs.length || q.notes ? '<tr><td style="padding:0 28px 12px"><div style="font-size:11px;color:#7a8a99">REQUIREMENTS &amp; NOTES</div>' +
   reqs.map(r => '<div style="border-left:3px solid ' + BLUE + ';background:#f4f7fb;padding:6px 10px;margin-top:6px;font-size:13px">' + esc(r) + '</div>').join('') +
   (q.notes ? '<div style="margin-top:6px;font-size:13px">' + esc(q.notes) + '</div>' : '') + '</td></tr>' : '') +
+((q.files || []).length ? '<tr><td style="padding:0 28px 12px"><div style="font-size:11px;color:#7a8a99">DRAWINGS (ATTACHED)</div>' +
+  q.files.map(f => '<div style="border-left:3px solid ' + BLUE + ';background:#f4f7fb;padding:6px 10px;margin-top:6px;font-size:13px">' +
+    esc(f.name) + (f.refs ? ' <span style="color:#7a8a99">— ' + esc(f.refs) + '</span>' : '') + '</div>').join('') + '</td></tr>' : '') +
 (button ? '<tr><td style="padding:8px 28px 18px" align="center">' + button + '</td></tr>' : '') +
 '<tr><td style="padding:0 28px"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9e2ec;border-collapse:collapse">' +
 (q.lines.length ? '<tr style="background:#eef2f7;font-size:11px;color:#55677a"><td style="padding:8px 10px">#</td><td style="padding:8px 10px">ITEM</td><td style="padding:8px 10px;text-align:center">QTY</td><td style="padding:8px 10px;text-align:right">WEIGHT</td></tr>' + rows : '') +

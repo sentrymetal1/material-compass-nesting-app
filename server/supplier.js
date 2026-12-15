@@ -10,6 +10,7 @@ const { matchFittingsForSupplier } = require('./fittingMatch');
 const { matchStructuralForSupplier, SUPPLY_REPORT: STRUCT_STOCK_REPORT } = require('./structuralMatch');
 const { fetchCatalogs, computeAlteredLine, LineCalcError } = require('./lineCalc');
 const filestore = require('./filestore');
+const rfqFiles = require('./rfqFiles');
 
 const SUPPLIER_REPORT = 'Supplier_Entry_Report';
 // Unfiltered reports for a supplier's locations and reps. All_Supplier_Locations /
@@ -360,6 +361,9 @@ function registerSupplierRoutes(app, deps) {
     });
   }
 
+  // A send-screen drawing as the supplier list shows it (downloaded with ?file=<id>).
+  const storeFileOut = f => ({ name: f.name, file_id: f.id, refs: rfqFiles.refText(f) });
+
   // MFG per-line "Supplier Notes" live on Jeffs_Calcs (Jeffs_Calcs_Report), joined to a line by
   // quote + line number. Not reliably exposed on the RFQ report, so fetch them scoped to the
   // supplier's quotes. Best-effort; cached 5 min per supplier.
@@ -554,6 +558,13 @@ function registerSupplierRoutes(app, deps) {
       const fileMap = await fetchQuoteFiles();
       out.forEach(q => { q.files = fileMap[String(q.quote_id)] || []; });
     } catch (e) { out.forEach(q => { if (!q.files) q.files = []; }); }
+    // Plus the drawings chosen on the send screen, with the lines each is for.
+    out.forEach(q => {
+      const man = rfqFiles.manifestFor(q.quote_id);
+      if (!man) return;
+      rfqFiles.filesForSupplier(man, q.lines.map(l => l.line), []).forEach(f => q.files.push(storeFileOut(f)));
+      if (man.note) q.files_note = man.note;
+    });
     // Attach the MFG's per-line Supplier Notes from Jeffs_Calcs (best-effort).
     try {
       const notesMap = await fetchQuoteNotes(supplierId, out.map(q => q.quote_id));
@@ -676,6 +687,13 @@ function registerSupplierRoutes(app, deps) {
   const sentFittingRfqsHandler = async (req, res) => {
     try {
       const quotes = (await fetchSentFittingRfqs(req.supplier.id)).filter(q => inScope(req, q.manufacturer_id, q.quote_id));
+      // Drawings chosen on the send screen that cover these fittings (or the whole quote).
+      quotes.forEach(q => {
+        const man = rfqFiles.manifestFor(q.quote_id);
+        if (!man) return;
+        q.files = rfqFiles.filesForSupplier(man, [], q.lines.map(l => l.line)).map(storeFileOut);
+        if (man.note) q.files_note = man.note;
+      });
       const lineCount = quotes.reduce((n, q) => n + q.lines.length, 0);
       const respondedCount = quotes.reduce((n, q) => n + q.lines.filter(l => l.quote_option).length, 0);
       res.json({ ok: true, supplier: req.supplier, quote_count: quotes.length, line_count: lineCount, responded_count: respondedCount, quotes });
@@ -859,9 +877,26 @@ function registerSupplierRoutes(app, deps) {
 
   // GET /api/supplier/me/quote-file — stream a manufacturer reference file (Quote_Form.File_upload)
   // from Zoho using the server's token, so the supplier can download it without Zoho auth.
+  // ?file=<store id> instead of filepath: a drawing chosen on the send screen, kept in the
+  // project's file store. Only for a quote this supplier was sent, and only a file that
+  // quote's manifest gives them (whole-quote, or tied to one of their lines).
   const quoteFileHandler = async (req, res) => {
     try {
       const record = String(req.query.record || '').replace(/[^0-9]/g, '');
+      const storeId = String(req.query.file || '');
+      if (record && /^[a-f0-9]{8,40}$/.test(storeId)) {
+        const man = rfqFiles.manifestFor(record);
+        const [{ quotes }, fitQuotes] = await Promise.all([fetchSentRfqs(req.supplier.id), fetchSentFittingRfqs(req.supplier.id).catch(() => [])]);
+        const sq = quotes.find(q => String(q.quote_id) === record && inScope(req, q.manufacturer_id, q.quote_id));
+        const fq = fitQuotes.find(q => String(q.quote_id) === record && inScope(req, q.manufacturer_id, q.quote_id));
+        const mine = man && (sq || fq) ? rfqFiles.filesForSupplier(man, sq ? sq.lines.map(l => l.line) : [], fq ? fq.lines.map(l => l.line) : []) : [];
+        const f = mine.find(x => x.id === storeId);
+        const got = f ? filestore.readFile('project', man.project_id, f.id) : null;
+        if (!got) return res.status(404).send('file not found');
+        res.setHeader('Content-Disposition', 'inline; filename="' + got.rec.name.replace(/"/g, '') + '"');
+        res.setHeader('Content-Type', got.rec.media_type || 'application/octet-stream');
+        return res.send(got.buf);
+      }
       const filepath = String(req.query.filepath || '');
       if (!record || !filepath) return res.status(400).send('record and filepath required');
       // On-behalf: only a quote of this MFG's that went to this supplier.
@@ -1498,10 +1533,35 @@ function registerSupplierRoutes(app, deps) {
         firstTime = !(pr.data && pr.data.data && pr.data.data.length);
       } catch (e) { firstTime = true; }   // 9280 = no rows = never sent the earlier one
     }
+    // Drawings chosen on the send screen (rfqFiles.js): this supplier gets the whole-quote
+    // files plus the ones tied to lines they were sent, listed with those line numbers.
+    const man = rfqFiles.manifestFor(qid, lkid(qh.Project_Number));
+    const myFiles = rfqFiles.filesForSupplier(man, q.lines.map(l => l.line), q.fittings.map(l => l.line));
+    q.files = myFiles.map(f => ({ name: f.name, refs: rfqFiles.refText(f) }));
+    if (man && man.note) q.notes = man.note;
+    let myAttachments = attachments;
+    if (o.attach && myFiles.length) {
+      myAttachments = attachments.slice();
+      let bytes = attachments.reduce((s, a) => s + (a.content ? a.content.length : 0), 0);
+      cache.storeBufs = cache.storeBufs || {};
+      for (const f of myFiles) {
+        if (myAttachments.some(a => a.filename === f.name)) continue;
+        let buf = cache.storeBufs[f.id];
+        if (buf === undefined) {
+          try { const got = filestore.readFile('project', man.project_id, f.id); buf = got ? got.buf : null; }
+          catch (e) { buf = null; }
+          cache.storeBufs[f.id] = buf;
+        }
+        if (!buf) { console.error('[rfq-email] drawing missing from the store', qid, f.name); continue; }
+        if (bytes + buf.length > 35 * 1024 * 1024) continue;   // the online page still lists it
+        bytes += buf.length;
+        myAttachments.push({ filename: f.name, content: buf });
+      }
+    }
     const mail = require('./mailer').rfqEmail(q, { supplierName: supplier.company_name, link: base + '/quote-online?t=' + encodeURIComponent(t),
       revised: rev > 0, firstTime });
     cache.contactEmail = q.mfg_contact.email; cache.quoteNumber = q.quote_number;
-    return { ...mail, attachments, replyTo: q.mfg_contact.email || undefined, to: supplier.email, quote: q };
+    return { ...mail, attachments: myAttachments, replyTo: q.mfg_contact.email || undefined, to: supplier.email, quote: q };
   }
 
   // GET /api/mfg/supplier-quotes/rfq-email?manufacturer_id=&supplier_id=&quote_id=[&first=1][&due=][&send=me]

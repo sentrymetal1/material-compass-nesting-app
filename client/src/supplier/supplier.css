@@ -570,3 +570,32 @@ tr.q-af-divider td { background: #eef0f4; color: #4b5563; font-size: 11px; font-
 .tour-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .sup-tour-btn { font: inherit; font-size: 12px; font-weight: 600; color: #2f6db3; background: #fff; border: 1px solid #cdd3da; border-radius: 8px; padding: 4px 10px; cursor: pointer; margin-right: 10px; }
 .sup-tour-btn:hover { background: #f3f7fc; }
+
+/* Reference files: which lines each drawing covers (supplier side) */
+.q-file-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.q-file-refs { font-size: 11px; color: #6b5410; }
+.q-files-notes { margin: 6px 12px 0; padding: 6px 12px; font-size: 12px; color: #4a5563; background: #fffdf5; border: 1px solid #f3e6bf; border-radius: 6px; }
+
+/* Send material quote: per-line note / requirement / part number, and drawings */
+.mq-in { font: inherit; font-size: 12px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); width: 100%; box-sizing: border-box; }
+.mq-in-note { min-width: 180px; }
+.mq-in-part { width: 110px; }
+.mq-in-req { width: 118px; }
+.mq-line-files { display: flex; flex-wrap: wrap; gap: 4px; }
+.mq-fchip { font-size: 11px; background: #eef4fb; color: #1f5fb0; border: 1px solid #d3e2f2; border-radius: 4px; padding: 1px 6px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mq-files { display: flex; flex-direction: column; gap: 8px; }
+.mq-file { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fff; }
+.mq-file-on { border-color: var(--blue); background: #f7fbff; }
+.mq-file-head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.mq-file-head input[type=checkbox] { width: 16px; height: 16px; }
+.mq-file-name { font-weight: 600; color: #1f5fb0; text-decoration: none; }
+.mq-file-name:hover { text-decoration: underline; }
+.mq-file-meta { font-size: 11px; color: var(--muted); }
+.mq-file-rm { margin-left: auto; }
+.mq-file-lines { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; padding-left: 26px; }
+.mq-file-lines-lbl { font-size: 11px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+.mq-lchip { font: inherit; font-size: 11px; min-width: 26px; padding: 2px 7px; border-radius: 999px; cursor: pointer; border: 1px dashed var(--line); background: #fff; color: var(--muted); }
+.mq-lchip-on { border: 1px solid var(--blue); background: #eef4fb; color: #1f5fb0; font-weight: 600; }
+.mq-lchip-all { padding: 2px 10px; }
+.mq-upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.mq-upload input[type=file] { font-size: 12px; }
